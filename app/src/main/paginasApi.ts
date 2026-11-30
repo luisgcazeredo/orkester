@@ -114,8 +114,15 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
   let rede: RedeDaApi = dep.rede ?? {}
   const taxa = criarJanelaDeTaxa(API_POR_MINUTO, 60_000, agora)
   const registros = new Map<string, PedidoDaPagina[]>()
+  /**
+   * (1.9.8 M1) A "vez" de cada página: `esquecer` passa para a próxima. O pedido guarda a vez em que começou e só
+   * anota se ela ainda vale, então o que estava em curso quando a página foi removida não deixa linha depois.
+   */
+  const vezes = new Map<string, number>()
+  const vezDe = (id: string): number => vezes.get(id) ?? 0
 
-  const anotar = (id: string, pedido: PedidoDaPagina): void => {
+  const anotar = (id: string, pedido: PedidoDaPagina, vez: number): void => {
+    if (vez !== vezDe(id)) return
     registros.set(id, anotarPedido(registros.get(id) ?? [], pedido))
   }
 
@@ -133,6 +140,7 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
     fazer: (mcp: McpParaPaginas, servidorId: string, lista: string[], nome: string) => Promise<{ valor: T; status: number }>
   ): Promise<T> {
     const inicio = agora()
+    const vez = vezDe(pagina.id)
     let nome = nomeDoPedido(nomeBruto)
     const linha = (status: number | null, erro?: string): PedidoDaPagina => ({
       em: inicio,
@@ -156,12 +164,12 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
       if (achado.valor.alvo.precisaLogin) throw new Error(`o servidor ${nome} precisa de login: termine em Conexões › MCP antes de marcar`)
       if (!taxa.tirar(pagina.id)) throw new Error(`no máximo ${API_POR_MINUTO} pedidos por minuto: espere um pouco`)
       const r = await fazer(dep.mcp, servidorId, achado.valor.acesso.ferramentas, nome)
-      anotar(pagina.id, linha(r.status))
+      anotar(pagina.id, linha(r.status), vez)
       return r.valor
     } catch (e) {
       const formas = servidorId && dep.mcp ? formasDoSegredo(dep.mcp.segredosDe(servidorId)) : []
       const texto = mascarar(e instanceof Error ? e.message : String(e), formas).slice(0, 300)
-      anotar(pagina.id, linha(null, texto))
+      anotar(pagina.id, linha(null, texto), vez)
       throw new Error(texto)
     }
   }
@@ -179,6 +187,7 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
      */
     async pedir(pagina: PaginaParaApi, nomeBruto: unknown, bruto: unknown, sinal: AbortSignal = new AbortController().signal): Promise<RespostaDeApiDaPagina> {
       const inicio = agora()
+      const vez = vezDe(pagina.id)
       let nome = nomeDoPedido(nomeBruto)
       const pedido = ehObjeto(bruto) ? bruto : {}
       const metodo = typeof pedido.metodo === 'string' ? pedido.metodo.toUpperCase() : 'GET'
@@ -251,18 +260,19 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
           transporte: rede.transporte
         })
         const tipo = String(r.cabecalhos['content-type'] ?? '').slice(0, 200)
-        anotar(pagina.id, linha(r.status))
+        anotar(pagina.id, linha(r.status), vez)
         return { status: r.status, tipo: mascarar(tipo, formas), corpo: mascarar(r.texto, formas) }
       } catch (e) {
         const texto = mascarar(e instanceof Error ? e.message : String(e), formas).slice(0, 300)
-        anotar(pagina.id, linha(null, texto))
+        anotar(pagina.id, linha(null, texto), vez)
         throw new Error(texto)
       }
     },
 
     /**
      * `orkPagina.mcp.disponiveis()`: os servidores que a página enxerga, com as ferramentas marcadas que o servidor
-     * conhece e não estão bloqueadas (da última conexão; não sobe nada). Apagado some.
+     * conhece e não estão bloqueadas (da última conexão; não sobe nada). Apagado some. `bloqueadas`: as marcadas que
+     * o servidor mudou (só voltam depois de revistas em Conexões › MCP); as não marcadas não aparecem.
      */
     mcpDisponiveis(pagina: PaginaParaApi): McpDisponivelParaPagina[] {
       if (pagina.bloqueio || !dep.mcp) return []
@@ -272,11 +282,12 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
       for (const a of pagina.acessos?.mcp ?? []) {
         const s = conhecidos.find((x) => x.id === a.servidorId)
         if (!s) continue
-        const ferramentas = mcp
-          .ferramentasConhecidas(s.id)
-          .filter((f) => a.ferramentas.includes(f.nome) && !f.bloqueada)
+        const marcadas = mcp.ferramentasConhecidas(s.id).filter((f) => a.ferramentas.includes(f.nome))
+        const ferramentas = marcadas
+          .filter((f) => !f.bloqueada)
           .map((f) => ({ nome: f.nome, descricao: f.descricao, esquema: f.esquema, dizQueSoLe: f.anotacoes?.readOnlyHint === true }))
-        saida.push({ nome: s.nome, ...(a.atende?.length ? { atende: [...a.atende] } : {}), ferramentas })
+        const bloqueadas = marcadas.filter((f) => f.bloqueada).map((f) => f.nome)
+        saida.push({ nome: s.nome, ...(a.atende?.length ? { atende: [...a.atende] } : {}), ferramentas, bloqueadas })
       }
       return saida
     },
@@ -315,8 +326,9 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
     /** O registro da página: os últimos 100, do mais novo para o mais velho (só em memória: some ao fechar o app). */
     pedidos: (id: string): PedidoDaPagina[] => [...(registros.get(id) ?? [])],
 
-    /** Página removida: some o registro e a taxa dela. */
+    /** Página removida: some o registro e a taxa dela, e o pedido ainda em curso não anota mais nada. */
     esquecer(id: string): void {
+      vezes.set(id, vezDe(id) + 1)
       registros.delete(id)
       taxa.esquecer(id)
     },

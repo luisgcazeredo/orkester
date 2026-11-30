@@ -790,11 +790,15 @@ export interface ApiDisponivelParaPagina {
   atende?: string[]
 }
 
-/** (1.9.7) Um servidor MCP que a página enxerga, com as ferramentas marcadas. */
+/**
+ * (1.9.7) Um servidor MCP que a página enxerga, com as ferramentas marcadas. (1.9.8) `bloqueadas`: os nomes das
+ * marcadas que o servidor mudou e ficam fora de `ferramentas` até o Luís rever em Conexões › MCP (sempre presente).
+ */
 export interface McpDisponivelParaPagina {
   nome: string
   atende?: string[]
   ferramentas: FerramentaMcpParaPagina[]
+  bloqueadas: string[]
 }
 
 export type MetodoDeApi = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -1078,6 +1082,12 @@ export const CANAIS_MCP_FORA = {
   importar: 'mcp-fora:importar'
 } as const
 
+/**
+ * (1.9.8 M1) Do main para a janela: a lista de servidores mudou (cadastro, pausa, situação, ferramentas). Fica FORA de
+ * `CANAIS_MCP_FORA`, que são os canais com handler. Um aviso por rajada; sem argumento (a janela relê `listar`).
+ */
+export const CANAL_MCP_FORA_MUDOU = 'mcp-fora:mudou'
+
 export type TransporteMcp = 'stdio' | 'http'
 
 /**
@@ -1157,7 +1167,7 @@ export interface ServidorParaImportar {
   /** o comando inteiro (stdio) ou a URL (http), para mostrar */
   resumo: string
   secretos: string[]
-  /** http sem cabeçalho: "precisa de login (1.9.8)" */
+  /** http sem cabeçalho: "precisa de login (ainda não suportado)" */
   precisaLogin?: boolean
   /** já existe um cadastrado com este nome */
   jaExiste?: boolean
@@ -1188,6 +1198,8 @@ export interface ApiMcpFora {
   reverFerramentas(id: string, vistas: FerramentaRevistaMcp[]): Promise<ResultadoDeServidorMcp>
   lerImportacao(origem: OrigemDaImportacaoMcp): Promise<LeituraDaImportacaoMcp>
   importar(token: string, chaves: string[]): Promise<ResultadoDaImportacaoMcp>
+  /** (1.9.8) Ouve `mcp-fora:mudou`; devolve a função que para de ouvir. */
+  aoMudar(ouvinte: () => void): () => void
 }
 
 export const CANAIS = {

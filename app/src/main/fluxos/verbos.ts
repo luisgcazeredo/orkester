@@ -10,6 +10,7 @@ import { nomeNoCabecalho } from '../../shared/automacoes'
 import type { ResumoDeFluxo } from '../../shared/api'
 import { chaveDoNome, ehSensivel, exportar, faltaParaLigar, lerExportado, resolverReferencias, type Execucao, type FluxoGravado, type ResumoDaExecucao } from '../../shared/fluxos/formato'
 import { CATALOGO } from '../../shared/fluxos/nos'
+import { alcanceDaSessao } from '../alcanceDoCartao'
 import { rotinasSalvas } from '../dados'
 import { ligadosA } from '../espera'
 import { colunasDoKanban, maestroDo } from '../kanban'
@@ -29,11 +30,7 @@ function cartoesDoEspaco(espacoId: string): { id: string; nome: string }[] {
 }
 
 /** Os ids ao alcance do cartão agora (cordas e os que ele abriu); `null` = sem sessão aberta neste espaço. */
-function alcanceDoCartao(espacoId: string, id: string): Set<string> | null {
-  const s = sessaoPorId(id)
-  if (!s || s.fim || s.espacoId !== espacoId || !s.processo) return null
-  return new Set(ligadosA(s).map((x) => x.id))
-}
+const alcanceDoCartao = (espacoId: string, id: string): Set<string> | null => alcanceDaSessao(sessaoPorId(id), espacoId, ligadosA)
 
 /** O motor pergunta a cada disparo: o fluxo de agente ainda alcança o que o evento e os nós tocam? */
 export function foraDoAlcance(espacoId: string, fluxo: FluxoGravado, evento: EventoDeAutomacao): VereditoDoAlcance {

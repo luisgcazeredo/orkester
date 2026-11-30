@@ -7,10 +7,11 @@ import type { ResultadoDaRotina } from '../shared/modelo'
 import { PASTA_DADOS, resumosDosEspacos } from './dados'
 import { donoDe } from './janelas'
 import { extrairLeituraDeContexto, extrairLeituraDoRodape } from './contexto'
-import { agenteSaiuParaOShell, confirmarEnvio, DIALOGO, emSegundoPlano, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
-import { criarCaixa, janelaDeDialogo, motivoDeEspera, tirarCitacoes, TEXTO_DO_MOTIVO, type FimDoRecado, type MotivoDeEspera, type TipoDeRecado } from './caixa'
+import { agenteSaiuParaOShell, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
+import { campoParaRetomada, criarCaixa, janelaDeDialogo, motivoDeEspera, tirarCitacoes, TEXTO_DO_MOTIVO, type FimDoRecado, type MotivoDeEspera, type TipoDeRecado } from './caixa'
 import { aceitaColagem, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { esperar, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
+import { fecharPelaJanela } from './respostaDaJanela'
 import { emitir } from './eventosDeAutomacao'
 import { escolherMaestro } from '../shared/kanban'
 
@@ -205,8 +206,9 @@ export async function digitarPedido(s: Sessao, texto: string, sinal?: AbortSigna
     shell: s.espec.agente === 'shell',
     escreverColagem,
     escrever: (dados) => escreverNoProcesso(s, dados),
-    // 24 linhas: o campo de entrada com um texto longo (Codex) ocupa várias, e o sinal dele fica no alto
-    tela: () => telaDe(s, 24),
+    // 40 linhas (LINHAS_DO_CAMPO): o campo com um texto longo ocupa várias, e o sinal dele (❯ ›, ou a régua de cima
+    // do campo rolado do Claude) fica no alto
+    tela: () => telaDe(s, LINHAS_DO_CAMPO),
     emPergunta: async () => (await situacao(s)) === 'pergunta',
     esperar,
     ocupado: (tela) => OCUPADO.test(tela),
@@ -320,7 +322,7 @@ export const caixa = criarCaixa({
       texto: texto.replace(/\r\n?/g, '\n').trimEnd(),
       shell: s.espec.agente === 'shell',
       escrever: (dados) => escreverNoProcesso(s, dados),
-      tela: () => telaDe(s, 24),
+      tela: () => telaDe(s, LINHAS_DO_CAMPO),
       emPergunta: async () => (await situacao(s)) === 'pergunta',
       esperar,
       ocupado: (tela) => OCUPADO.test(tela),
@@ -330,7 +332,13 @@ export const caixa = criarCaixa({
   },
   marcaNoCampo: async (id, texto) => {
     const s = sessaoPorId(id)
-    return !!s?.processo && marcaNoCampo(await telaDe(s, 24), texto.replace(/\r\n?/g, '\n').trimEnd())
+    return !!s?.processo && marcaNoCampo(await telaDe(s, LINHAS_DO_CAMPO), texto.replace(/\r\n?/g, '\n').trimEnd())
+  },
+  // a retomada vê se o recado saiu do campo sem o Enter do app (1.9.8)
+  campo: async (id, texto) => {
+    const s = sessaoPorId(id)
+    if (!s?.processo) return 'sem-campo'
+    return campoParaRetomada(await telaDe(s, LINHAS_DO_CAMPO), texto, { campoNaTela, marcaNoCampo })
   },
   mudou: (id, resumo) => {
     const s = sessaoPorId(id)
@@ -443,9 +451,11 @@ export async function fecharCartoesDepoisDaResposta(sessoes: Sessao[]): Promise<
     const desmarcar = marcarFechamento(s.id)
     try {
       await abrirJanelaPronta(s.espacoId)
-      const r = await pedirAJanela({ tipo: 'fechar', espacoId: s.espacoId, id: s.id })
-      if (r.ok) encerrarAgora(s.id)
-      else desmarcar() // recusado: o cartão segue vivo, a próxima saída dele avisa
+      // recusado: o cartão segue vivo, a próxima saída dele avisa; janela lenta: a resposta atrasada termina (1.9.8, Q3)
+      await fecharPelaJanela((depois) => pedirAJanela({ tipo: 'fechar', espacoId: s.espacoId, id: s.id }, { depois }), {
+        encerrar: () => encerrarAgora(s.id),
+        desmarcar
+      })
     } catch {
       desmarcar()
       // A resposta já saiu: não há cliente esperando este detalhe. O cartão continua visível para o usuário recuperar.

@@ -261,7 +261,10 @@ Da esquerda para a direita:
   Orkester digita um de cada vez, só quando o agente está livre e você não está escrevendo nele. O tooltip diz o
   motivo da espera: "ele está trabalhando", "ele está numa pergunta", "você está escrevendo aqui", "há texto seu no
   campo, ainda não enviado", "o processo está encerrado"… Se você já limpou o campo e o selo insiste (fica
-  vermelho), clique nele para liberar.
+  vermelho), clique nele para liberar. Um pedido longo sai sozinho: mesmo quando o texto não cabe no campo de entrada
+  (o Claude mostra "↑ N more"), o app acha o campo e aperta o Enter, então não precisa destravar à mão. Se você
+  apertar o Enter antes, o recado é fechado como **incerto** uns 2 s depois, com "saiu do campo sem o Enter do app
+  (Enter à mão?)", e quem pediu recebe um aviso curto em vez do alarme "NÃO foi enviado".
 
 O cabeçalho não mostra a situação (livre, trabalhando…). Ela aparece no painel **Contexto dos terminais** (canto
 inferior direito) e na página **Agentes**.
@@ -784,7 +787,7 @@ sem volta). Até 20 chaves.
   aviso "roda no seu PC com os seus poderes", e os botões **Testar** (lista as ferramentas: "diz que só lê" ou, em
   vermelho, "pode mudar coisas"), **Rever ferramentas mudadas** (aparece quando uma ferramenta mudou: ela fica
   bloqueada até você aceitar), **Editar**, **Pausar / Religar** e **Remover**. Um servidor HTTP que entra por login
-  (o do ClickUp) fica com o selo **Precisa de login (chega na 1.9.8)**.
+  (o do ClickUp) fica com o selo **Precisa de login (ainda não suportado)**.
 - **Segredos dos servidores** (1.9.7): o valor de uma variável de ambiente que um servidor stdio lê. Não tem domínio
   e nunca vai em cabeçalho nem em pedido HTTP. **Guardar o valor de uma variável de ambiente** abre o formulário; cada
   segredo tem o mesmo cartão das APIs (**Trocar o valor**, **Editar**, **Apagar**, que pergunta `Apagar o segredo
@@ -876,6 +879,7 @@ ork abrir claude|codex|shell     sessão nova ao lado, já ligada (--funcao, --p
 ork pedir <nome> "…"             manda um pedido e espera a resposta
 ork entregar "…"                 devolve o resultado a quem pediu
 ork ver <nome>                   lê a tela dele sem mandar nada
+ork git <status|diff|log|…>      lê o git na pasta dele, pelo app (nada que grave; o Codex usa no lugar de `git diff`)
 ork limpar <nome>                zera o contexto dele
 ork banda criar "Nome" …         põe uma moldura em volta de agentes
 ork partitura usar "Nome"        sobe um time salvo
@@ -943,7 +947,10 @@ Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado 
 - **O recado de outro agente não entra.** Olhe o selo de envelope no cabeçalho: o tooltip diz o motivo (o agente
   está trabalhando, numa pergunta, você está escrevendo, há texto no campo). Limpou o campo e o selo insiste? Clique
   nele.
-- **"⚠ pedido?" no cabeçalho.** O primeiro pedido pode não ter saído. Leia a tela antes de repetir.
+- **"⚠ pedido?" no cabeçalho.** O primeiro pedido pode não ter saído. Leia a tela antes de repetir. Se o texto diz que
+  ele está escrito no campo e entrou na caixa de entrada, não repita: o app aperta o Enter quando for seguro.
+- **"Saiu à mão" numa entrega.** O pedido saiu do campo sem o Enter do app, provavelmente porque alguém apertou o Enter
+  à mão. Leia a tela com `ork ver` para ver se foi.
 - **Um agente não consegue falar com outro.** Falta a corda (ou a banda). Desenhe uma, ou abra o segundo pelo
   `ork abrir` do primeiro.
 - **`ork` responde que não está no app.** Ele só roda num terminal do Orkester (`ORK_PIPE` existe). No Git Bash,

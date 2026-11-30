@@ -412,7 +412,7 @@ function sairDoApp(): void {
   pararFluxos()
   encerrarTodos()
   // os servidores MCP de fora depois dos agentes. É síncrono, mas com prazo (Revisão C, R1): um taskkill em lote e,
-  // só se precisar, uma lista do sistema, cada um com 1,2 s; o pior caso fica em ~3 s, dentro do prazo duro acima
+  // só se precisar, uma lista do sistema (2,5 s, N2); o pior caso fica em 4,5 s, dentro do prazo duro acima
   registroMcpFora.encerrarTudoJa()
   // o Chrome do app fecha direito antes (sem o aviso de "não foi fechado corretamente" na próxima vez)
   void encerrarNavegador().finally(() => app.quit())

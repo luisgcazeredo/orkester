@@ -346,8 +346,8 @@ export async function executarFluxo(
   const filhos = (id: string): Ligacao[] => fluxo.ligacoes.filter((l) => l.de === id)
   const caminho: string[] = []
   const brutos = new Map<string, Bruto>()
-  /** (Revisão C, achado 4) Chamadas MCP já feitas por nó NESTA execução: o teto vale para a soma das chegadas. */
-  const chamadasMcp = new Map<string, number>()
+  /** (Revisão C, achado 4; 1.9.8 F1) Itens já agidos por nó de ação NESTA execução (HTTP, MCP e Orkester): o teto vale para a soma das chegadas. */
+  const feitasPorNo = new Map<string, number>()
   const controle = new AbortController()
   let erro: { no: string; mensagem: string } | null = null
 
@@ -414,9 +414,15 @@ export async function executarFluxo(
         // a Falta do comando (D5) não impede a leitura do disco: um fluxo antigo, ligado, para aqui e não digita nada
         if (no.tipo === 'orkester.comando' && comandoComExpressao((no.ajustes as AjustesPorTipo['orkester.comando']).comando)) throw new ErroDoNo('{{ }} não vale no comando')
         const max = no.tipo === 'fora.http' ? MAX_ITENS_HTTP : no.tipo === 'fora.mcp' ? MAX_ITENS_MCP : MAX_ITENS_ORKESTER
-        const jaFeitas = no.tipo === 'fora.mcp' ? (chamadasMcp.get(no.id) ?? 0) : 0
+        const jaFeitas = feitasPorNo.get(no.id) ?? 0
         if (jaFeitas && jaFeitas + entrada.length > max) {
-          throw new ErroDoNo(`nesta execução a Ferramenta MCP já fez ${jaFeitas} chamadas e chegaram mais ${entrada.length} itens; ela faz no máximo ${max} por execução: junte os itens antes, no nó Código`)
+          throw new ErroDoNo(
+            no.tipo === 'fora.http'
+              ? `nesta execução o HTTP já fez ${jaFeitas} pedidos e chegaram mais ${entrada.length} itens; ele faz no máximo ${max} por execução: junte os itens antes, no nó Código`
+              : no.tipo === 'fora.mcp'
+                ? `nesta execução a Ferramenta MCP já fez ${jaFeitas} chamadas e chegaram mais ${entrada.length} itens; ela faz no máximo ${max} por execução: junte os itens antes, no nó Código`
+                : `nesta execução este nó já agiu ${jaFeitas} vezes e chegaram mais ${entrada.length} itens; ele age no máximo ${max} vezes por execução: junte os itens antes, no nó Código`
+          )
         }
         if (entrada.length > max) {
           throw new ErroDoNo(
@@ -429,7 +435,7 @@ export async function executarFluxo(
         }
         const acao = opcoes.acoes[nome] as AcaoPorItem<TipoDeNo> | undefined
         if (!acao) throw new ErroDoNo(`o nó ${no.tipo} ainda não roda aqui`)
-        if (no.tipo === 'fora.mcp') chamadasMcp.set(no.id, jaFeitas + entrada.length)
+        feitasPorNo.set(no.id, jaFeitas + entrada.length)
         const saida: Item[] = []
         const recados: string[] = []
         for (const item of entrada) {

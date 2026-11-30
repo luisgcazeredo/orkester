@@ -28,7 +28,7 @@ import {
   type AvisoJanelas,
   type MudancaArquivo,
   type ApiOrkester,
-  type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, type ApiMcpFora } from '../shared/api'
+  type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora } from '../shared/api'
 
 /** Cada canal vira uma função que chama o processo principal e devolve a resposta. */
 function chamadas<T>(canais: Record<string, string>): T {
@@ -187,7 +187,16 @@ const paginas: ApiPaginas = {
 }
 
 // Servidores MCP de fora (1.9.7): só a janela do app cadastra; o main é o dono do registro, do cofre e dos processos.
-const mcpFora = chamadas<ApiMcpFora>(CANAIS_MCP_FORA)
+// (1.9.8) `aoMudar`: o main avisa quando a lista muda, e a aba relê.
+const ouvintesDoMcpFora = new Set<() => void>()
+ipcRenderer.on(CANAL_MCP_FORA_MUDOU, () => ouvintesDoMcpFora.forEach((o) => o()))
+const mcpFora: ApiMcpFora = {
+  ...chamadas<Omit<ApiMcpFora, 'aoMudar'>>(CANAIS_MCP_FORA),
+  aoMudar: (ouvinte) => {
+    ouvintesDoMcpFora.add(ouvinte)
+    return () => void ouvintesDoMcpFora.delete(ouvinte)
+  }
+}
 
 // A janela não tem acesso ao Node: só a estas funções, nesta forma.
 const api: ApiOrkester = {

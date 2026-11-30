@@ -81,7 +81,9 @@ To start from a ready example: [Finished task notifies the Maestro](#1-finished-
   through it. Cycles are not allowed.
 - **Per item or all at once.** If and Set handle each item. Code runs once, with all of them. HTTP makes one request
   per item (up to 20), and the MCP tool one call per item (up to 10 in the whole run). Message, Task, Command, Notify and Query act once per item (up to 5); with more, the node fails and asks
-  you to merge the items first, in a Code node. That way no flow sends 50 messages at once.
+  you to merge the items first, in a Code node. That way no flow sends 50 messages at once. The cap of HTTP, the MCP tool
+  and the four Orkester actions (Message, Task, Command and Notify) counts **per run and per node**, adding up every
+  time items arrive at it (two branches reaching the same node count together); Query counts per arrival.
 - **The first error stops everything.** The failed node turns red, the ones that did not run turn grey, and there is
   no retry. The run keeps the error message.
 - **One run at a time in each space.** Flows of the same space queue up. Different spaces run at the same time, so a
@@ -380,8 +382,9 @@ not receive messages: the text would run as a command (that is what the shell co
   choose an agent.
 - `sem-destino: o cartão de destino não está aberto no espaço` / `… está encerrado` (not open / exited) → open the
   agent again. The node does not turn red, but the run shows as "sem destino".
-- "chegaram N itens e este nó age no máximo 5 vezes" (N items arrived, this node acts at most 5 times) → merge the
-  items first, in a Code node.
+- "chegaram N itens e este nó age no máximo 5 vezes" (N items arrived, this node acts at most 5 times) / "nesta
+  execução este nó já agiu N vezes…" (already acted N times in this run) → merge the items first, in a Code node; the
+  cap adds up the arrivals of the whole run.
 - "escreva o texto" / "o texto passa de 2000 letras" (write the text / over 2,000 characters) → write or shorten it.
 
 ### Tarefa · `orkester.tarefa`
@@ -417,7 +420,8 @@ not be read) and, when delegating, `para` (the Maestro's id). Below, the ficha i
 - "a coluna "X" não existe mais no kanban" (the column no longer exists) → choose another column.
 - "#N criada, mas não delegada: …" (created but not delegated) → the task exists but did not go to the Maestro; read
   the reason and move it by hand.
-- "chegaram N itens e este nó age no máximo 5 vezes" → merge the items first, in a Code node.
+- "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → merge the items first, in a Code node; the cap adds up the
+  arrivals of the whole run.
 
 ### Comando no shell · `orkester.comando`
 
@@ -478,7 +482,8 @@ notification. The text reads `Fluxo "Name" (who made the flow): …`. Acts once 
   line.
 - "sem janela do espaço e sem notificação do sistema" (no window and no system notification) → Windows notifications
   are off for Orkester: turn them on, or keep the space's window open.
-- "chegaram N itens e este nó age no máximo 5 vezes" → merge the items first, in a Code node.
+- "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → merge the items first, in a Code node; the cap adds up the
+  arrivals of the whole run.
 
 ### Consultar o Orkester · `orkester.consultar`
 
@@ -682,8 +687,9 @@ response is JSON; text otherwise) and `url` (only after a redirect: the final ad
 - "credencial X: só vai por https" / "não está nos domínios dela" / "credencial X não existe" (https only / not in its
   domains / does not exist) → check the URL, the API's domains and its name (renaming an API in Conexões › APIs
   breaks the nodes that cite the old name).
-- "chegaram N itens e o HTTP faz no máximo 20 pedidos" / "o pedido passou de 30 s" (at most 20 requests / over 30 s)
-  → merge the items first; check whether the API is up.
+- "chegaram N itens e o HTTP faz no máximo 20 pedidos" / "nesta execução o HTTP já fez N pedidos…" / "o pedido passou
+  de 30 s" (at most 20 requests per run, adding up the arrivals / over 30 s) → merge the items first; check whether the
+  API is up.
 
 ### Ferramenta MCP · `fora.mcp`
 
@@ -729,8 +735,8 @@ server's secrets come out as `•••`.
 - "X: … está bloqueada: reveja em Conexões › MCP" (blocked: review it) → the tool changed (name, description, schema or
   annotations) since you approved it. Open Conexões › MCP, click **Rever ferramentas mudadas** (review changed tools)
   and accept; the other tools keep running.
-- "este servidor precisa de login (OAuth), que chega na 1.9.8; ou edite-o e ponha um cabeçalho com credencial" (this
-  server needs an OAuth login, arriving in 1.9.8; or edit it and add a credential header) → the HTTP server signs in
+- "este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial" (this
+  server needs an OAuth login, which Orkester does not support yet; edit it and add a credential header) → the HTTP server signs in
   through OAuth, which the app does not have yet; or give it a credential header.
 - "pausado" (paused) → the server crashed 3 times in 10 minutes, or you paused it: **Religar** (turn back on) in
   Conexões › MCP.
@@ -1041,7 +1047,7 @@ or type into a terminal. A flow with any of them follows these rules:
 | folders | 100, up to 3 levels |
 | nodes / links per flow | 60 / 120 |
 | one run | 50 steps, 60 seconds, 1000 items and 5 MB per list |
-| items per node | Message, Task, Command, Notify and Query: 5 coming in (Query emits up to 100). HTTP: 20. MCP tool: 10 calls per run, adding up the arrivals (each call up to 30 s) |
+| items per node | Message, Task, Command and Notify: 5 per run, adding up the arrivals. Query: 5 coming in (it emits up to 100). HTTP: 20 requests per run, adding up the arrivals. MCP tool: 10 calls per run, adding up the arrivals (each call up to 30 s) |
 | runs kept | the last 50 of each flow |
 | input and output kept per node | ~10 KB (beyond that, "Cortado" shows; the counts stay right) |
 | If conditions / Set fields | 10 / 30 |
@@ -1060,6 +1066,14 @@ tools (see [`mcp.md`](mcp.md)). The rules:
   trigger watches. Out of reach, the flow skips that turn and stays on (an event from a card out of reach is not even
   seen); if the agent's card leaves the board and the flow has a Message node, it turns off ("cartão sumiu"). The
   command's shell is not checked again: you saw it when turning the flow on.
+- **A task it creates carries the warning.** A Task node in a flow made or edited by an agent creates the task with the
+  agent-written warning (the same one `ork kanban` shows, and `textoDeAgente` is `true` in the ficha), because the text
+  came from an agent. That does not give the flow an agent's powers: it cannot assign, delete or act as "me". Editing
+  the title or the description by hand removes the warning from what you wrote.
+- **Query lists only the agents it reaches.** In a flow made by an agent, the Query node with `recurso` `agente` and
+  `operacao` `varios` brings only the author agent itself and the agents linked to it, checked at every firing; if the
+  author has no open session then, the node fails with a message. The other resources (task, card, floor, flow, run) do
+  not filter by reach in this version.
 - **Sensitive stays off** until you turn it on (see above).
 - **You get to know.** Creating, editing, turning on, turning off and deleting by an agent shows in the window corner
   ("Revisor criou o fluxo …").
@@ -1261,7 +1275,7 @@ linked to the Query node and use **Rodar fluxo**.
 ### 7. ClickUp tasks in a message to the Maestro (HTTP and API)
 
 Every morning, reads the tasks of a ClickUp list and sends the Maestro one line per task, with its status. It does not
-need the ClickUp MCP (which signs in through a login and only arrives in 1.9.8): the REST API takes the personal token.
+need the ClickUp MCP (which signs in through a login which Orkester does not support yet): the REST API takes the personal token.
 
 1. In ClickUp, generate your personal token (Settings › Apps). In Configurações › Conexões › APIs, save a
    **ClickUp** API, **Só lê**, type **Cabeçalho próprio** (custom header), header `Authorization`, domain
@@ -1343,7 +1357,8 @@ approve the new version.
 - **"barrado: laço" or "barrado: excesso"** (blocked: loop / excess) in the runs: see
   [Guards and limits](#guards-and-limits).
 - **"junte os itens antes, no nó Código"** (merge the items first, in a Code node). More than 5 items reached an
-  Orkester action (or more than 20 reached HTTP). Put a Code node before it that merges them into one.
+  Orkester action (or more than 20 reached HTTP), counting every arrival of the run. Put a Code node before it that merges
+  them into one.
 - **HTTP: "é desta máquina ou da rede local"** (is on this machine or the local network). The address is on your
   computer or your network. If that is on purpose, open the HTTP node, click **Permitir … neste fluxo** and save
   ([above](#the-http-node-and-the-network)). If a name points to a local address, write the IP instead of the name and

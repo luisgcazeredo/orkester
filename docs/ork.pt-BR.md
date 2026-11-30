@@ -56,7 +56,8 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork esperar <nome>` | espera o outro terminar o que está fazendo |
 | `ork ver <nome>` | lê a tela dele sem mandar nada |
 | `ork teclas <nome> <tecla>…` | responde menus e perguntas: `enter`, `esc`, `tab`, `shift-tab`, setas, `ctrl-c`, `y`, `n`, números |
-| `ork limpar <nome>` | zera o contexto da sessão (`/clear` no Claude, `/new` no Codex) |
+| `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | lê o git na sua própria pasta, pelo app; nada que grave. Veja [Ler git](#ler-git) |
+| `ork limpar <nome>` | limpa contexto da sessão (`/clear` no Claude, `/new` no Codex) |
 | `ork fechar <nome>` | fecha uma sessão que **você** abriu; o que ela abriu passa para você |
 | `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao Maestro do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
 | `ork sair` | fecha o próprio cartão; com `--com-as-minhas`, leva junto a árvore que você abriu |
@@ -80,6 +81,18 @@ Opções do `ork abrir`:
 
 `ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`.
 
+**O que o `ork abrir` diz quando o pedido fica no campo.** Um `--pedido` longo pode deixar o texto escrito no campo de
+entrada sem o Enter (um aviso na tela, por exemplo). Aí o `ork abrir` não cola de novo: responde que o pedido já está
+escrito no campo e entrou na caixa de entrada do cartão novo, que o app manda sozinho quando for seguro (aperta só o
+Enter, sem colar outra vez) e que você não deve repetir. Use `ork ver "Nome"` se quiser olhar. Um pedido longo que não
+cabe no campo (o Claude mostra "↑ N more") é achado e enviado sozinho, sem precisar de `ork teclas "Nome" enter`.
+
+**Quando a janela demora.** Se a janela do app não responde no prazo (30 s para abrir, 10 s para o resto), o `ork abrir`
+não dá erro: diz que a janela está lenta, que o cartão vai abrir e que o primeiro pedido entra na caixa dele quando
+ele ficar pronto (quem abriu espera a entrega), e que você não deve repetir o `ork abrir`. `ork fechar` e `ork sair`
+com a janela lenta também não dão erro falso: o cartão fecha quando a resposta chega. Se o cartão não abrir, o app
+avisa quem pediu.
+
 ### A caixa de entrada
 
 Nada que um agente manda a outro é digitado na hora. `ork pedir` e `ork entregar` põem o recado na **caixa de
@@ -88,10 +101,40 @@ escrevendo nele** (nenhuma tecla há 5 s e nada no campo de entrada). Assim um a
 entrega no meio do que você está escrevendo. O cartão mostra um selo com quantos recados esperam e por quê; se
 você limpou o campo e o selo insiste, clique nele.
 
+**"Saiu à mão".** Se o app viu o pedido escrito no campo e depois o campo o perdeu sem o app ter apertado Enter — você
+ou um agente apertou, por exemplo com `ork teclas "Nome" enter` —, o app não dispara o alarme "NÃO foi enviado". Uns
+2 s depois ele fecha o recado como *incerto*, com a linha "saiu do campo sem o Enter do app (Enter à mão?)" e uma cópia
+curta da tela; quem pediu recebe um aviso curto, não uma falha. Se o Enter foi do próprio app e o texto só saiu
+depois, a linha é "saiu do campo depois do Enter do app (demorou a sair)". Se o pedido nunca saiu do campo, o alarme
+de antes continua valendo.
+
 Quem delega não precisa vigiar. A entrega chega no terminal de quem pediu como `[ork · entrega de "Nome"]`. Se o
 agente trabalhar e parar uns 20 s sem entregar, o app avisa quem pediu com `[ork · aviso do Orkester]` e as
 últimas linhas da tela dele; numa pergunta, mais cedo. Num shell, entrega e aviso entram como comentário (`# `),
 para o PowerShell não executar nada.
+
+### Ler git
+
+`ork git` deixa o agente ler o repositório na **pasta do próprio cartão**, pelo app. Existe sobretudo para o Codex, que
+parava para pedir permissão a cada `git diff`; o `ork` já está liberado no sandbox dele. Roda sem hooks, pager, diff
+externo, conversão de texto nem os filtros do repositório, e nunca mexe na rede.
+
+```powershell
+ork git status --short
+ork git diff --stat
+ork git diff -- src/api.ts
+ork git log --oneline -n 20
+ork git show HEAD -- src/api.ts
+ork git blame src/api.ts
+```
+
+- **Só estes:** `status`, `diff`, `log`, `show`, `ls-files`, `rev-parse` e `blame`, e o subcomando vem primeiro.
+  Commit, push, checkout e qualquer escrita são recusados (escrita é com quem tem a função, com o OK do usuário).
+- **Também recusados**, antes de o git rodar: `--output`, `--ext-diff`, `--textconv`, `--no-index`, `--contents`, `-c`,
+  `-C`, `-O`, `--git-dir`, `--work-tree` e `--exec` (também abreviados, com `=` ou colados), e caminho fora da pasta do
+  cartão (`..`, absoluto, `:/`, `:(top)`).
+- **Saída:** até 200 KB; passou disso, corta e avisa quanto ficou de fora. 20 s por chamada.
+- É um verbo de agente. O `ork` do usuário (chave ou MCP) não ganha `git`.
 
 ## Montar o time
 

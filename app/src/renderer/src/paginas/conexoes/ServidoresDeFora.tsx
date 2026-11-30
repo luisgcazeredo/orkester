@@ -20,11 +20,10 @@ import '../../estilos/conexoes.css'
 // Conexões › MCP › "Servidores de fora" (1.9.7, C4): servidores MCP de terceiros (o ClickUp, o n8n-mcp…) que os fluxos e as
 // páginas podem usar. O cadastro é só desta janela. Segredo nunca passa por aqui em texto: variável de ambiente cita uma
 // credencial do tipo Segredo e cabeçalho cita uma credencial com domínio, os dois por id; a tela só mostra nome e os 4
-// últimos. Não há evento de "mudou" no main: a lista é relida depois de cada ação e a cada 5 segundos com a aba aberta
-// (a situação ligado/parado muda sozinha).
+// últimos. A lista é relida depois de cada ação, quando o main avisa `mcp-fora:mudou` (1.9.8: cadastro, pausa,
+// situação ligado/parado, ferramentas) e quando a janela volta a aparecer.
 
 const mensagemDe = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : String(e))
-const RELEITURA_MS = 5000
 
 function Selo({ tom, children, ...resto }: { tom: 'vivo' | 'atencao' | 'perigo' | 'neutro'; children: ReactNode } & Record<`data-${string}`, string | boolean | undefined>) {
   return (
@@ -672,10 +671,10 @@ export function ServidoresDeFora() {
     const volta = (): void => {
       if (!document.hidden) void recarregar()
     }
-    const relogio = setInterval(volta, RELEITURA_MS)
+    const parar = window.ork.mcpFora.aoMudar(volta)
     document.addEventListener('visibilitychange', volta)
     return () => {
-      clearInterval(relogio)
+      parar()
       document.removeEventListener('visibilitychange', volta)
     }
   }, [recarregar])

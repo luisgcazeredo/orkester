@@ -199,9 +199,15 @@ There is no `ork` verb or MCP tool to change them: only the app window.
   `--api-key …`, something shaped like a token) or in its URL (a password, a key in the query) **is not offered**. The
   warning says where it is (for example, "argumento 4, o valor de --api-key", argument 4, the value of --api-key), never
   the value: move the key to an environment variable of the server (stdio) or to a header (http) and import again. The
-  other arguments come in as they are, visible.
+  other arguments come in as they are, visible. The detector (1.9.8) tells a key from a path or a setting: a value
+  that starts with `./`, `../`, `~/`, `C:\` or `\\server`, a short `.name` (`.env`), a name with a known file
+  extension (`my-keys.json`, `folder\key.pem`) and an absolute `/a/b` path of two or more parts, none of them shaped
+  like a token, are paths and are not alarms; a count after `--max-…`/`…-tokens` and a short field name after an
+  option ending in `-key` that is not a secret one (`--sort-key title`) are not alarms either. `--key`, `--api-key`,
+  `--secret-key`, `--private-key`, `--access-key` and the like still alarm for any value, and a base64 key that starts
+  with `/` or has a `\` inside is now caught.
 - An HTTP server with no header (ClickUp's, for example, which signs in through a login) gets the **Precisa de login
-  (chega na 1.9.8)** badge (needs login, arrives in 1.9.8): MCP OAuth login does not exist in the app yet. Editing it
+  (ainda não suportado)** badge (needs login, not supported yet): MCP OAuth login does not exist in the app yet. Editing it
   and adding a header from an API removes the badge.
 
 ### Test, fingerprint and Review
@@ -226,7 +232,10 @@ There is no `ork` verb or MCP tool to change them: only the app window.
   idle one closes to make room). On close and on app exit, the whole process tree is ended, and the app checks in the
   Windows process list that it died. If anything is left, the card says so ("fechou, mas N processo(s) seguem vivos",
   closed, but N processes are still alive, with the pids); if it cannot check, it says that instead of saying it
-  closed. Closing takes 1 or 2 seconds longer because of this.
+  closed. Closing takes 1 or 2 seconds longer because of this. When the app quits, the servers are closed after the
+  agents, with a time limit: the worst case is 4.5 s, inside the 5 s the app gives itself to quit. Just before ending a
+  server's main process the app checks again that it is still the one it started, so it never ends a process that
+  took over the number.
 - **Time limits:** 30 s per call, 60 s for the first start. Results up to 2 MB, text and structured content only
   (images and files are left out and counted).
 - **Crashes:** 3 crashes in 10 minutes leave the server **Pausado** (paused; it holds even after restarting the app).
@@ -267,13 +276,16 @@ A "+" page uses an external server only if **you** tick it, at acceptance or on 
 - The page calls by the server's name (or the manifest's name), ignoring case, accents and spaces:
   `orkPagina.mcp.disponiveis()`, `mcp.ferramentas(nome)` and `mcp.chamar(nome, ferramenta, argumentos)`. A tool that is
   not ticked is refused before reaching the server.
+- `mcp.disponiveis()` returns `{ nome, atende?, ferramentas, bloqueadas }` for each server: `bloqueadas` always comes
+  (an empty list when none) with the names of the ticked tools that the server changed and that stay out of
+  `ferramentas` until you review them in Conexões › MCP. Tools you did not tick appear in neither.
 - The page **does not see** the server's configuration, command, secrets or the tools you did not tick.
 - The fingerprint rules apply the same: a changed tool stays out until you review it here.
 - A page with `rede` or `local` sees no server at all.
 
 Details in the [pages guide](paginas.md#apis-and-mcps-the-page-sees).
 
-### What does not work yet (1.9.8)
+### What does not work yet
 
 - MCP HTTP OAuth login (what unlocks the ClickUp MCP).
 - MCP HTTP to a server on this PC (use stdio).

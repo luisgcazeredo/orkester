@@ -5,7 +5,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { nomeDoRecado, SUFIXO_PARCIAL } from '../shared/correio'
-import { opcaoExigeValor, validarChamada } from '../main/verbos'
+import { argumentosCrus, opcaoExigeValor, validarChamada } from '../main/verbos'
 
 function falhar(mensagem: string, codigo: number): void {
   process.stderr.write(`ork: ${mensagem}\n`)
@@ -15,6 +15,8 @@ function falhar(mensagem: string, codigo: number): void {
 function lerArgumentos(comando: string, argumentos: string[]): { posicionais: string[]; opcoes: Record<string, string | true> } {
   const posicionais: string[] = []
   const opcoes: Record<string, string | true> = {}
+  // (1.9.8) `ork git diff --stat`: o `--stat` é do git; tudo vai como posicional
+  if (argumentosCrus(comando)) return { posicionais: [...argumentos], opcoes }
   for (let i = 0; i < argumentos.length; i++) {
     const a = argumentos[i]
     if (!a.startsWith('--') || a === '--') {

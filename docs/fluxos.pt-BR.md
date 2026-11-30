@@ -75,7 +75,9 @@ Para começar de um exemplo pronto: [Tarefa pronta avisa o Maestro](#1-tarefa-pr
   Ciclo não vale.
 - **Item a item ou de uma vez.** Se e Definir tratam cada item. O Código roda uma vez só, com todos. HTTP faz um
   pedido por item (até 20), e a Ferramenta MCP, uma chamada por item (até 10 na execução inteira). Recado, Tarefa, Comando, Avisar e Consultar agem uma vez por item (até 5); com mais, o nó dá erro
-  pedindo para juntar os itens antes, num nó Código. Assim nenhum fluxo manda 50 recados de uma vez.
+  pedindo para juntar os itens antes, num nó Código. Assim nenhum fluxo manda 50 recados de uma vez. O teto do HTTP, da
+  Ferramenta MCP e das quatro ações do Orkester (Recado, Tarefa, Comando e Avisar) vale **por execução e por nó**, somando
+  todas as vezes que chegam itens a ele (dois ramos que chegam ao mesmo nó contam juntos); o Consultar conta por chegada.
 - **O primeiro erro para tudo.** O nó que falhou fica vermelho, os que não chegaram a rodar ficam cinza, e não há
   nova tentativa. A execução guarda a mensagem do erro.
 - **Uma execução por vez em cada espaço.** Fluxos do mesmo espaço entram numa fila. Espaços diferentes rodam ao
@@ -371,7 +373,8 @@ texto seria rodado como comando (para isso existe o Comando no shell).
 - `sem-destino: não há Maestro aberto neste espaço` → abra um agente com a função Maestro, ou escolha um agente.
 - `sem-destino: o cartão de destino não está aberto no espaço` / `… está encerrado` → abra o agente de novo. O nó não
   fica vermelho, mas a execução aparece como "sem destino".
-- "chegaram N itens e este nó age no máximo 5 vezes" → junte os itens antes, num Código.
+- "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → junte os itens
+  antes, num Código; o teto soma as chegadas da execução inteira.
 - "escreva o texto" / "o texto passa de 2000 letras" → escreva ou encurte o recado.
 
 ### Tarefa · `orkester.tarefa`
@@ -405,7 +408,8 @@ ao delegar, `para` (o id do Maestro). Abaixo, a ficha vai resumida.
 - "escreva o título" / "o título passa de 120 letras" → o título é uma linha, até 120 letras (depois das expressões).
 - "a coluna "X" não existe mais no kanban" → escolha outra coluna.
 - "#N criada, mas não delegada: …" → a tarefa existe, mas não foi para o Maestro; veja o motivo e mova à mão.
-- "chegaram N itens e este nó age no máximo 5 vezes" → junte os itens antes, num Código.
+- "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → junte os itens
+  antes, num Código; o teto soma as chegadas da execução inteira.
 
 ### Comando no shell · `orkester.comando`
 
@@ -461,7 +465,8 @@ texto sai como `Fluxo "Nome" (quem fez o fluxo): …`. Age uma vez por item, at�
 - "escreva o texto" / "o texto passa de 300 letras" → o aviso é curto, uma linha.
 - "sem janela do espaço e sem notificação do sistema" → as notificações do Windows estão desligadas para o
   Orkester: ligue-as, ou deixe a janela do espaço aberta.
-- "chegaram N itens e este nó age no máximo 5 vezes" → junte os itens antes, num Código.
+- "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → junte os itens
+  antes, num Código; o teto soma as chegadas da execução inteira.
 
 ### Consultar o Orkester · `orkester.consultar`
 
@@ -653,8 +658,8 @@ JSON; senão texto) e `url` (só quando houve redirecionamento: o endereço fina
   nunca é permitido; o motivo diz o que usar no lugar.
 - "credencial X: só vai por https" / "não está nos domínios dela" / "credencial X não existe" → confira a URL, os
   domínios da API e o nome dela (renomear uma API em Conexões › APIs quebra os nós que citam o nome antigo).
-- "chegaram N itens e o HTTP faz no máximo 20 pedidos" / "o pedido passou de 30 s" → junte os itens antes; veja se
-  a API está no ar.
+- "chegaram N itens e o HTTP faz no máximo 20 pedidos" / "nesta execução o HTTP já fez N pedidos…" / "o pedido passou
+  de 30 s" → junte os itens antes (o teto de 20 soma as chegadas da execução); veja se a API está no ar.
 
 ### Ferramenta MCP · `fora.mcp`
 
@@ -700,7 +705,7 @@ Os segredos do servidor saem como `•••`.
 - "X: … está bloqueada: reveja em Conexões › MCP" → a ferramenta mudou (nome, descrição, esquema ou anotações) desde
   que você aprovou. Abra Conexões › MCP, clique em **Rever ferramentas mudadas** e aceite; as outras ferramentas
   seguem rodando.
-- "este servidor precisa de login (OAuth), que chega na 1.9.8; ou edite-o e ponha um cabeçalho com credencial" → o
+- "este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial" → o
   servidor HTTP entra por login (OAuth), que ainda não existe no app; ou ponha nele um cabeçalho de credencial.
 - "pausado" → o servidor caiu 3 vezes em 10 minutos, ou você o pausou: **Religar** em Conexões › MCP.
 - "os argumentos precisam ser um objeto JSON ({ ... })" → confira o texto em **Ver o texto dos argumentos**.
@@ -999,7 +1004,7 @@ programa de fora ou digitam num terminal. Um fluxo com qualquer um deles segue e
 | pastas | 100, até 3 níveis |
 | nós / ligações por fluxo | 60 / 120 |
 | uma execução | 50 passos, 60 segundos, 1000 itens e 5 MB por lista |
-| itens por nó | Recado, Tarefa, Comando, Avisar e Consultar: 5 na entrada (o Consultar solta até 100). HTTP: 20. Ferramenta MCP: 10 chamadas por execução, somando as chegadas (cada chamada até 30 s) |
+| itens por nó | Recado, Tarefa, Comando e Avisar: 5 por execução, somando as chegadas. Consultar: 5 na entrada (solta até 100). HTTP: 20 pedidos por execução, somando as chegadas. Ferramenta MCP: 10 chamadas por execução, somando as chegadas (cada chamada até 30 s) |
 | execuções guardadas | as 50 últimas de cada fluxo |
 | entrada e saída guardadas por nó | ~10 KB (passou, aparece "Cortado"; as contagens continuam certas) |
 | condições do Se / campos do Definir | 10 / 30 |
@@ -1018,6 +1023,14 @@ com as ferramentas `fluxo_*` (veja [`mcp.pt-BR.md`](mcp.pt-BR.md)). As regras:
   alcance, o fluxo pula a vez e continua ligado (um evento de cartão fora do alcance nem é visto); se o cartão do
   agente sair do quadro e o fluxo tiver Recado, ele desliga ("cartão sumiu"). O shell do comando não é conferido de
   novo: você o viu ao ligar.
+- **A tarefa que ele cria leva o aviso.** O nó Tarefa de um fluxo feito ou editado por agente cria a tarefa com o aviso de
+  texto escrito por agente (o mesmo que o `ork kanban` mostra, e `textoDeAgente` vem `true` na ficha), porque o texto veio
+  de um agente. Isso não dá ao fluxo os poderes de um agente: ele não atribui, não apaga nem age como "eu". Editar o
+  título ou a descrição à mão tira o aviso do que você escreveu.
+- **O Consultar lista só os agentes que ele alcança.** Em fluxo feito por agente, o nó Consultar com `recurso` `agente`
+  e `operacao` `varios` traz só o próprio agente autor e os ligados a ele, conferidos a cada disparo; se o autor não
+  tiver sessão aberta nessa hora, o nó dá erro com uma mensagem. Os outros recursos (tarefa, cartão, andar, fluxo,
+  execução) não filtram por alcance nesta versão.
 - **Sensível fica desligado** até você ligar (veja acima).
 - **Você fica sabendo.** Criar, editar, ligar, desligar e apagar por agente aparece no canto da janela ("Revisor criou
   o fluxo …").
@@ -1218,7 +1231,7 @@ ao Consultar e use **Rodar fluxo**.
 ### 7. Tarefas do ClickUp num recado ao Maestro (HTTP e API)
 
 Toda manhã, lê as tarefas de uma lista do ClickUp e manda ao Maestro uma linha por tarefa, com o status. Não precisa do
-MCP do ClickUp (que entra por login e só chega na 1.9.8): a API REST aceita o token pessoal.
+MCP do ClickUp (que entra por login que o Orkester ainda não suporta): a API REST aceita o token pessoal.
 
 1. No ClickUp, gere o seu token pessoal (Configurações › Apps). Em Configurações › Conexões › APIs, guarde uma
    API **ClickUp**, **Só lê**, tipo **Cabeçalho próprio**, cabeçalho `Authorization`, domínio `api.clickup.com`, com o
@@ -1295,8 +1308,8 @@ aprovar a versão nova.
 - **Ferramenta MCP: "está bloqueada: reveja em Conexões › MCP".** A ferramenta mudou desde que você aprovou. Reveja
   em Conexões › MCP › **Rever ferramentas mudadas**.
 - **"barrado: laço" ou "barrado: excesso"** nas execuções: veja [Travas e limites](#travas-e-limites).
-- **"junte os itens antes, no nó Código".** Chegaram mais de 5 itens a uma ação do Orkester (ou mais de 20 ao HTTP).
-  Ponha um Código antes que junte os itens num só.
+- **"junte os itens antes, no nó Código".** Chegaram mais de 5 itens a uma ação do Orkester (ou mais de 20 ao HTTP),
+  somando todas as chegadas da execução. Ponha um Código antes que junte os itens num só.
 - **HTTP: "é desta máquina ou da rede local".** O endereço é do seu computador ou da sua rede. Se é de propósito,
   abra o nó HTTP, clique em **Permitir … neste fluxo** e salve ([acima](#o-nó-http-e-a-rede)). Se o nome aponta para
   um endereço local, escreva o IP no lugar do nome e permita o IP.

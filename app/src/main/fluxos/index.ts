@@ -16,9 +16,11 @@ import { valorNoRecado } from '../../shared/fluxos/nos'
 import { fichaDeAgente, fichaDeEspaco, fichaDeFluxo, fichaDeTarefa, resumoDoItem, type FichaDeAgente, type FichaDeTarefa } from '../../shared/fluxos/fichas'
 import { textoDoResultado } from '../../shared/rotinas'
 import { gravarJsonAtomico, idsDosEspacos, lerEspacoSalvo, PASTA_DADOS, rotinasSalvas } from '../dados'
+import { agenteDoFluxo } from './alcance'
+import { alcanceDaSessao, autorDaTarefaDoFluxo } from '../alcanceDoCartao'
 import { autoriaDoFluxo } from './autoria'
 import { EnvioCancelado } from '../envio'
-import { caixa, dispararNoTerminal, situacao } from '../espera'
+import { caixa, dispararNoTerminal, ligadosA, situacao } from '../espera'
 import { tirarEventos } from '../eventosDeAutomacao'
 import { donoDe } from '../janelas'
 import { aoSairemColunas, aplicarNoKanban, colunasDoKanban, maestroDo, tarefasDoKanban } from '../kanban'
@@ -122,7 +124,9 @@ const fontesDaConsulta: FontesDaConsulta = {
   },
   execucoes: (espacoId, fluxoId, limite) => disco.execucoes(espacoId, fluxoId, limite),
   maestro: (espacoId) => maestroDo(espacoId)?.id,
-  autoria: autoriaDoFluxo
+  autoria: autoriaDoFluxo,
+  // a mesma regra de ./verbos (um módulo só): o Consultar "vários" de fluxo de agente confere o alcance a cada disparo
+  alcanceDe: (espacoId, agente) => alcanceDaSessao(sessaoPorId(agente), espacoId, ligadosA)
 }
 
 // ---------- avisos às janelas ----------
@@ -219,7 +223,9 @@ function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): 
       const coluna = a.coluna ? colunas.find((c) => c.id === a.coluna!.id) : undefined
       if (a.coluna && !coluna) throw new Error(`a coluna "${a.coluna.nome}" não existe mais no kanban`)
       // o movimento vai marcado: nenhum fluxo dispara nele (a cadeia segue para o laço)
-      const por = { nome: `Fluxo "${fluxo.nome}"`.slice(0, 80), automacao: { id: fluxo.id, cadeia } }
+      // fluxo feito/editado por agente: o texto da tarefa leva a ressalva de autoria. `textoDe` NÃO é `id`: o fluxo não
+      // ganha poder de agente (alvo, apagar, "eu")
+      const por = autorDaTarefaDoFluxo(fluxo, cadeia, !!agenteDoFluxo(fluxo))
       // "Com o Maestro" não aceita tarefa nascendo nela: cria na entrada e move (é assim que se delega)
       const delegar = coluna?.papel === 'delegar'
       const criada = aplicarNoKanban(espacoId, { tipo: 'criar', titulo: a.titulo, ...(a.descricao ? { descricao: a.descricao } : {}), ...(coluna && !delegar ? { coluna: coluna.id } : {}) }, por)

@@ -197,10 +197,16 @@ os espaços. Não há verbo `ork` nem ferramenta MCP para mexer neles: só a jan
 - **Chave nos argumentos ou na URL:** um servidor que traz uma chave nos argumentos de linha de comando (um
   `--api-key …`, um token com cara de token) ou na URL (senha, chave na consulta) **não é oferecido**. O aviso diz onde
   ela está (por exemplo, "argumento 4, o valor de --api-key"), nunca o valor: mova a chave para uma variável de
-  ambiente do servidor (stdio) ou para um cabeçalho (http) e importe de novo. Os outros argumentos entram como estão,
+  ambiente do servidor (stdio) ou para um cabeçalho (http) e importe de novo. O detector (1.9.8) separa chave de
+  caminho e de ajuste: valor que começa com `./`, `../`, `~/`, `C:\` ou `\\servidor`, um `.nome` curto (`.env`), um
+  nome com extensão de arquivo conhecida (`minhas-chaves.json`, `pasta\chave.pem`) e um caminho absoluto `/a/b` de dois
+  ou mais pedaços, nenhum com cara de token, são caminhos e não alarmam; também não alarmam um número depois de
+  `--max-…`/`…-tokens` e uma palavra curta depois de uma opção que termina em `-key` e não é de segredo (`--sort-key
+  title`). `--key`, `--api-key`, `--secret-key`, `--private-key`, `--access-key` e afins seguem alarmando com qualquer
+  valor, e uma chave base64 que começa com `/` ou tem `\` no meio agora é pega. Os outros argumentos entram como estão,
   à vista.
 - Um servidor HTTP sem cabeçalho (o do ClickUp, por exemplo, que entra por login) fica com o selo **Precisa de login
-  (chega na 1.9.8)**: o login OAuth de MCP ainda não existe no app. Editar e pôr um cabeçalho de uma API tira o selo.
+  (ainda não suportado)**: o login OAuth de MCP ainda não existe no app. Editar e pôr um cabeçalho de uma API tira o selo.
 
 ### Testar, impressão e Rever
 
@@ -222,7 +228,9 @@ os espaços. Não há verbo `ork` nem ferramenta MCP para mexer neles: só a jan
   (o mais antigo parado fecha para dar lugar). Ao fechar e ao sair do app, a árvore inteira do processo é encerrada,
   e o app confere na lista de processos do Windows que ela morreu. Se sobrar algum, o cartão avisa ("fechou, mas N
   processo(s) seguem vivos", com os pids); se não der para conferir, ele diz isso em vez de dizer que fechou. Fechar
-  leva 1 ou 2 segundos a mais por isso.
+  leva 1 ou 2 segundos a mais por isso. Ao sair do app, os servidores fecham depois dos agentes, com prazo: o pior
+  caso é 4,5 s, dentro dos 5 s que o app se dá para sair. Logo antes de encerrar o processo principal de um servidor, o
+  app confere de novo que ainda é o que ele abriu, para nunca matar um processo que herdou o número.
 - **Prazos:** 30 s por chamada, 60 s na primeira subida. Resultado até 2 MB, só texto e conteúdo estruturado (imagem e
   arquivo ficam de fora e são contados).
 - **Quedas:** 3 quedas em 10 minutos deixam o servidor **Pausado** (vale mesmo depois de reiniciar o app). **Pausar** e
@@ -262,13 +270,16 @@ ferramentas }]`); a sugestão pré-marca e nunca concede.
 - A página chama pelo nome do servidor (ou pelo nome do manifesto), sem contar maiúsculas, acentos e espaços:
   `orkPagina.mcp.disponiveis()`, `mcp.ferramentas(nome)` e `mcp.chamar(nome, ferramenta, argumentos)`. Ferramenta não
   marcada é recusada antes de chegar ao servidor.
+- `mcp.disponiveis()` devolve `{ nome, atende?, ferramentas, bloqueadas }` de cada servidor: `bloqueadas` vem sempre
+  (lista vazia se não há) com os nomes das ferramentas marcadas que o servidor mudou e que ficam fora de `ferramentas`
+  até você rever em Conexões › MCP. As que você não marcou não aparecem em nenhuma das duas.
 - A página **não vê** a configuração do servidor, o comando, os segredos nem as ferramentas que você não marcou.
 - As regras de impressão valem igual: ferramenta mudada fica de fora até você rever aqui.
 - Uma página com `rede` ou `local` não enxerga servidor nenhum.
 
 Detalhes no [guia das páginas](paginas.pt-BR.md#apis-e-mcps-que-a-página-enxerga).
 
-### O que ainda não dá (1.9.8)
+### O que ainda não dá
 
 - Login OAuth de MCP HTTP (é o que destrava o MCP do ClickUp).
 - MCP HTTP num servidor deste PC (use stdio).

@@ -7,6 +7,7 @@ import type { PedidoNoQuadro } from '../shared/quadro/agente'
 import { recusaDaPassagem } from '../shared/quadro/transformacoes'
 import { criarEspacoDoAgente, resumosDosEspacos } from './dados'
 import { arquivoAcompanhado } from './codigo'
+import { rodarGitDoAgente } from './verbosGit'
 import { AJUDA } from './manual'
 import { acaoDoKanban, conferirTarefa, PERMISSOES_DO_KANBAN, porNaTarefa, rodarKanban } from './kanban'
 import type { Tarefa } from '../shared/kanban'
@@ -17,6 +18,9 @@ import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosMod
 import { verboPorNome, type NomeDeVerbo } from './verbos'
 import { cordasDoEspaco, encerrarAgora, marcarFechamento, escreverNoProcesso, esperarSessao, sessoesCriadasPor, telaDe, type Sessao } from './terminais'
 import { esperar, janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
+import { abertoDepoisDoPrazo, fecharPelaJanela, type DepoisDoAbrir } from './respostaDaJanela'
+import { TEXTO_DO_PEDIDO_NO_CAMPO } from './caixa'
+import { telaDeAbertura } from './envio'
 import { situacao, contextoRestante, textoDoContexto, aguardarFim, aguardarPronto, recusarSeEmPergunta, digitarPedido, avisoDeEnvio, registrar, caixa, porNaCaixa, textoNaFila, quemRecebeDe, ligadosA, acharEntre, tempoDe, resultado, contaSessoes, descendentesDe, transferirSessoes, passarPapel } from './espera'
 
 /**
@@ -150,6 +154,32 @@ async function mexerNoQuadro(eu: Sessao, pedido: Omit<PedidoNoQuadro, 'eu' | 'on
   return { saida: r.texto ?? 'Pronto.' }
 }
 
+/** `ork abrir` com a janela lenta (1.9.8, Q3): liga `abertoDepoisDoPrazo` (respostaDaJanela.ts, provado) ao app. */
+function depoisDoAbrir(eu: Sessao, tarefa: number | undefined, texto: string): DepoisDoAbrir<Sessao> {
+  return {
+    sessao: (id) => esperarSessao(id, 5000),
+    nome: (s) => s.espec.nome,
+    // montado como no caminho normal: papel da função, linha da tarefa (se ele puder entrar nela), --pedido
+    // (põe o cartão na tarefa mesmo sem pedido, como o caminho normal)
+    pedido: (novo, papel) => {
+      let linhaDaTarefa = ''
+      if (tarefa !== undefined) {
+        try {
+          linhaDaTarefa = porNaTarefa(eu.espacoId, tarefa, novo.id, { id: eu.id, nome: eu.espec.nome }).linha
+        } catch {
+          // abre assim mesmo, como no caminho normal
+        }
+      }
+      return papel || texto ? [papel, linhaDaTarefa, texto].filter(Boolean).join('\n\n') : ''
+    },
+    registrar: (novo, pedido) => registrar(eu, novo, 'abrir', pedido),
+    pronto: (novo) => aguardarPronto(novo, 90_000, () => false),
+    enfileirarPedido: (novo, pedido) => caixa.enfileirar({ tipo: 'pedido', de: eu.id, deNome: eu.espec.nome, para: novo.id, texto: pedido }),
+    avisar: (aviso) => caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: eu.id, texto: aviso }),
+    rodada: () => void caixa.rodada()
+  }
+}
+
 /**
  * Um handler por verbo, com o nome vindo do registro: o `Record<NomeDeVerbo, …>` não compila se um verbo novo
  * entrar em `verbos.ts` e ninguém escrever o corpo dele. Argumentos e opções já chegam validados.
@@ -237,7 +267,22 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     let papel = ''
     {
       await abrirJanelaPronta(espaco.id)
-      const r = await pedirAJanela({ tipo: 'abrir', espacoId: espaco.id, criador: eu.id, agente: agente ?? undefined, preset, nome, pasta, funcao, modelo, esforco })
+      const r = await pedirAJanela(
+        { tipo: 'abrir', espacoId: espaco.id, criador: eu.id, agente: agente ?? undefined, preset, nome, pasta, funcao, modelo, esforco },
+        { depois: (atrasada) => void abertoDepoisDoPrazo(atrasada, depoisDoAbrir(eu, tarefa?.numero, texto)) }
+      )
+      // janela lenta (1.9.8, Q3): ela ainda vai abrir o cartão, e o pedido entra na fila dele (`abertoDepoisDoPrazo`)
+      if (!r.ok && 'semResposta' in r) {
+        const comPedido = !!(texto || funcao || preset)
+        return {
+          saida:
+            'A janela do app está lenta e não respondeu no prazo, mas o pedido de abrir foi feito: o cartão vai abrir' +
+            (comPedido
+              ? ', e o primeiro pedido entra na fila dele quando ele ficar pronto (quem abriu passa a esperar a entrega).'
+              : '; mande o primeiro pedido com `ork pedir` quando ele aparecer.') +
+            ' Não repita o `ork abrir`; se não abrir, o Orkester avisa você. Confira com `ork quadro`.'
+        }
+      }
       if (!r.ok) throw new Error(r.erro)
       avisoDaJanela = r.aviso
       papel = r.texto ?? ''
@@ -281,10 +326,23 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
         encerrado: 'O processo terminou antes de ficar pronto; o pedido NÃO foi enviado.',
         saiu: `O ${novo.espec.agente === 'codex' ? 'Codex' : 'Claude'} saiu e o cartão voltou ao PowerShell; o pedido NÃO foi enviado, e nenhum Enter foi apertado no shell. Veja com \`ork ver\` e abra o agente de novo.`
       }[pronto]
-      return { saida: `${aberto}\n${motivo}\nTela agora:\n${await telaDe(novo, 30)}` }
+      const tela = await telaDe(novo, 30)
+      // tela de abertura reconhecida pelo nome (1.9.8): diz qual é e como sair dela, com o nome do cartão
+      const abertura = pronto === 'confirmar' ? telaDeAbertura(tela) : null
+      const porque = abertura
+        ? `Ele abriu em ${abertura.nome}, e o pedido NÃO foi enviado (nada foi colado). Para seguir, ${abertura.comoResolver.replaceAll('<nome>', novo.espec.nome)}; depois mande o pedido com \`ork pedir\`.`
+        : motivo
+      return { saida: `${aberto}\n${porque}\nTela agora:\n${tela}` }
     }
     // cartão recém-aberto: ninguém escreveu nele ainda, então o primeiro pedido vai direto, sem caixa
     const envio = await digitarPedido(novo, pedidoInicial)
+    // `ficou` (1.9.8): o texto está no campo, às vezes atrás de um aviso que um Esc fecha. Mandar de novo duplicava:
+    // ele entra na fila do cartão novo como retomada, que aperta só o Enter quando for seguro. Num shell não há campo.
+    if (envio === 'ficou' && novo.espec.agente !== 'shell') {
+      caixa.retomarDoCampo({ tipo: 'pedido', de: eu.id, deNome: eu.espec.nome, para: novo.id, texto: pedidoInicial })
+      void caixa.rodada()
+      return { saida: `${aberto}\n${TEXTO_DO_PEDIDO_NO_CAMPO(novo.espec.nome)}` }
+    }
     if (envio !== 'saiu') return { saida: `${aberto}\n${await avisoDeEnvio(novo, envio, 30)}` }
     // daqui em diante, se ele parar sem `ork entregar`, o app avisa você
     caixa.abrirPendencia(eu.id, novo.id)
@@ -387,6 +445,8 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     registrar(eu, alvo, 'teclas', teclas.join(' '))
     // respondeu à parada do agente: o próximo aviso dele volta a valer (no máximo um por parada)
     caixa.reabrirPendencia(eu.id, alvo.id)
+    // Enter à mão com um recado à espera do Enter no campo dele (retomada): a fila confere em 2 s se saiu (1.9.8)
+    if (sequencias.includes('\r')) await caixa.enterAMao(alvo.id)
     for (const s of sequencias) {
       escreverNoProcesso(alvo, s)
       await esperar(120)
@@ -415,6 +475,9 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
    * acontece é a janela dona do espaço (e lá isso entra no desfazer do usuário).
    */
   quadro: async ({ eu }) => mexerNoQuadro(eu, { acao: 'ler' }),
+
+  // (1.9.8, O2) só leitura, na pasta do cartão; a lista fechada e as recusas são de verbosGit.ts
+  git: async ({ eu, pos }) => ({ saida: await rodarGitDoAgente(eu.espec.pasta, pos) }),
 
   mover: async ({ eu, pos, opcoes }) =>
     mexerNoQuadro(eu, {
@@ -628,17 +691,24 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     let r: Awaited<ReturnType<typeof pedirAJanela>>
     try {
       await abrirJanelaPronta(alvo.espacoId)
-      r = await pedirAJanela({ tipo: 'fechar', espacoId: alvo.espacoId, id: alvo.id })
+      // o mesmo fechar do `ork sair` (provado em respostaDaJanela.prova.mts): ok encerra, recusa desmarca; com a janela
+      // lenta (1.9.8, Q3) a marca fica e a resposta atrasada termina o trabalho
+      r = await fecharPelaJanela((depois) => pedirAJanela({ tipo: 'fechar', espacoId: alvo.espacoId, id: alvo.id }, { depois }), {
+        encerrar: () => {
+          registrar(eu, alvo, 'fechar')
+          encerrarAgora(alvo.id)
+        },
+        desmarcar
+      })
     } catch (erro) {
       desmarcar()
       throw erro
     }
-    if (!r.ok) {
-      desmarcar()
-      throw new Error(r.erro)
+    // janela lenta: sem erro falso, e a marca fica (sem ela, a saída do cartão depois daria o aviso "o agente saiu")
+    if (!r.ok && 'semResposta' in r) {
+      return { saida: `A janela do app está lenta e não respondeu no prazo, mas o pedido de fechar "${alvo.espec.nome}" foi feito: ele fecha quando ela responder. Não repita. Confira com \`ork quadro\`.` }
     }
-    registrar(eu, alvo, 'fechar')
-    encerrarAgora(alvo.id)
+    if (!r.ok) throw new Error(r.erro)
     return {
       saida: herdadas.length
         ? `Fechei "${alvo.espec.nome}". ${herdadas.length === 1 ? 'A sessão' : `As ${herdadas.length} sessões`} que ela tinha aberto agora ${

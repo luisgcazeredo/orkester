@@ -53,7 +53,7 @@ export type CodigoDoErroMcp =
   | 'rede' // https recusado (IP interno, host fora da origem…) ou falha de rede
   | 'servidor' // erro de protocolo devolvido pelo servidor
   | 'nao-existe' // (registro, C2) o servidor foi removido
-  | 'precisa-login' // (registro, C2) http importado sem cabeçalho: OAuth chega na 1.9.8
+  | 'precisa-login' // (registro, C2) http importado sem cabeçalho: OAuth ainda não suportado
 
 /** Erro do cliente, com um código que o C3a e o C5a traduzem. A mensagem nunca cita um segredo. */
 export class ErroMcpFora extends Error {
@@ -341,8 +341,9 @@ export class ClienteMcpFora {
     return [...this.restos].map(([id, ps]) => ({ id, pids: ps.map((p) => p.pid) }))
   }
 
+  /** `raizNossa` vai como leitor (1.9.8, N1): o fechamento relê logo antes do taskkill, depois da lista do sistema. */
   private alvoDe(c: Conexao): AlvoDaArvore {
-    return { raiz: c.pid as number, desde: c.nasceu ?? 0, raizNossa: !!c.filhoVivo, conhecidos: c.conhecidos }
+    return { raiz: c.pid as number, desde: c.nasceu ?? 0, raizNossa: () => !!c.filhoVivo, conhecidos: c.conhecidos }
   }
 
   /** Mata a árvore da conexão e confere; o que sobrar fica em `restos` e vira o evento "sobrou". */

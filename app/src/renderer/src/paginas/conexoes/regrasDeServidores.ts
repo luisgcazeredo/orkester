@@ -13,7 +13,7 @@ export type Tom = 'vivo' | 'atencao' | 'perigo' | 'neutro'
 /** O aviso do servidor local: ele roda com tudo o que o seu usuário do Windows pode. */
 export const AVISO_DO_STDIO = 'Roda no seu PC com os seus poderes: o mesmo que você faria digitando este comando no terminal. Cadastre só programa em que você confia.'
 
-export const AVISO_DE_LOGIN = 'Precisa de login (chega na 1.9.8)'
+export const AVISO_DE_LOGIN = 'Precisa de login (ainda não suportado)'
 
 /** Situação do servidor → selo (tom e texto). */
 export function seloDoServidor(s: Pick<ResumoDeServidorMcp, 'situacao' | 'pausado'>): { tom: Tom; texto: string } {

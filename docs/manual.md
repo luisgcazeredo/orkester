@@ -269,7 +269,11 @@ From left to right:
   wait: "ele está trabalhando" (it is working), "ele está numa pergunta" (it is at a question), "você está
   escrevendo aqui" (you are typing here), "há texto seu no campo, ainda não enviado" (there is unsent text of yours
   in the field), "o processo está encerrado" (the process has ended)… If you have already cleared the field and
-  the badge persists (it turns red), click it to release.
+  the badge persists (it turns red), click it to release. A long request goes out on its own: even when the text does
+  not fit in the input field (Claude shows "↑ N more"), the app finds the field and presses Enter, so there is no
+  need to unblock it by hand. If you press Enter yourself first, the message is closed as **uncertain** about 2 s
+  later with "saiu do campo sem o Enter do app (Enter à mão?)" (it left the field without the app's Enter — pressed by
+  hand?), and whoever asked gets a short note instead of the "NÃO foi enviado" (not sent) alarm.
 
 The header does not show the state (free, working…). That appears in the **Contexto dos terminais** panel (bottom
 right corner) and on the **Agentes** page.
@@ -822,7 +826,7 @@ last use, and **Revogar** (immediate, no way back). Up to 20 keys.
   **Testar** (lists the tools: "diz que só lê", says it only reads, or, in red, "pode mudar coisas", may change
   things), **Rever ferramentas mudadas** (shows when a tool changed: it stays blocked until you accept), **Editar**,
   **Pausar / Religar** and **Remover**. An HTTP server that signs in through a login (ClickUp's) gets the **Precisa de
-  login (chega na 1.9.8)** badge.
+  login (ainda não suportado)** badge.
 - **Segredos dos servidores** (server secrets, 1.9.7): the value of an environment variable a stdio server reads. It
   has no domain and never goes in a header or an HTTP request. **Guardar o valor de uma variável de ambiente** (save the
   value of an environment variable) opens the form; each secret has the same card as the APIs (**Trocar o valor**,
@@ -918,6 +922,7 @@ ork abrir claude|codex|shell     new session beside you, already linked (--funca
 ork pedir <nome> "…"             sends a request and waits for the answer
 ork entregar "…"                 hands the result back to whoever asked
 ork ver <nome>                   reads its screen without sending anything
+ork git <status|diff|log|…>      reads git in its own folder, through the app (nothing that writes; Codex uses it instead of `git diff`)
 ork limpar <nome>                clears its context
 ork banda criar "Nome" …         puts a frame around agents
 ork partitura usar "Nome"        raises a saved team
@@ -986,7 +991,10 @@ Unreadable files are not deleted: the app keeps a `.ruim` copy beside them befor
 - **Another agent's message does not go in.** Look at the envelope badge in the header: the tooltip gives the
   reason (the agent is working, at a question, you are typing, there is text in the field). Cleared the field and
   the badge persists? Click it.
-- **"⚠ pedido?" in the header.** The first request may not have gone out. Read the screen before repeating.
+- **"⚠ pedido?" in the header.** The first request may not have gone out. Read the screen before repeating. If the
+  text says it is written in the field and went into the inbox, do not repeat: the app presses Enter when it is safe.
+- **"Saiu à mão" in a delivery.** The request left the field without the app's Enter, probably because someone pressed
+  Enter by hand. Read the screen with `ork ver` to see if it went.
 - **An agent cannot talk to another.** The link (or the band) is missing. Draw one, or open the second one with the
   first one's `ork abrir`.
 - **`ork` answers that it is not in the app.** It only runs in an Orkester terminal (`ORK_PIPE` exists). In Git

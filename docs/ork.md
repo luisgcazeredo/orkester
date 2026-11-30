@@ -58,6 +58,7 @@ still the permission.
 | `ork esperar <name>` | waits for the other one to finish what it is doing |
 | `ork ver <name>` | reads its screen without sending anything |
 | `ork teclas <name> <key>…` | answers menus and prompts: `enter`, `esc`, `tab`, `shift-tab`, arrows, `ctrl-c`, `y`, `n`, numbers |
+| `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | reads git in your own folder, through the app; nothing that writes. See [Reading git](#reading-git) |
 | `ork limpar <name>` | clears the session's context (`/clear` on Claude, `/new` on Codex) |
 | `ork fechar <name>` | closes a session **you** opened; what it opened is handed to you |
 | `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's Maestro instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
@@ -82,6 +83,19 @@ Options for `ork abrir`:
 
 `ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`.
 
+**What `ork abrir` says when the request stays in the field.** A long `--pedido` can leave the text written in the input
+field without the Enter (a warning on screen, for example). Then `ork abrir` does not paste it again: it answers that
+the request is already written in the field and went into the new card's inbox, that the app sends it by itself when
+it is safe (it presses only Enter, with no new paste), and that you must not repeat it. Use `ork ver "Name"` if you
+want to look. A long request that does not fit in the field (Claude shows "↑ N more") is found and sent on its own, with
+no need for `ork teclas "Name" enter`.
+
+**When the window is slow.** If the app's window does not answer within the time limit (30 s to open, 10 s for the
+rest), `ork abrir` does not fail: it says the window is slow, that the card will open and that the first request enters
+its inbox when it is ready (whoever opened waits for the delivery), and not to repeat the `ork abrir`. `ork fechar` and
+`ork sair` with a slow window also give no false error: the card closes when the answer arrives. If the card does not
+open, the app warns the one who asked.
+
 ### The inbox
 
 Nothing an agent sends to another is typed on the spot. `ork pedir` and `ork entregar` put the message in the
@@ -90,10 +104,41 @@ in it** (no key for 5 s and nothing in the input field). So an agent that finish
 into the middle of what you are typing. The card shows a badge with how many messages wait and why; if you
 cleared the field and the badge insists, click it.
 
+**"Saiu à mão" (sent by hand).** If the app saw the request written in the field and then the field lost it without the
+app having pressed Enter — you or an agent pressed it, for example with `ork teclas "Name" enter` — the app does not
+raise the "NÃO foi enviado" alarm. About 2 s later it closes the message as *uncertain* with the line "saiu do campo sem
+o Enter do app (Enter à mão?)" and a short copy of the screen; whoever asked gets a short note, not a failure. If it was
+the app's own Enter and the text only left later, the line is "saiu do campo depois do Enter do app (demorou a sair)".
+If the request never left the field, the old alarm still applies.
+
 Whoever delegates does not need to watch. The delivery reaches the asker as `[ork · entrega de "Name"]`. If the
 agent works and then stops for about 20 s without delivering, the app tells the asker with
 `[ork · aviso do Orkester]` and the last lines of its screen; at a question, sooner. In a shell, deliveries and
 notices go in as comments (`# `), so PowerShell runs nothing.
+
+### Reading git
+
+`ork git` lets an agent read the repository in **its own card folder**, through the app. It exists mainly for Codex, which
+stops to ask permission at every `git diff`; `ork` is already allowed in its sandbox. It runs without hooks, pager,
+external diff, text conversion or the repository's filters, and never touches the network.
+
+```powershell
+ork git status --short
+ork git diff --stat
+ork git diff -- src/api.ts
+ork git log --oneline -n 20
+ork git show HEAD -- src/api.ts
+ork git blame src/api.ts
+```
+
+- **Only these:** `status`, `diff`, `log`, `show`, `ls-files`, `rev-parse` and `blame`, and the subcommand comes first.
+  Commit, push, checkout and anything that writes are refused (writing is for whoever holds that role, with the user's
+  OK).
+- **Also refused**, before git runs: `--output`, `--ext-diff`, `--textconv`, `--no-index`, `--contents`, `-c`, `-C`, `-O`,
+  `--git-dir`, `--work-tree` and `--exec` (also abbreviated, with `=` or glued), and a path outside the card's folder
+  (`..`, an absolute path, `:/`, `:(top)`).
+- **Output:** up to 200 KB; beyond that it is cut with a note saying how much was left out. 20 s per call.
+- It is a verb for agents. The user's `ork` (key or MCP) does not get it.
 
 ## Building the team
 

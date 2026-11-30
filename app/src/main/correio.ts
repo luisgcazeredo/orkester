@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ehRecado, idDoRecado, MAX_RECADO, nomeDaPasta, nomeDoRecado, pastasMortas, SUFIXO_PARCIAL } from '../shared/correio'
+// Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { ehRecado, idDoRecado, MAX_RECADO, nomeDaPasta, nomeDoRecado, pastasMortas, SUFIXO_PARCIAL } from '../shared/correio.ts'
 
 /**
  * O lado do app do correio — o segundo canal do `ork`, por arquivo. O porquê está em `shared/correio.ts`:
@@ -23,6 +25,9 @@ let pasta: string | null = null
 let vigia: FSWatcher | null = null
 let relogio: NodeJS.Timeout | null = null
 const emAtendimento = new Set<string>()
+/** Ids que já ganharam resposta: um evento atrasado do `fs.watch` não pode responder o mesmo pedido de novo. */
+const respondidos = new Set<string>()
+const MAX_RESPONDIDOS = 2000
 let atendente: Atendente | null = null
 
 /** Quem sabe responder um pedido. Vem de fora para o correio não conhecer os verbos nem fechar ciclo. */
@@ -67,13 +72,18 @@ function responder(id: string, resposta: unknown): void {
   // grava e renomeia: renomear é atômico, então o agente nunca lê uma resposta pela metade
   writeFileSync(parcial, `${JSON.stringify(resposta)}\n`, 'utf8')
   renameSync(parcial, destino)
+  respondidos.add(id)
+  if (respondidos.size > MAX_RESPONDIDOS) respondidos.delete(respondidos.values().next().value as string)
 }
 
-async function atenderRecado(nome: string): Promise<void> {
+export async function atenderRecado(nome: string): Promise<void> {
   const id = idDoRecado(nome, 'pedido')
-  if (!id || emAtendimento.has(id)) return
-  emAtendimento.add(id)
+  if (!id || emAtendimento.has(id) || respondidos.has(id)) return
   const caminho = join(pastaDoCorreio(), nome)
+  // pedido já lido e apagado (evento atrasado do `fs.watch`): não há o que responder. Uma 2ª resposta, de erro,
+  // cairia por cima da boa, com a ação já feita (repetir um `ork kanban criar` criaria tarefa duplicada)
+  if (!existsSync(caminho)) return
+  emAtendimento.add(id)
   try {
     const tamanho = statSync(caminho).size
     // o pedido é apagado antes de ser atendido: atendido duas vezes seria pior do que não atendido
@@ -89,6 +99,7 @@ async function atenderRecado(nome: string): Promise<void> {
     if (depois) setTimeout(() => void depois(), 150)
   } catch (erro) {
     try {
+      if (respondidos.has(id)) return
       responder(id, { ok: false, erro: erro instanceof Error ? erro.message : String(erro) })
     } catch {
       // a pasta sumiu (app fechando): não há a quem responder

@@ -384,16 +384,58 @@ interface DependenciasDaCaixa {
   retomar(id: string, texto: string): Promise<ResultadoDoEnvio | 'sem-marca'>
   /** O texto deste recado ainda está no campo de entrada do destino (um recado desistido não pode receber outro por cima). */
   marcaNoCampo(id: string, texto: string): Promise<boolean>
+  /**
+   * O campo de entrada do destino agora, para a retomada (1.9.8): com a marca deste texto, reconhecido sem ela, ou não
+   * reconhecido. Opcional: sem ele, a retomada não percebe o Enter à mão (é como era antes).
+   */
+  campo?(id: string, texto: string): Promise<'com-marca' | 'sem-marca' | 'sem-campo'>
   /** a fila de um cartão mudou: avisa a janela */
   mudou(id: string, resumo: ResumoDaCaixa): void
   /** `tela`: últimas linhas do destino, quando o resultado é `ficou` ou `incerto` (para entender depois) */
   registrar(recado: Recado, fim: FimDoRecado, tela?: string): void
 }
 
+/**
+ * O campo de entrada na tela, para a retomada (1.9.8): com a marca deste texto, reconhecido sem ela, ou não reconhecido.
+ * As leituras vêm do `envio.ts` por parâmetro (a caixa não o importa em tempo de execução, para ter prova sem Electron).
+ */
+export function campoParaRetomada(
+  tela: string,
+  texto: string,
+  ler: { campoNaTela: (tela: string) => string | null; marcaNoCampo: (tela: string, texto: string) => boolean }
+): 'com-marca' | 'sem-marca' | 'sem-campo' {
+  if (ler.campoNaTela(tela) === null) return 'sem-campo'
+  if (ler.marcaNoCampo(tela, texto.replace(/\r\n?/g, '\n').trimEnd())) return 'com-marca'
+  // campo do Claude rolado no meio (`↓ N more` na régua de baixo): o fim do pedido, que é a marca, está fora da tela.
+  // Sem a marca à vista não dá para dizer que saiu: contava como "saiu à mão" com o pedido ainda no campo (revisão Q2)
+  return roladoParaBaixo(tela) ? 'sem-campo' : 'sem-marca'
+}
+
+/** A última régua da tela (a de baixo do campo do Claude) diz `↓ N more`: há texto do campo abaixo do que se vê. */
+function roladoParaBaixo(tela: string): boolean {
+  const linhas = tela.split('\n')
+  for (let k = linhas.length - 1; k >= 0; k--) if (/^\s*─{3,}/.test(linhas[k])) return /^\s*─{3,}\s*↓\s*\d+\s+more\s*─{3,}/.test(linhas[k])
+  return false
+}
+
 /** `ficou` fica esperando a colagem aparecer para apertar Enter; sem nada neste tempo, avisa quem mandou. */
 export const RETOMADA_ESPERA = 180_000
 /** Entre uma retomada que não resolveu e a seguinte. */
 const RETOMADA_INTERVALO = 10_000
+/** O campo reconhecido sem a marca por este tempo (ou este tempo depois de um `ork teclas … enter`): saiu. */
+const SAIU_A_MAO_MS = 2000
+/** Até quando um `ork teclas … enter` explica o campo sem a marca. Depois, só os 2 s sem ela fecham (revisão Q2). */
+const ENTER_A_MAO_VALE_MS = 10_000
+
+/** A linha de quando o recado saiu do campo sem o Enter do app (1.9.8): nunca "NÃO foi enviado". */
+export const LINHA_SAIU_A_MAO = 'saiu do campo sem o Enter do app (Enter à mão?)'
+const LINHA_SAIU_DEPOIS_DO_ENTER = 'saiu do campo depois do Enter do app (demorou a sair)'
+
+/** A resposta do `ork abrir --pedido` quando o pedido ficou no campo (1.9.8): ele entrou na fila do cartão novo. */
+export const TEXTO_DO_PEDIDO_NO_CAMPO = (nome: string): string =>
+  `O pedido já está escrito no campo de entrada de "${nome}", mas ainda não saiu. Ele entrou na caixa de entrada dele: ` +
+  'o app manda sozinho quando for seguro (aperta só o Enter, sem colar de novo); não repita o pedido. ' +
+  `Se quiser ver, use \`ork ver "${nome}"\`.`
 
 interface NaFila {
   recado: Recado
@@ -405,7 +447,25 @@ interface Retomada {
   item: NaFila
   desde: number
   proxima: number
+  /** a marca do recado já foi vista no campo reconhecido (só quem a viu pode fechar como "saiu à mão") */
+  viuNoCampo: boolean
+  /** desde quando o campo reconhecido está sem a marca (0 = não está) */
+  semMarcaDesde: number
+  /** quando alguém apertou Enter pelo `ork teclas` (0 = não apertou) */
+  enterAMaoEm: number
+  /** o app já apertou Enter nesta retomada e o texto continuou no campo */
+  enterDoApp: boolean
 }
+
+const novaRetomada = (item: NaFila, agora: number): Retomada => ({
+  item,
+  desde: agora,
+  proxima: agora,
+  viuNoCampo: false,
+  semMarcaDesde: 0,
+  enterAMaoEm: 0,
+  enterDoApp: false
+})
 
 export interface Caixa {
   /**
@@ -443,6 +503,16 @@ export interface Caixa {
    * sucessor. Só memória e síncrono: muda tudo ou nada.
    */
   passar(antigo: string, sucessor: string): { recados: number; pendencias: number }
+  /**
+   * `ork teclas X enter` (1.9.8), chamado ANTES de as teclas saírem: com retomada aberta para X, anota se a marca está
+   * no campo e a hora do Enter; a fila confere 2 s depois e, sem a marca, fecha como "saiu à mão". false = sem retomada.
+   */
+  enterAMao(para: string): Promise<boolean>
+  /**
+   * `ork abrir --pedido` com `ficou` (1.9.8): o pedido já foi colado no campo de `r.para`. Entra na fila como retomada:
+   * nunca é colado de novo, e o Enter vai quando for seguro (marca no campo, destino livre, usuário sem rascunho).
+   */
+  retomarDoCampo(r: Omit<Recado, 'id' | 'criadoEm'>): { id: string; fim: Promise<FimDoRecado> }
 }
 
 /** A linha que abre o pedido ou a entrega desviada ao Maestro porque o destino sumiu. */
@@ -576,6 +646,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       for (const item of [...(filas.get(id) ?? [])]) terminar(id, item, 'sem-destino')
       return
     }
+    if (await saiuAMao(id, ret)) return
     const motivo = motivoDeEspera(situacao, d.usuario(id), d.agora())
     motivos.set(id, motivo)
     if (!motivo && d.agora() >= ret.proxima) {
@@ -589,6 +660,8 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
           concluir(id, ret.item, fim, fim === 'incerto' ? await d.tela(id, 15) : undefined)
           return
         }
+        // `ficou`: o app apertou Enter e o texto continuou no campo
+        if (r === 'ficou') ret.enterDoApp = true
         ret.proxima = d.agora() + RETOMADA_INTERVALO
       } finally {
         entregando.delete(id)
@@ -613,6 +686,43 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
           `Últimas linhas da tela dele:\n${citarTela(tela)}\nVeja com \`ork ver "${nome}"\` antes de mandar de novo, para não duplicar.`
       })
     }
+  }
+
+  /**
+   * O recado saiu do campo sem o Enter do app (1.9.8): alguém apertou Enter à mão (o Maestro com `ork teclas`, o
+   * usuário) e o destino ficou ocupado; a retomada nunca apertaria, e em 3 min avisava "NÃO foi enviado" de um recado
+   * que tinha saído. Só fecha assim quem **viu** a marca no campo antes, e com o campo reconhecido sem a marca por 2 s
+   * (ou 2 s depois do `ork teclas … enter`). Fecha como `incerto`: pode ter sido alguém apagando o campo.
+   */
+  const saiuAMao = async (id: string, ret: Retomada): Promise<boolean> => {
+    if (!d.campo) return false
+    const campo = await d.campo(id, textoDoRecado(ret.item.recado, d.shell(id)))
+    const agora = d.agora()
+    if (campo === 'com-marca') ret.viuNoCampo = true
+    if (campo !== 'sem-marca' || !ret.viuNoCampo) {
+      ret.semMarcaDesde = 0
+      return false
+    }
+    ret.semMarcaDesde ||= agora
+    // um Enter à mão antigo não conta: com ele, uma leitura isolada sem a marca, minutos depois, fechava na hora
+    const enterRecente = ret.enterAMaoEm && agora - ret.enterAMaoEm < ENTER_A_MAO_VALE_MS ? ret.enterAMaoEm : 0
+    if (agora - (enterRecente || ret.semMarcaDesde) < SAIU_A_MAO_MS) return false
+    retomadas.delete(id)
+    ultimaEntrega.set(id, agora)
+    const linha = ret.enterDoApp && !ret.enterAMaoEm ? LINHA_SAIU_DEPOIS_DO_ENTER : LINHA_SAIU_A_MAO
+    const { recado } = ret.item
+    concluir(id, ret.item, 'incerto', `${linha}\n${await d.tela(id, 15)}`)
+    if (recado.de && d.nome(recado.de) !== null) {
+      const nome = d.nome(id) ?? 'o destino'
+      enfileirar({
+        tipo: 'aviso',
+        de: null,
+        deNome: 'Orkester',
+        para: recado.de,
+        texto: `O recado para "${nome}" ${linha}. Não mande de novo; se precisar, confira com \`ork ver "${nome}"\`.`
+      })
+    }
+    return true
   }
 
   /** desde quando o agente de um aviso é visto trabalhando, por recado */
@@ -694,7 +804,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       // não há campo para conferir: o `ficou` encerra como antes.
       if (r === 'ficou' && !d.shell(id)) {
         const agora = d.agora()
-        retomadas.set(id, { item: primeiro, desde: agora, proxima: agora })
+        retomadas.set(id, novaRetomada(primeiro, agora))
         d.registrar(primeiro.recado, 'ficou', await d.tela(id, 15))
         avisarSeMudou(id)
         return
@@ -750,17 +860,23 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     }
   }
 
-  const enfileirar: Caixa['enfileirar'] = (r) => {
+  const porNaFila = (r: Omit<Recado, 'id' | 'criadoEm'>, naFrente = false) => {
     const espacoId = r.espacoId ?? d.espacoDe?.(r.para) ?? undefined
     const recado: Recado = { ...r, ...(espacoId ? { espacoId } : {}), id: d.novoId(), criadoEm: d.agora() }
     let resolver!: (fim: FimDoRecado) => void
     const fim = new Promise<FimDoRecado>((ok) => (resolver = ok))
     const fila = filas.get(r.para) ?? []
     const item: NaFila = { recado, resolver }
-    fila.push(item)
+    if (naFrente) fila.unshift(item)
+    else fila.push(item)
     filas.set(r.para, fila)
     avisarSeMudou(r.para)
-    return { id: recado.id, posicao: fila.length, fim, paraAgora: () => item.recado.para }
+    return { item, id: recado.id, posicao: fila.length, fim }
+  }
+
+  const enfileirar: Caixa['enfileirar'] = (r) => {
+    const { item, id, posicao, fim } = porNaFila(r)
+    return { id, posicao, fim, paraAgora: () => item.recado.para }
   }
 
   return {
@@ -830,6 +946,19 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       avisarSeMudou(antigo)
       avisarSeMudou(sucessor)
       return { recados: vao.length, pendencias: esperas.filter(({ mapa, p }) => mapa === pendencias && p.para !== sucessor).length }
+    },
+    async enterAMao(para) {
+      const ret = retomadas.get(para)
+      if (!ret) return false
+      if (d.campo && (await d.campo(para, textoDoRecado(ret.item.recado, d.shell(para)))) === 'com-marca') ret.viuNoCampo = true
+      ret.enterAMaoEm = d.agora()
+      return true
+    },
+    retomarDoCampo(r) {
+      // na frente da fila: o texto dele é o que está no campo, e nada pode ser colado por cima
+      const { item, id, fim } = porNaFila(r, true)
+      retomadas.set(r.para, novaRetomada(item, d.agora()))
+      return { id, fim }
     },
     esquecer(id) {
       for (const item of [...(filas.get(id) ?? [])]) terminar(id, item, 'sem-destino')

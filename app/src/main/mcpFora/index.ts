@@ -4,6 +4,7 @@
 // O cofre entra por função: `main/fluxos/index.ts` cria o cofre e (no C3a) importa este arquivo, e assim nenhum dos
 // dois usa o outro antes de os dois módulos terminarem de carregar.
 import { BrowserWindow, dialog } from 'electron'
+import { CANAL_MCP_FORA_MUDOU } from '../../shared/api'
 import { gravarJsonAtomico, PASTA_DADOS } from '../dados'
 import { cofreDeCredenciais } from '../fluxos'
 import { criarImportador } from './importar'
@@ -12,7 +13,9 @@ import { criarRegistroMcpFora } from './registro'
 export const registroMcpFora = criarRegistroMcpFora({
   pasta: PASTA_DADOS,
   cofre: () => cofreDeCredenciais,
-  gravarJsonAtomico
+  gravarJsonAtomico,
+  // (1.9.8 M1) Conexões › MCP se atualiza sozinha (o registro já junta os avisos de uma rajada)
+  mudou: () => BrowserWindow.getAllWindows().forEach((j) => { if (!j.isDestroyed() && !j.webContents.isDestroyed()) j.webContents.send(CANAL_MCP_FORA_MUDOU) })
 })
 
 export const importadorMcpFora = criarImportador({

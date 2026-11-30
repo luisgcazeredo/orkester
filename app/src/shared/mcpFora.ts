@@ -309,9 +309,48 @@ function valorSemSegredo(v: string): boolean {
   const t = v.trim()
   if (!t) return true
   if (/^(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|%[A-Za-z_][A-Za-z0-9_]*%)$/.test(t)) return true
-  if (/^(?:[A-Za-z]:[\\/]|[\\/~.])/.test(t) || t.includes('\\')) return true
+  if (pareceCaminho(t)) return true
   if (UUID.test(t)) return true
   return PALAVRAS.has(t.toLowerCase())
+}
+
+/** Extensões de arquivo de configuração, chave e dado (um nome `algo.ext` com elas é arquivo, não segredo). */
+const ARQUIVO = /^(?:[\w@+-][\w.@+-]*[\\/])*[\w@+-][\w.@+-]*\.(?:json|jsonc|json5|ya?ml|toml|ini|cfg|conf|config|env|txt|md|csv|pem|key|crt|cer|der|p12|pfx|pub|jks|db|sqlite3?|js|mjs|cjs|ts|py|sh|ps1|bat|cmd|exe)$/i
+/** Um pedaço de caminho com cara de token: longo e com maiúscula, minúscula e dígito misturados (base64 aleatório). */
+const pedacoComCaraDeToken = (p: string): boolean => p.length >= 16 && /[0-9]/.test(p) && /[A-Z]/.test(p) && /[a-z]/.test(p)
+/**
+ * Caminho de arquivo ou pasta (1.9.8, N3). Antes, qualquer valor que começasse com `/` ou tivesse `\` contava como
+ * caminho, e um segredo base64 que começa com `/` (1 em 64) ou um com `\` no meio passava. Agora é caminho:
+ * - o que começa com `./`, `../`, `~/`, `X:\`, `\\servidor` (as duas barras valem);
+ * - `.algo` curto (`.env`, `.mcp.json`);
+ * - um nome com extensão de arquivo conhecida, relativo ou não (`minhas-chaves.json`, `pasta\chave.pem`);
+ * - um absoluto `/a/b` com 2+ pedaços, nenhum com cara de token.
+ */
+function pareceCaminho(t: string): boolean {
+  if (/^(?:\.{1,2}[\\/]|~[\\/]|[A-Za-z]:[\\/]|\\\\)/.test(t) || t === '~') return true
+  if (/^\.[A-Za-z][\w.-]{0,30}$/.test(t)) return true
+  if (ARQUIVO.test(t)) return true
+  if (!t.startsWith('/')) return false
+  const pedacos = t.split('/').filter(Boolean)
+  return pedacos.length >= 2 && !pedacos.some(pedacoComCaraDeToken)
+}
+
+/**
+ * O valor não é segredo PARA ESTA OPÇÃO (1.9.8, N3), além do que `valorSemSegredo` já solta:
+ * - contagem: só dígitos depois de um nome que termina em `tokens` ou começa com `max`/`min` (`--max-tokens 4096`);
+ * - nome de campo: palavra curta (até 20), sem dígito, depois de `<algo>-key` em que o algo não é de segredo
+ *   (`--cache-key resumo`, `--sort-key title`, `--primary-key id`). `--key`, `--api-key`, `--secret-key`,
+ *   `--private-key`, `--access-key` e afins seguem alarmando qualquer valor.
+ */
+const PREFIXO_DE_CHAVE_SECRETA = /(?:api|secret|private|access|auth|client|master|signing|encryption|license|session|ssh|gpg|pgp|app|service|account|bearer|token|pass|password)$/
+function valorSemSegredoPara(nome: string, v: string): boolean {
+  const t = v.trim()
+  if (valorSemSegredo(t)) return true
+  const n = nome.replace(/^-+/, '').replace(/[-_.]/g, '').toLowerCase()
+  if (/^\d+$/.test(t) && (/tokens$/.test(n) || /^(?:max|min)/.test(n))) return true
+  const chave = /^(.+?)keys?$/.exec(n)
+  if (chave && !PREFIXO_DE_CHAVE_SECRETA.test(chave[1]) && t.length <= 20 && /^[A-Za-z_.-]+$/.test(t)) return true
+  return false
 }
 /** Formatos conhecidos de token (prefixos de provedores e JWT). */
 const FORMATO_DE_TOKEN = /^(?:sk-|sk_(?:live|test)_|pk_(?:live|test)_|rk_(?:live|test)_|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[abposr]-|AKIA[0-9A-Z]{12,}|AIza[0-9A-Za-z_-]{20,}|pat[A-Za-z0-9]{10,}\.|ntn_|secret_|Bearer\s)|^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/
@@ -335,7 +374,7 @@ function cabecalhoComSegredo(texto: string): boolean {
   if (i <= 0) return parecePorSi(texto)
   const nome = texto.slice(0, i).trim()
   const valor = texto.slice(i + 1).trim().replace(/^(?:Bearer|Basic|Token|Bot)\s+/i, '')
-  if (valorSemSegredo(valor)) return false
+  if (valorSemSegredoPara(nome, valor)) return false
   return nomeDeSegredo(nome) || parecePorSi(valor)
 }
 /** O valor sozinho já tem cara de segredo (sem olhar a opção). */
@@ -364,7 +403,7 @@ export function segredoNosArgumentos(args: readonly string[]): string | null {
     if (opcao && nomeDeSegredo(opcao)) {
       const v = (valorDaOpcao ?? args[i + 1] ?? '').trim()
       const ehValor = valorDaOpcao !== undefined || (v !== '' && !v.startsWith('-'))
-      if (ehValor && !valorSemSegredo(v)) return valorDaOpcao !== undefined ? `argumento ${n}, ${opcao}=…` : `argumento ${n + 1}, o valor de ${opcao}`
+      if (ehValor && !valorSemSegredoPara(opcao, v)) return valorDaOpcao !== undefined ? `argumento ${n}, ${opcao}=…` : `argumento ${n + 1}, o valor de ${opcao}`
       if (valorDaOpcao === undefined && ehValor) i++
       continue
     }
@@ -379,7 +418,7 @@ export function segredoNosArgumentos(args: readonly string[]): string | null {
     }
     const valor = valorDaOpcao !== undefined ? valorDaOpcao.trim() : a
     const atrib = /^([A-Za-z0-9_.-]+)=(.+)$/s.exec(valor)
-    if (atrib && nomeDeSegredo(atrib[1]) && !valorSemSegredo(atrib[2])) return `argumento ${n}, ${atrib[1]}=…`
+    if (atrib && nomeDeSegredo(atrib[1]) && !valorSemSegredoPara(atrib[1], atrib[2])) return `argumento ${n}, ${atrib[1]}=…`
     if (FORMATO_DE_TOKEN.test(valor) || pareceToken(valor)) return `argumento ${n}, parece um token`
     if (urlComSegredo(valor)) return `argumento ${n}, endereço com senha ou chave`
   }

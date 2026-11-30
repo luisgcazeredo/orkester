@@ -453,8 +453,11 @@ if (r.status === 200) mostrar(JSON.parse(r.corpo))
 
 ### `mcp.disponiveis()`, `mcp.ferramentas(nome)` e `mcp.chamar(nome, ferramenta, argumentos)` — usar um servidor MCP
 
-`disponiveis` devolve os servidores que você marcou para a página: `[{ nome, atende?, ferramentas }]`, com as
+`disponiveis` devolve os servidores que você marcou para a página: `[{ nome, atende?, ferramentas, bloqueadas }]`, com as
 ferramentas marcadas que o servidor tinha na última conexão e que não estão bloqueadas (não liga o servidor).
+`bloqueadas` vem sempre: a lista de nomes (vazia se não há) das ferramentas marcadas que o servidor mudou e que ficam
+fora de `ferramentas` até você rever em Conexões › MCP. A página pode mostrar "N ferramentas esperando revisão" em vez
+de parecer que o servidor as perdeu.
 `ferramentas(nome)` lê a lista de novo no servidor e devolve só as marcadas e não bloqueadas:
 `[{ nome, descricao, esquema, dizQueSoLe }]` (`dizQueSoLe` é a palavra do servidor, não uma garantia). `chamar` roda
 uma delas. `nome` segue a mesma regra da `api`: o nome do servidor ou o do manifesto.
@@ -675,7 +678,8 @@ vermelho quando alguma tem escrita ou alguma ferramenta "pode mudar coisas".
 **O registro.** Configurações › Conexões › Páginas › **Registro de pedidos** mostra os últimos 100 pedidos da página
 (hora, nome da API ou do servidor, método, caminho sem a consulta, status e tempo; nas chamadas `mcp`, o método é
 `MCP` e o caminho é o nome da ferramenta, ou `(lista)` no `mcp.ferramentas()`). Recusados entram como "não saiu". Não
-guarda corpo nem cabeçalho, e só vale até fechar o app.
+guarda corpo nem cabeçalho, e só vale até fechar o app: o registro zera ao sair, e um pedido ainda em curso quando a
+página é removida não deixa linha.
 
 **Apagar ou renomear uma API.** Apagar uma API que alguma página enxerga deixa o cartão dela com "sumiu" (desmarque),
 e o pedido dá erro claro. Renomear avisa: páginas e fluxos que chamam pelo nome param até você ajustar (a página que
@@ -795,8 +799,8 @@ Escreva o pedido de forma que o agente saiba responder: diga no próprio texto "
 | `api` ou `mcp` junto com `rede` ou `local` | a página que fala pelo app não pode ter um segundo caminho de saída |
 | Ver as APIs e os servidores que você não marcou, ou a chave das marcadas | a página só vê nome, domínios e "escreve ou não" do que você marcou (`disponiveis()`); quem marca é você |
 | Marcar uma API ou um MCP sozinha | não há método do `orkPagina`, verbo `ork` nem ferramenta MCP para isso: só você, na janela do app |
-| Login OAuth (o "Entrar com…" de um serviço) | ainda não existe no app; use um token pessoal numa API de Conexões › APIs. O MCP HTTP com login chega na 1.9.8 |
-| `wss` com chave | `api.pedir` é só pedido HTTP; WebSocket com token fica para a 1.9.8 |
+| Login OAuth (o "Entrar com…" de um serviço) | ainda não existe no app; use um token pessoal numa API de Conexões › APIs. O MCP HTTP com login ainda não é suportado |
+| `wss` com chave | `api.pedir` é só pedido HTTP; WebSocket com token ainda não é suportado |
 | Ler os cabeçalhos da resposta de `api.pedir` | só `status`, `tipo` e `corpo` voltam: cabeçalho pode trazer cookie e token |
 | Agente instalar ou aceitar a página | só você adiciona e aceita, pelo diálogo nativo do app |
 

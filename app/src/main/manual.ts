@@ -119,6 +119,27 @@ errar. Se um arquivo seu foi parar na coluna de outro, ou o contrário, acerte c
 é o maestro, entregue os cartões de quem você fechou ao próximo que for mexer naquilo. O cartão nunca some: é
 o histórico do trabalho, e o usuário lê quando quiser.
 
+## Ler git: \`ork git\`
+
+**Codex: use \`ork git diff\` (e \`ork git status\`, \`ork git log\`…) no lugar de \`git diff\`.** O \`ork\` já está liberado
+no seu sandbox, e assim você não trava pedindo permissão a cada leitura. O app roda o git na **sua pasta**, sem hooks
+nem programas da config do repositório, e devolve a saída (até 200 KB; passou disso, corta e avisa).
+
+\`\`\`
+ork git status --short
+ork git diff --stat
+ork git diff -- src/api.ts
+ork git log --oneline -n 20
+ork git show HEAD -- src/api.ts
+ork git blame src/api.ts
+\`\`\`
+
+- Só leitura: \`status\`, \`diff\`, \`log\`, \`show\`, \`ls-files\`, \`rev-parse\` e \`blame\`. Commit, push, checkout e
+  qualquer escrita são recusados (escrita é com quem tem a função, com o OK do usuário).
+- Recusados também: \`--output\`, \`--ext-diff\`, \`--textconv\`, \`--no-index\`, \`-c\`, \`-C\`, \`-O\`, \`--git-dir\`,
+  \`--work-tree\`, \`--exec\` (também abreviados) e caminho fora da sua pasta (\`..\`, absoluto, \`:/\`). \`ls-files -c\` vira
+  \`ls-files --cached\`.
+
 ## Organizar o quadro você mesmo
 
 O quadro é o lugar onde o usuário acompanha o trabalho, e você pode arrumá-lo. Comece sempre por

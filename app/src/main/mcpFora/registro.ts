@@ -50,6 +50,10 @@ const MAX_VARIAVEIS = 50
 const MAX_CABECALHOS = 10
 const MAX_VALOR_DE_TEXTO = 8192
 const MAX_DESCRICAO_GUARDADA = 4000
+/** (1.9.8 M1) Avisos de "mudou" em rajada viram um só, este tempo depois do primeiro. */
+const RAJADA_DO_AVISO_MS = 50
+/** (1.9.8 M1) `ferramentasParaUso` reaproveita a última lista por este tempo (a chamada segue relistando sempre). */
+export const CACHE_DAS_FERRAMENTAS_MS = 5000
 
 /** Ferramenta como fica no arquivo (a última lista que o servidor deu). */
 export interface FerramentaGuardada {
@@ -69,7 +73,7 @@ export type ServidorGuardado = PedidoDeServidorMcp & {
   /** nome → impressão aceita. Ausente: nunca listou (a 1ª lista aprova todas). */
   aprovadas?: Record<string, string>
   conhecidas?: FerramentaGuardada[]
-  /** HTTP importado sem cabeçalho: precisa de login (OAuth, 1.9.8). */
+  /** HTTP importado sem cabeçalho: precisa de login (OAuth, ainda não suportado). */
   precisaLogin?: boolean
   erro?: string
 }
@@ -81,7 +85,7 @@ export interface ArquivoDeServidores {
 
 export const ARQUIVO_VAZIO: ArquivoDeServidores = { versao: 1, itens: [] }
 
-export const MENSAGEM_PRECISA_LOGIN = 'este servidor precisa de login (OAuth), que chega na 1.9.8; ou edite-o e ponha um cabeçalho com credencial'
+export const MENSAGEM_PRECISA_LOGIN = 'este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial'
 
 // ---------------------------------------------------------------- regras puras
 
@@ -296,7 +300,7 @@ export interface DependenciasDoRegistro {
   /** O cofre das credenciais (função: o `main/fluxos/index.ts` o cria, e assim não há ciclo de import). */
   cofre: () => Pick<CofreDeCredenciais, 'listar' | 'segredoPorId' | 'paraPedidoPorId'>
   gravarJsonAtomico: (destino: string, valor: unknown, guardarRuim: boolean) => void
-  /** Avisa as janelas que a lista mudou (situação, pausa, ferramentas). Opcional. */
+  /** Avisa as janelas que a lista mudou (situação, pausa, ferramentas). Opcional. Chega uma vez por rajada. */
   mudou?: () => void
   /** Pasta de trabalho padrão do stdio (a do usuário). */
   pastaPadrao?: string
@@ -316,6 +320,20 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
   const agora = dep.agora ?? Date.now
   /** Os textos a mascarar de cada servidor, da última subida (o resultado das ferramentas passa por eles). */
   const segredos = new Map<string, string[]>()
+  /** (1.9.8 M1) Sobe a cada gravação: o cache das ferramentas só vale na versão em que foi feito. */
+  let versaoDoArquivo = 0
+  const cacheDeUso = new Map<string, { em: number; versao: number; ferramentas: FerramentaDaJanela[] }>()
+
+  /** (1.9.8 M1) O aviso às janelas (`mcp-fora:mudou`), juntando os de uma rajada num só. */
+  let avisoMarcado: ReturnType<typeof setTimeout> | null = null
+  function avisar(): void {
+    if (!dep.mudou || avisoMarcado) return
+    avisoMarcado = setTimeout(() => {
+      avisoMarcado = null
+      dep.mudou?.()
+    }, RAJADA_DO_AVISO_MS)
+    avisoMarcado.unref?.()
+  }
 
   function ler(): { arquivo: ArquivoDeServidores; ruim: boolean } {
     if (!existsSync(arquivo)) return { arquivo: ARQUIVO_VAZIO, ruim: false }
@@ -331,8 +349,11 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
       const lido = ler()
       const feito = op(lido.arquivo)
       if ('erro' in feito) return feito
+      // (1.9.8 M1) nada mudou: não regrava nem avisa
+      if (feito === lido.arquivo) return { ok: true }
       dep.gravarJsonAtomico(arquivo, feito, lido.ruim)
-      dep.mudou?.()
+      versaoDoArquivo++
+      avisar()
       return { ok: true }
     } catch (e) {
       return { erro: `não consegui gravar os servidores (${e instanceof Error ? e.name : 'erro'})` }
@@ -341,8 +362,14 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
 
   const item = (id: unknown): ServidorGuardado | undefined => (typeof id === 'string' ? ler().arquivo.itens.find((s) => s.id === id) : undefined)
 
+  /** `fn` devolve o mesmo objeto quando nada muda: aí o arquivo não é regravado. */
   function mudarItem(id: string, fn: (s: ServidorGuardado) => ServidorGuardado): void {
-    gravar((a) => (a.itens.some((s) => s.id === id) ? { versao: 1, itens: a.itens.map((s) => (s.id === id ? fn(s) : s)) } : a))
+    gravar((a) => {
+      const atual = a.itens.find((s) => s.id === id)
+      if (!atual) return a
+      const novo = fn(atual)
+      return novo === atual ? a : { versao: 1, itens: a.itens.map((s) => (s === atual ? novo : s)) }
+    })
   }
 
   /** O cadastro → a definição do cliente, com os valores abertos pelo cofre (só aqui, na hora de subir). */
@@ -380,7 +407,12 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
       return
     }
     if (e.tipo === 'subiu') {
-      mudarItem(e.id, ({ erro: _erro, ...s }) => s)
+      mudarItem(e.id, (s) => {
+        if (s.erro === undefined) return s
+        const { erro: _erro, ...x } = s
+        return x
+      })
+      avisar() // a situação passou a "vivo", mesmo sem nada a gravar
       return
     }
     if (e.tipo === 'sobrou') {
@@ -391,14 +423,14 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
       if (item(e.id)) anotarErro(e.id, new Error(msg))
       return
     }
-    dep.mudou?.()
+    avisar()
   }
 
   const cliente = new ClienteMcpFora({ ...(dep.cliente ?? {}), resolver: async (id: string) => resolver(id), aoEvento })
 
   const anotarErro = (id: string, e: unknown): void => {
-    const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300)
-    mudarItem(id, (s) => ({ ...s, erro: mascarar(msg, segredos.get(id) ?? []) }))
+    const msg = mascarar((e instanceof Error ? e.message : String(e)).slice(0, 300), segredos.get(id) ?? [])
+    mudarItem(id, (s) => (s.erro === msg ? s : { ...s, erro: msg }))
   }
 
   /** Lista pelo cliente e grava as conhecidas; a 1ª lista aprova todas. */
@@ -408,7 +440,8 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
     mudarItem(id, (s) => {
       const conhecidas = fs.map(guardar)
       const aprovadas = s.aprovadas ?? Object.fromEntries(conhecidas.map((f) => [f.nome, f.impressao]))
-      atualizado = { ...s, conhecidas, aprovadas }
+      // a mesma lista de antes (e já aprovada uma vez): nada a gravar
+      atualizado = s.aprovadas && JSON.stringify(s.conhecidas ?? []) === JSON.stringify(conhecidas) ? s : { ...s, conhecidas, aprovadas }
       return atualizado
     })
     if (!atualizado) throw new ErroMcpFora('definicao', 'o servidor não existe mais')
@@ -509,6 +542,7 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
       await cliente.fechar(String(id))
       cliente.retomar(String(id))
       segredos.delete(String(id))
+      cacheDeUso.delete(String(id))
       return { ok: true }
     },
 
@@ -577,12 +611,18 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
 
     /**
      * As ferramentas para usar (sobe se preciso e relista): com `bloqueada`. Falha: `ErroMcpFora` (códigos do cliente
-     * mais `nao-existe` e `precisa-login`).
+     * mais `nao-existe` e `precisa-login`). (1.9.8 M1) A mesma lista vale por 5 s, se nada foi gravado nesse meio
+     * tempo; a pausa e o "não existe" são conferidos antes, sempre. A `chamar` não usa o cache: relista com a
+     * impressão aprovada, então a ferramenta mudada não passa por aqui.
      */
     async ferramentasParaUso(id: string): Promise<FerramentaDaJanela[]> {
       conferirUso(id)
+      const guardado = cacheDeUso.get(id)
+      if (guardado && guardado.versao === versaoDoArquivo && agora() - guardado.em < CACHE_DAS_FERRAMENTAS_MS) return guardado.ferramentas.map((f) => ({ ...f }))
       try {
-        return ferramentasParaJanela(await listarDoServidor(id))
+        const ferramentas = ferramentasParaJanela(await listarDoServidor(id))
+        cacheDeUso.set(id, { em: agora(), versao: versaoDoArquivo, ferramentas })
+        return ferramentas.map((f) => ({ ...f }))
       } catch (e) {
         if (e instanceof ErroMcpFora && (e.codigo === 'subida' || e.codigo === 'definicao')) anotarErro(id, e)
         throw e

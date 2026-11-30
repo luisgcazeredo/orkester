@@ -36,7 +36,13 @@ export function configSegura(): string[] {
     'core.editor=true',
     'diff.external=',
     'credential.helper=',
+    // (1.9.8, O2) verificar assinatura (`log`/`show` com `log.showSignature`, `--show-signature` ou `%G?`) roda o
+    // programa do formato da assinatura: os quatro ficam vazios (o git não acha programa e diz "sem assinatura")
     'gpg.program=',
+    'gpg.openpgp.program=',
+    'gpg.x509.program=',
+    'gpg.ssh.program=',
+    'log.showSignature=false',
     'protocol.ext.allow=never',
     // o diff/status não usa rede: nenhum transporte vale (a busca preguiçosa de clone parcial roda o `uploadpack` do config)
     'protocol.allow=never'
@@ -60,8 +66,12 @@ export function ambienteSeguro(base: NodeJS.ProcessEnv = process.env): NodeJS.Pr
   }
 }
 
-/** Comandos que mexem em arquivo da árvore e por isso podem chamar filtro (`clean`/`smudge`/`process`) do `.git/config`. */
-const COM_FILTRO = new Set(['diff', 'status', 'merge', 'worktree', 'checkout', 'add', 'stash', 'reset', 'switch', 'restore'])
+/**
+ * Comandos que mexem em arquivo da árvore e por isso podem chamar filtro (`clean`/`smudge`/`process`) do `.git/config`.
+ * (1.9.8, O2) `blame` sem revisão lê o arquivo da árvore e passa pelo `clean`; `ls-files -m` relê o arquivo de data
+ * nova e mesmo tamanho pelo `clean` (os dois vistos na prova).
+ */
+const COM_FILTRO = new Set(['diff', 'status', 'blame', 'ls-files', 'merge', 'worktree', 'checkout', 'add', 'stash', 'reset', 'switch', 'restore'])
 
 function rodar(pasta: string, args: string[], opcoes: OpcoesGit = {}): Promise<SaidaGit> {
   return new Promise((resolver) => {

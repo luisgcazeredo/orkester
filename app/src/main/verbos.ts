@@ -22,6 +22,8 @@ export interface Verbo {
   descricao: string
   /** Bloco já alinhado para preservar a ajuda existente palavra por palavra. */
   ajuda: string
+  /** (1.9.8) Argumentos crus: o CLI não lê `--x` como opção do ork; tudo vai como posicional (o `ork git`). */
+  cru?: boolean
 }
 
 const texto = (nome: string): OpcaoDoVerbo => ({ nome, tipo: 'texto' })
@@ -69,6 +71,12 @@ export const VERBOS = [
     opcoes: [texto('arvore')],
     descricao: 'as árvores de código do seu cartão: separe os arquivos por assunto',
     ajuda: '  ork arvore                         lista as árvores de código do seu cartão (e qual está em uso)\n  ork arvore nova "Nome"             cria uma árvore e passa a usá-la para os próximos arquivos\n  ork arvore usar "Nome"             passa a usar uma árvore que já existe\n  ork arvore mostrar <arquivo>... [--arvore "Nome"]\n                                      abre esses arquivos como cartões na árvore\n  ork arvore dar "Agente" <arquivo>...\n                                      entrega esses cartões de código para outro agente do quadro\n  ork arvore desfazer "Nome"         desfaz a árvore; os arquivos dela voltam para a principal'
+  },
+  {
+    // (1.9.8, O2) leitura de git pelo app, para o Codex não travar pedindo permissão; a lista fechada é de verbosGit.ts
+    nome: 'git', aliases: [], posicionais: [obrigatorio('status|diff|log|show|ls-files|rev-parse|blame'), { nome: 'argumentos do git', resto: true }], opcoes: [], cru: true,
+    descricao: 'lê git na sua pasta (status, diff, log, show, ls-files, rev-parse, blame); nada que grave',
+    ajuda: '  ork git <status|diff|log|show|ls-files|rev-parse|blame> [argumentos do git]\n                                      lê git na sua pasta, pelo app (no Codex, use no lugar de `git diff`);\n                                      nada que grave: --output, -c, -C, -O, --git-dir, --work-tree, --no-index e caminho\n                                      fora da sua pasta são recusados; a saída vem com até 200 KB'
   },
   { nome: 'quadro', aliases: [], posicionais: [], opcoes: [], descricao: 'lê o quadro: cada cartão com número, nome, lugar e tamanho, e as cordas', ajuda: '  ork quadro                         lê o quadro: cada cartão com número, nome, lugar e tamanho, e as cordas' },
   { nome: 'ler', aliases: [], posicionais: [{ nome: 'cartão', obrigatorio: true, resto: true }], opcoes: [], descricao: 'lê um cartão inteiro (a anotação que o quadro mostra cortada)', ajuda: '  ork ler <cartão>                   lê um cartão inteiro: a anotação que o `ork quadro` mostra cortada' },
@@ -189,6 +197,11 @@ export type NomeDeVerbo = (typeof VERBOS)[number]["nome"]
 export function verboPorNome(nome: string): Verbo | undefined {
   const normalizado = nome.toLowerCase()
   return VERBOS.find((verbo) => verbo.nome === normalizado || (verbo.aliases as readonly string[]).includes(normalizado))
+}
+
+/** (1.9.8) O verbo quer os argumentos crus (`ork git diff --stat`: o `--stat` é do git, não do ork). */
+export function argumentosCrus(comando: string): boolean {
+  return verboPorNome(comando)?.cru === true
 }
 
 export function opcaoExigeValor(comando: string, opcao: string): boolean {

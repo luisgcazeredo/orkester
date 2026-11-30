@@ -72,6 +72,51 @@ export function juntarLinhasDaTela(linhas: Array<{ texto: string; continuacao: b
 }
 
 /**
+ * Quantas linhas do pé da tela se leem para achar o campo (envio, retomada e marca no campo). 40 (era 24, 1.9.8): o
+ * campo do Claude com um texto alto ocupa a tela quase toda, e a régua de cima dele (com `↑ N more`) tem de caber.
+ */
+export const LINHAS_DO_CAMPO = 40
+
+/** Régua do Claude: uma linha que começa com 10 ou mais `─`, que podem trazer `↑ N more` / `↓ N more` no meio. */
+const REGUA = /^\s*─{3,}(?:\s*[↑↓]\s*\d+\s+more\s*)?─{3,}/
+const ROLADO_PARA_CIMA = /↑\s*\d+\s+more/
+const eRegua = (linha: string): boolean => {
+  const m = REGUA.exec(linha)
+  return !!m && (m[0].match(/─/g)?.length ?? 0) >= 10
+}
+
+/**
+ * O campo do Claude **rolado** (1.9.8), achado pela moldura: o que fica entre as duas últimas réguas, a de baixo com só
+ * o rodapé (até 4 linhas) embaixo, e a de cima com `↑ N more`. Visto em 24/11/2026 (Claude Code 2.1.33x): com um pedido
+ * mais alto que o campo, o Claude rola o campo até o fim (onde está o cursor) e o `❯` sai da tela; sem `❯` o app não
+ * via o campo, não apertava Enter e o pedido ficava parado. Só a régua com `↑ N more` vale aqui: uma moldura sem ela
+ * (e sem `❯`) pode ser uma caixa de diálogo, e continua sem campo. O campo rolado **no meio** (`↓ N more` na régua de
+ * baixo) também é devolvido: é o campo, só que sem o fim do pedido, e por isso nenhum Enter vai.
+ */
+function campoPelaMoldura(linhas: string[]): string | null {
+  let baixo = -1
+  for (let k = linhas.length - 1, rodape = 0; k >= 0; k--) {
+    if (eRegua(linhas[k])) {
+      baixo = k
+      break
+    }
+    if (linhas[k].trim() && ++rodape > 4) return null
+  }
+  let cima = -1
+  for (let k = baixo - 1; k >= 0; k--) {
+    if (eRegua(linhas[k])) {
+      cima = k
+      break
+    }
+  }
+  if (cima < 0 || !ROLADO_PARA_CIMA.test(linhas[cima])) return null
+  // o que vier colado depois da régua de cima é a 1ª linha do campo (o xterm marca como continuação a linha que vem
+  // depois de uma régua da largura inteira)
+  const colado = linhas[cima].replace(REGUA, '')
+  return limpar([colado, ...linhas.slice(cima + 1, baixo)].join(' ')).toLowerCase()
+}
+
+/**
  * O que está escrito no campo de entrada do agente, em minúsculas e sem quebras; null se a tela não mostra
  * um campo reconhecível. O campo começa na **última** linha com ❯ (Claude) ou › (Codex) — no começo da linha ou
  * colado no fim da régua — e vai até o pé da tela (o histórico usa o mesmo sinal, mas o campo é sempre o de baixo).
@@ -83,6 +128,9 @@ export function juntarLinhasDaTela(linhas: Array<{ texto: string; continuacao: b
  */
 export function campoNaTela(tela: string): string | null {
   const linhas = tela.split('\n')
+  // o campo rolado do Claude (1.9.8): sem ❯ na tela, achado pela moldura
+  const rolado = campoPelaMoldura(linhas)
+  if (rolado !== null) return rolado
   for (let k = linhas.length - 1; k >= 0; k--) {
     const achados = [...linhas[k].matchAll(SINAL_NO_MEIO)]
     if (!achados.length) continue
@@ -450,6 +498,44 @@ export const DIALOGO =
 /** Agente desenhado e esperando o primeiro pedido (Claude Code e Codex). */
 const PRONTO = /for shortcuts|context left|ask codex|try "write a test for <filepath>"|auto mode on \(shift\+tab to cycle\)/i
 
+/**
+ * O Claude pronto **pela moldura** (1.9.8): no pé, régua, o campo (`❯`), régua e o rodapé de modo (`⏵⏵ … on`, `⏸ … on`).
+ * Visto na Q0 (Claude Code 2.1.332, 25/11/2026): com o esforço no rodapé (`⏵⏵ auto mode on   ○ low · /effort`), a dica
+ * "(shift+tab to cycle)" some, nenhuma marca de `PRONTO` aparece, e o abrir dava "desconhecido" num Claude pronto. Pede
+ * o campo entre as réguas logo acima do rodapé: um aviso ou menu no lugar do campo continua sem ser "pronto".
+ */
+function claudeProntoPelaMoldura(tela: string): boolean {
+  const [cima, campo, baixo, rodape] = ultimasComTexto(tela, 4)
+  const regua = (l: string | undefined): boolean => /^\s*─{10,}\s*$/.test(l ?? '')
+  return regua(cima) && /^\s*❯(\s|$)/.test(campo ?? '') && regua(baixo) && /^\s*(?:⏵⏵|⏸)\s+\S.*\bon\b/.test(rodape ?? '')
+}
+
+/**
+ * Telas de abertura que se reconhecem pelo nome (1.9.8). Dão `confirmar`, nunca `pronto`: nada é colado, e o abrir diz
+ * qual é e como sair. **Nenhuma é respondida pelo app**: não há tela real gravada (só o rótulo que o Maestro viu em
+ * 24–25/11), e sem a tela não se sabe onde está cada opção. O modelo aposentado nunca é escolhido pelo app.
+ */
+const TELAS_DE_ABERTURA: Array<{ marca: RegExp; nome: string; comoResolver: string }> = [
+  {
+    marca: /teach auto mode/i,
+    nome: 'a dica "Teach auto mode" do Claude',
+    comoResolver: 'escolha "Not now": veja as opções com `ork ver` e mova até ela com `ork teclas "<nome>" down` (ou `up`), depois `ork teclas "<nome>" enter`'
+  },
+  {
+    marca: /use existing model/i,
+    nome: 'o aviso de modelo aposentado do Codex',
+    comoResolver:
+      'o app não escolhe modelo sozinho: pergunte ao usuário. Para manter o modelo atual, escolha "Use existing model" (veja com `ork ver`, mova com `ork teclas "<nome>" down`/`up` e confirme com `ork teclas "<nome>" enter`)'
+  }
+]
+
+/** A tela de abertura reconhecida pelo nome nas últimas 15 linhas, ou null. */
+export function telaDeAbertura(tela: string): { nome: string; comoResolver: string } | null {
+  const pe = ultimasComTexto(tela, 15).join('\n')
+  const achada = TELAS_DE_ABERTURA.find((t) => t.marca.test(pe))
+  return achada ? { nome: achada.nome, comoResolver: achada.comoResolver } : null
+}
+
 export type EstadoDeProntidao = 'pronto' | 'confirmar' | 'saiu' | 'desconhecido' | 'esperar'
 
 /**
@@ -471,10 +557,10 @@ export function lerProntidao(p: {
 }): { estado: EstadoDeProntidao; anterior: string | null } {
   const { tela } = p
   if (p.lancouAgente && p.agente !== 'shell' && agenteSaiuParaOShell(tela)) return { estado: 'saiu', anterior: null }
-  if (p.emDialogo) return { estado: 'confirmar', anterior: null }
+  if (p.emDialogo || telaDeAbertura(tela)) return { estado: 'confirmar', anterior: null }
   if (p.agente === 'codex') {
     if (tuiDoCodexPronta(tela)) return p.anterior === tela ? { estado: 'pronto', anterior: tela } : { estado: 'esperar', anterior: tela }
-  } else if (PRONTO.test(tela)) {
+  } else if (PRONTO.test(tela) || claudeProntoPelaMoldura(tela)) {
     return { estado: 'pronto', anterior: null }
   }
   // Quieto, sem a marca de pronto e sem diálogo conhecido: uma tela que eu não sei ler. Reconhecer mais frases ajuda,

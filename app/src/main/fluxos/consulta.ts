@@ -15,6 +15,10 @@ import type { ResultadoDaConsulta } from '../../shared/fluxos/executor'
 import { fichaDeAgente, fichaDeAndar, fichaDeCartao, fichaDeColuna, fichaDeEspaco, fichaDeExecucao, fichaDeFluxo, fichaDeTarefa, NOME_DO_TERREO } from '../../shared/fluxos/fichas.ts'
 // @ts-expect-error idem
 import { MAX_EXECUCOES_DA_CONSULTA } from '../../shared/fluxos/nos.ts'
+// @ts-expect-error idem
+import { agenteDoFluxo } from './alcance.ts'
+// @ts-expect-error idem
+import { nomeNoCabecalho } from '../../shared/automacoes.ts'
 
 /** O espaço salvo, no que a consulta lê (o arquivo: o que acabou de mudar na tela pode levar uns segundos). */
 export interface EspacoDaConsulta {
@@ -44,6 +48,8 @@ export interface FontesDaConsulta {
   maestro(espacoId: string): string | undefined
   /** "criado pelo usuário"… (main/fluxos/autoria.ts). */
   autoria(f: FluxoGravado): string
+  /** Os ids ligados ao agente agora (cordas e os que ele abriu); `null` = sem sessão aberta neste espaço. */
+  alcanceDe(espacoId: string, agente: string): ReadonlySet<string> | null
 }
 
 const normalizar = (t: string): string =>
@@ -151,8 +157,16 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
         if (!achado) throw new ErroDaConsulta(`o agente "${a.agente?.nome ?? id}" não está neste espaço`)
         return um(achado)
       }
+      // fluxo feito ou editado por agente: só quem o `ork` do autor alcança, conferido agora (1.9.8)
+      const autor = agenteDoFluxo(fluxo)
+      let alcance: ReadonlySet<string> | undefined
+      if (autor) {
+        const ligados = f.alcanceDe(espacoId, autor)
+        if (!ligados) throw new ErroDaConsulta(`o agente que fez este fluxo ("${nomeNoCabecalho(todos.find((x) => x.id === autor)?.nome ?? 'cartão que sumiu')}") está sem sessão aberta: não dá para saber quem ele alcança`)
+        alcance = ligados
+      }
       return varios(
-        todos.filter((x) => (!a.tipo || x.tipo === a.tipo) && (!a.estado || x.estado === a.estado) && (!a.funcao || normalizar(x.funcao) === normalizar(a.funcao))),
+        todos.filter((x) => (!alcance || x.id === autor || alcance.has(x.id)) && (!a.tipo || x.tipo === a.tipo) && (!a.estado || x.estado === a.estado) && (!a.funcao || normalizar(x.funcao) === normalizar(a.funcao))),
         a.limite
       )
     }

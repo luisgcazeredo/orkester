@@ -14,6 +14,8 @@ import type { FluxoGravado, ResumoDaExecucao, ResultadoDaExecucao } from './tipo
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { linha, textoLimpo } from './nos.ts'
 // @ts-expect-error idem
+import { escritoPorAgente } from '../kanban.ts'
+// @ts-expect-error idem
 import { modeloEfetivo } from '../modelos.ts'
 
 /** O que a ficha de agente lê do cartão (o `comando` só serve para achar o modelo; não sai). */
@@ -193,7 +195,7 @@ export function fichaDeTarefa(t: Tarefa, colunas: readonly Coluna[]): FichaDeTar
     concluidaEm: t.concluidaEm !== undefined ? iso(t.concluidaEm) : null,
     comentarios: t.comentarios.length,
     ultimoComentario: ultimo ? { por: linha(ultimo.por.nome, CORTES_DAS_FICHAS.nome), em: iso(ultimo.em), texto: texto(ultimo.texto, CORTES_DAS_FICHAS.comentario) } : null,
-    textoDeAgente: !!((t.tituloPor ?? t.criadaPor).id || (t.descricao.trim() && (t.descricaoPor ?? t.criadaPor).id))
+    textoDeAgente: escritoPorAgente(t.tituloPor ?? t.criadaPor) || (!!t.descricao.trim() && escritoPorAgente(t.descricaoPor ?? t.criadaPor))
   }
 }
 

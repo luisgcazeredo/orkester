@@ -7,7 +7,7 @@
 //   Segredo; `Authorization: Bearer x` → bearer; outro cabeçalho → tipo cabeçalho, com o domínio da URL). O texto
 //   puro nunca é gravado. A janela vê só os NOMES (`secretos`).
 // - O próprio Orkester (nome `orkester`, `ORK_CHAVE`, o `mcp.js` do app) não é oferecido: seria um laço.
-// - HTTP sem cabeçalho (o `clickup` de hoje, que entra por OAuth) é importado como "precisa de login (1.9.8)".
+// - HTTP sem cabeçalho (o `clickup` de hoje, que entra por OAuth) é importado como "precisa de login (ainda não suportado)".
 // - SSE (transporte antigo) e o que não se entende ficam em `avisos`, sem valores.
 import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -291,7 +291,7 @@ export function criarImportador(dep: DependenciasDaImportacao): Importador {
         nomesDeServidor.push(nome)
         criados.push(nome)
         if (nome !== c.pedido.nome) avisos.push(`${c.pedido.nome} já existia: o importado ficou como "${nome}"`)
-        if (c.publico.precisaLogin) avisos.push(`${nome}: precisa de login (OAuth), que chega na 1.9.8`)
+        if (c.publico.precisaLogin) avisos.push(`${nome}: precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial`)
       }
       return { ok: true, criados, avisos }
     }

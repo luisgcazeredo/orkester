@@ -455,8 +455,11 @@ if (r.status === 200) show(JSON.parse(r.corpo))
 
 ### `mcp.disponiveis()`, `mcp.ferramentas(nome)` and `mcp.chamar(nome, ferramenta, argumentos)` — using an MCP server
 
-`disponiveis` returns the servers you ticked for the page: `[{ nome, atende?, ferramentas }]`, with the ticked tools
-the server had at its last connection that are not blocked (it does not start the server). `ferramentas(nome)` reads
+`disponiveis` returns the servers you ticked for the page: `[{ nome, atende?, ferramentas, bloqueadas }]`, with the
+ticked tools the server had at its last connection that are not blocked (it does not start the server). `bloqueadas`
+is always there: a list of names (empty when none) of the ticked tools that the server changed and that stay out of
+`ferramentas` until you review them in Conexões › MCP. A page can show "N tools waiting for review" with it instead of
+looking like the server lost them. `ferramentas(nome)` reads
 the list from the server again and returns only the ticked, unblocked ones: `[{ nome, descricao, esquema, dizQueSoLe }]`
 (`dizQueSoLe`, "says it only reads", is the server's word, not a guarantee). `chamar` runs one of them. `nome` follows
 the same rule as `api`: the server's name or the manifest's.
@@ -687,7 +690,8 @@ when one of them can write or a tool "pode mudar coisas" (may change things).
 **The log.** Configurações › Conexões › Páginas › **Registro de pedidos** (request log) shows the page's last 100
 requests (time, API or server name, method, path without the query, status and duration; for `mcp` calls, the method
 is `MCP` and the path is the tool's name, or `(lista)` for `mcp.ferramentas()`). Refused ones show as "não saiu" (did
-not go out). It keeps no body or header, and only lasts until the app closes.
+not go out). It keeps no body or header, and only lasts until the app closes: the log is cleared when you quit, and a request still
+in flight when the page is removed leaves no line.
 
 **Deleting or renaming an API.** Deleting an API some page sees leaves its card with "sumiu" (gone; untick it), and the
 request fails with a clear error. Renaming warns: pages and flows that call it by name stop until you adjust them (a
@@ -807,8 +811,8 @@ Write the request so the agent knows how to answer: say in the text itself "answ
 | `api` or `mcp` together with `rede` or `local` | a page that talks through the app must not have a second way out |
 | Seeing the APIs and servers you did not tick, or the key of the ticked ones | the page only sees name, domains and "writes or not" of what you ticked (`disponiveis()`); you are the one who ticks |
 | Ticking an API or an MCP by itself | there is no `orkPagina` method, `ork` verb or MCP tool for that: only you, in the app's window |
-| OAuth login (a service's "Sign in with…") | does not exist in the app yet; use a personal token in an API of Conexões › APIs. MCP HTTP with login arrives in 1.9.8 |
-| `wss` with a key | `api.pedir` is HTTP requests only; WebSocket with a token is left for 1.9.8 |
+| OAuth login (a service's "Sign in with…") | does not exist in the app yet; use a personal token in an API of Conexões › APIs. MCP HTTP with login is not supported yet |
+| `wss` with a key | `api.pedir` is HTTP requests only; WebSocket with a token is not supported yet |
 | Reading the headers of an `api.pedir` answer | only `status`, `tipo` and `corpo` come back: headers may carry cookies and tokens |
 | An agent installing or accepting the page | only you add and accept, through the app's native dialog |
 

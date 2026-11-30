@@ -1,13 +1,14 @@
 import { webContents } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { CANAIS_AGENTES, type PedidoDoAgente, type RespostaAoAgente } from '../shared/api'
+import { CANAIS_AGENTES, type PedidoDoAgente } from '../shared/api'
 import { abrirJanela, donoDe } from './janelas'
+import { esperarRespostaDaJanela, type Pendente, type RespostaDaJanela } from './respostaDaJanela'
 
 export const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 // ---------- pedidos que mexem no quadro: vão para a janela dona do espaço ----------
 
-export const respostas = new Map<string, { janela: number; resolver: (r: RespostaAoAgente) => void }>()
+export const respostas = new Map<string, Pendente>()
 /** Janelas que já instalaram o atendente do renderer. */
 export const janelasProntas = new Set<number>()
 
@@ -28,25 +29,30 @@ export async function abrirJanelaPronta(espacoId: string): Promise<{ jaEstavaAbe
   throw new Error('a janela do espaço abriu, mas não ficou pronta para atender em 10 s; tente de novo')
 }
 
-export function pedirAJanela(pedido: PedidoDoAgente): Promise<RespostaAoAgente> {
+/** Quanto a janela tem para responder: abrir e trocar de modelo esperam o agente subir, o resto é imediato. */
+function prazoDaJanela(pedido: PedidoDoAgente): number {
+  const lento = pedido.tipo === 'abrir' || pedido.tipo === 'modelo' || (pedido.tipo === 'usuario' && (pedido.acao === 'abrir' || pedido.acao === 'modelo'))
+  return lento ? 30_000 : 10_000
+}
+
+/**
+ * `depois` (1.9.8, Q3): se o prazo acabar, quem chamou recebe `semResposta` e a resposta atrasada, se vier, vai para
+ * `depois` (uma vez só, até o teto do módulo). Só para ações que a janela termina sozinha (abrir, fechar).
+ */
+export function pedirAJanela(pedido: PedidoDoAgente, opcoes?: { depois?: (r: RespostaDaJanela) => void }): Promise<RespostaDaJanela> {
   const janela = janelaDoEspaco(pedido.espacoId)
   if (!janela) {
     return Promise.resolve({ ok: false, erro: 'o espaço deste terminal não está aberto em nenhuma janela; peça ao usuário para abri-lo' })
   }
   const id = randomUUID()
-  return new Promise((resolver) => {
-    const limite = setTimeout(() => {
-      respostas.delete(id)
-      resolver({ ok: false, erro: 'a janela do app não respondeu' })
-    }, 10_000)
-    respostas.set(id, {
-      janela: janela.id,
-      resolver: (r) => {
-        clearTimeout(limite)
-        respostas.delete(id)
-        resolver(r)
-      }
-    })
-    janela.send(CANAIS_AGENTES.pedido, id, pedido)
+  const prazo = prazoDaJanela(pedido)
+  return esperarRespostaDaJanela({
+    respostas,
+    id,
+    janela: janela.id,
+    prazo,
+    erroDoPrazo: `a janela não respondeu em ${prazo / 1000} s; a ação PODE ter sido feita: confira com 'ork quadro' antes de repetir`,
+    enviar: () => janela.send(CANAIS_AGENTES.pedido, id, pedido),
+    depois: opcoes?.depois
   })
 }
