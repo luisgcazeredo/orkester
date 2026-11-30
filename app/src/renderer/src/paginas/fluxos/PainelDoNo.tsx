@@ -57,7 +57,7 @@ function Abas({ aba, mudar }: { aba: Aba; mudar: (a: Aba) => void }) {
   )
 }
 
-const SEM_EXECUCAO = 'Rode o fluxo (botão Rodar fluxo, no alto) para ver aqui os itens que passaram por este nó.'
+const SEM_EXECUCAO = 'Rode o fluxo (Rodar fluxo, no alto; precisa de um gatilho Manual) ou abra uma execução na aba Execuções: os itens que passaram por este nó aparecem aqui.'
 
 export function PainelDoNo({ no, ctx, somenteLer, execucao, recusaDeNome, aoRenomear, aoAjustar, aoFechar }: {
   no: NoDoFluxo

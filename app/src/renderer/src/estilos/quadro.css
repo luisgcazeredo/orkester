@@ -195,3 +195,57 @@
   stroke-width: 1.5;
   stroke-dasharray: 5 4;
 }
+
+/* quadro vazio: o bloco no centro que ensina o primeiro passo; some quando há um cartão */
+.quadro-vazio {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: min(480px, calc(100% - 48px));
+  padding: 18px 22px;
+  text-align: center;
+  background: var(--pilula-fundo);
+  border: 1px solid var(--pilula-borda);
+  border-radius: 12px;
+  box-shadow: var(--sombra-leve);
+  color: var(--texto);
+  z-index: 2;
+  /* o bloco não pega clique: o quadro vazio segue clicável e arrastável; só os botões respondem */
+  pointer-events: none;
+}
+.quadro-vazio-agentes button {
+  pointer-events: auto;
+}
+.quadro-vazio h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.quadro-vazio-rotulo {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+.quadro-vazio-agentes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.quadro-vazio-agentes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.quadro-vazio p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+.quadro-vazio code {
+  color: var(--texto);
+}

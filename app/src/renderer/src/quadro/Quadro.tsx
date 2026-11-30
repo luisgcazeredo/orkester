@@ -34,7 +34,8 @@ import { itensDaCorda, itensDaSelecao, itensDoDesenho, itensDoFundo, itensDoNo }
 import { CamadaCordas, CamadaDesenhos, CamadaGuias, CamadaSelecao, CamadaVinculos, FormaDesenho } from './Camadas'
 import { marcarGesto, type Marca } from './MolduraNo'
 import { membrosDaBanda } from '../../../shared/quadro/bandas'
-import { caixaDoDesenho, caixaDoNo, caixaEntre, definirMouse, definirViewport, seTocam, telaParaQuadro, zoomEm, type Ponto } from './geometria'
+import { COR_AGENTE, ICONE_AGENTE } from '../nos/icones'
+import { caixaDoDesenho, caixaDoNo, caixaEntre, centroDaTela, definirMouse, definirViewport, seTocam, telaParaQuadro, zoomEm, type Ponto } from './geometria'
 
 const GRADE = 24
 /** Raio da borracha na tela, em px (no quadro ele é dividido pelo zoom). */
@@ -55,6 +56,7 @@ export function Quadro() {
   const selecao = usarLoja((e) => e.selecao)
   const editando = usarLoja((e) => e.editando)
   const ferramenta = usarLoja((e) => e.ferramenta)
+  const presets = usarLoja((e) => e.preferencias.presets)
   const linhasDoCodigo = usarLoja((e) => e.preferencias.linhasDoCodigo !== false)
   const estilo = usarLoja((e) => e.estiloDesenho)
   const area = useRef<HTMLDivElement>(null)
@@ -398,6 +400,37 @@ export function Quadro() {
           </svg>
         )}
       </div>
+      {!plano.nos.length && (
+        // quadro vazio: ensina o primeiro passo (abrir um agente) e some no primeiro cartão. Não supõe time nenhum.
+        <div className="quadro-vazio" data-quadro-vazio onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <h3>Quadro vazio</h3>
+          <span className="quadro-vazio-rotulo">Abrir um agente</span>
+          <div className="quadro-vazio-agentes">
+            {(presets ?? []).map((p) => {
+              const Icone = ICONE_AGENTE[p.agente]
+              return (
+                <button
+                  key={p.id}
+                  data-quadro-vazio-agente={p.id}
+                  onClick={() => {
+                    const { x, y } = centroDaTela(plano.camera)
+                    adicionarNo({ tipo: 'terminal', preset: p }, x, y, { noCentro: true })
+                  }}
+                >
+                  <Icone size={15} style={{ color: COR_AGENTE[p.agente] }} />
+                  {p.nome}
+                </button>
+              )
+            })}
+          </div>
+          <p>ou clique com o botão direito em qualquer ponto.</p>
+          {pasta && (
+            <p>
+              Os terminais deste espaço abrem em <code title={pasta}>{pasta}</code>. Para um projeto: <b>+ Novo espaço</b> (com a pasta dele).
+            </p>
+          )}
+        </div>
+      )}
       {gesto?.tipo === 'laco' && (
         <div
           className="laco"

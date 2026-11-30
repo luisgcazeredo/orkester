@@ -85,7 +85,7 @@ export interface ArquivoDeServidores {
 
 export const ARQUIVO_VAZIO: ArquivoDeServidores = { versao: 1, itens: [] }
 
-export const MENSAGEM_PRECISA_LOGIN = 'este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial'
+export const MENSAGEM_PRECISA_LOGIN = 'este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com uma API'
 
 // ---------------------------------------------------------------- regras puras
 
@@ -131,9 +131,9 @@ export function validarPedido(
   if (temControle(nome)) return { erro: 'o nome não pode ter quebra de linha' }
   if (outros.some((o) => o.nome.toLowerCase() === nome.toLowerCase())) return { erro: `já existe um servidor "${nome}"` }
   const credencial = (id: string, rotulo: string): CredencialVisivel | { erro: string } | null => {
-    if (typeof id !== 'string' || !id || id.length > 80) return { erro: `${rotulo}: escolha uma credencial` }
+    if (typeof id !== 'string' || !id || id.length > 80) return { erro: `${rotulo}: escolha uma API ou segredo` }
     if (!credenciais) return null
-    return credenciais.find((c) => c.id === id) ?? { erro: `${rotulo}: a credencial escolhida não existe mais` }
+    return credenciais.find((c) => c.id === id) ?? { erro: `${rotulo}: a API ou segredo escolhido não existe mais` }
   }
 
   if (bruto.transporte === 'stdio') {
@@ -169,7 +169,7 @@ export function validarPedido(
     for (const [variavel, id] of Object.entries(envCredencial)) {
       const c = credencial(id, `variável ${variavel}`)
       if (c && 'erro' in c) return c
-      if (c && c.tipo !== 'segredo') return { erro: `variável ${variavel}: só uma credencial do tipo Segredo vai para o ambiente (${c.nome} é ${c.tipo})` }
+      if (c && c.tipo !== 'segredo') return { erro: `variável ${variavel}: só um segredo de servidor vai para o ambiente (${c.nome} é ${c.tipo})` }
     }
     if (ehOProprioOrkester(nome, comando, args, nomes)) return { erro: 'o próprio Orkester não entra como servidor de fora (seria um laço)' }
     return {
@@ -199,10 +199,10 @@ export function validarPedido(
       const c = credencial(id, `cabeçalho ${cabecalho}`)
       if (c && 'erro' in c) return c
       if (!c) continue
-      if (c.tipo === 'segredo') return { erro: `cabeçalho ${cabecalho}: credencial do tipo Segredo não vai em cabeçalho` }
+      if (c.tipo === 'segredo') return { erro: `cabeçalho ${cabecalho}: um segredo de servidor não vai em cabeçalho` }
       const esperado = cabecalhoDaCredencial(c)
-      if (esperado.toLowerCase() !== cabecalho.toLowerCase()) return { erro: `cabeçalho ${cabecalho}: a credencial ${c.nome} vai no cabeçalho ${esperado}` }
-      if (!hostPermitido(url.hostname, c.dominios)) return { erro: `cabeçalho ${cabecalho}: ${url.hostname} não está nos domínios da credencial ${c.nome} (${c.dominios.join(', ')})` }
+      if (esperado.toLowerCase() !== cabecalho.toLowerCase()) return { erro: `cabeçalho ${cabecalho}: a API ${c.nome} vai no cabeçalho ${esperado}` }
+      if (!hostPermitido(url.hostname, c.dominios)) return { erro: `cabeçalho ${cabecalho}: ${url.hostname} não está nos domínios da API ${c.nome} (${c.dominios.join(', ')})` }
     }
     return { transporte: 'http', nome, url: url.href, ...(nomes.length ? { cabecalhos } : {}) }
   }

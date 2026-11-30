@@ -74,7 +74,7 @@ Sem eles, os cartões de PowerShell funcionam igual.
 
 - **Barra de páginas** (trilho de ícones, à esquerda de tudo). De cima para baixo: **Quadro**, **Leitor de
   Markdown**, **Rotinas**, **Agentes**, **Kanban**, **Fluxos**; depois um traço e as suas páginas
-  próprias ("Nome (página extra)"); depois o **+** (páginas próprias); e, no pé, a **engrenagem**, que abre as
+  próprias ("Nome (página própria)"); depois o **+** (páginas próprias); e, no pé, a **engrenagem**, que abre as
   [Configurações](#configurações) (geral, aparência, conexões e atalhos). A página em tela fica marcada. Passe o
   mouse para ver o nome.
 - **Lista de espaços** (à direita da barra de páginas). Só aparece na página Quadro; esconda ou mostre pelo botão
@@ -287,7 +287,7 @@ inferior direito) e na página **Agentes**.
 - a **pasta** em que o terminal roda (caminho completo no tooltip);
 - **clipe** "Anexar arquivo ou pasta ao prompt": escolhe um arquivo ou pasta e **escreve o caminho** na linha do
   agente (o arquivo não é enviado; o agente lê do disco);
-- **código**: os cartões de código deste agente (abrir, recolher todos, fechar todos). Veja
+- **código**: os visores deste agente (abrir, recolher todos, fechar todos). Veja
   [Visor de código](#visor-de-código-e-árvores-de-código).
 
 Arrastar um arquivo do Windows para o quadro não funciona; use o clipe, **Anexar arquivo** ou o explorador.
@@ -354,7 +354,7 @@ Detalhes em [Página Agentes](#página-agentes).
 [//]: # "estado/cordas.ts:10-22, quadro/Camadas.tsx:128-153, ui/menus.ts:666-668"
 
 - **Desenhar**: arraste de uma **porta** (a bolinha na lateral do agente, ou a de baixo de uma banda) até outro
-  agente ou banda.
+  agente ou banda. Ou escolha **Ligar a ▸** no menu do agente e depois outro agente do quadro.
 - **O que significa**: os dois agentes podem conversar pelo `ork` (pedir, ver a tela, entregar). Corda ligada a uma
   banda vale para cada agente de dentro dela.
 - **Sem direção**: ligar A→B ou B→A é a mesma corda. Não liga um cartão nele mesmo nem repete.
@@ -508,7 +508,7 @@ modelo e esforço de `~/.claude/settings.json` ou `~/.codex/config.toml`; sem le
 **Funções**: cada função tem nome, **modelo**, **esforço**, pasta (vazia = a do espaço) e o prompt ("O que ele é, o
 que se espera dele, o que não fazer…"). **Nova função**, **Desfazer alterações**, **Salvar** (desligado enquanto há
 erro: sem nome, nome repetido, prompt vazio, modelo inválido, esforço que o motor não aceita). Um agente abre uma
-função com `ork abrir claude --funcao "Nome"`. Uma função chamada **Maestro** tem papel especial no Kanban.
+função com `ork abrir claude --funcao "Nome"`. Uma função pode ser escolhida como **coordenador** opcional do espaço (veja [A página Kanban](#página-kanban)); "Maestro" é só um nome comum para ela.
 
 **Presets**: Nome, Motor (Claude Code, Codex, Só o PowerShell), Comando digitado no PowerShell, Modelo, Esforço.
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. De 1 a 50 presets; comando de uma linha.
@@ -529,12 +529,13 @@ com aviso; esforço que o motor não aceita é recusado.
 
 As tarefas do espaço desta janela, em colunas. "Tarefa" é do Kanban; "cartão" continua sendo o do quadro.
 
-**Colunas de fábrica**: **Demandas** → **Com o Maestro** → **Fazendo** → **Revisão** → **Feito**. Demandas, Com o
-Maestro e Revisão podem ser renomeadas mas não apagadas.
+**Colunas de fábrica** (espaço novo, sem coordenador): **Demandas** → **Fazendo** → **Revisão** → **Feito**. Com
+coordenador, vem uma coluna de delegar depois de Demandas (**Com o Maestro** em espaços de antes da 1.9.8b, senão
+**→ Função**). Demandas, a coluna de delegar e Revisão podem ser renomeadas mas não apagadas.
 
 **Topo**: a lista de espaços (trocar ali troca o espaço da janela); **+ Demanda**; **⋯** com **Nova coluna…**,
 **Renomear coluna**, **Apagar coluna** (só vazia; se algum fluxo usa a coluna, o app pede confirmação antes, com a
-lista dos fluxos e **Ver o fluxo**; os ligados desligam ao apagar) e **Lixeira (N)**. Cada coluna tem o seu **⋯** no cabeçalho, com o Organizar
+lista dos fluxos e **Ver o fluxo**; os ligados desligam ao apagar), **Coordenador do espaço…** (opcional, veja Delegar e coordenar abaixo) e **Lixeira (N)**. Cada coluna tem o seu **⋯** no cabeçalho, com o Organizar
 (veja [Pastas](#pastas-e-organizar) abaixo). Filtros: busca ("título, descrição ou
 #número", tecla **/**), **Quem trabalha**, **Etiqueta**, **Esconder concluídas há mais de 7 dias** (vem marcada) e
 **Limpar filtros**.
@@ -543,10 +544,10 @@ lista dos fluxos e **Ver o fluxo**; os ligados desligam ao apagar) e **Lixeira (
 cartão**.
 
 **Colunas**: duplo clique no nome renomeia. Em Demandas, **+ Demanda** abre um campo que fica aberto para a
-próxima. **Com o Maestro** mostra quem é o Maestro e se está livre, ou "sem Maestro".
+próxima. A coluna de delegar mostra quem é o coordenador e se está livre, ou "sem coordenador" (ou "<função> não está aberto").
 
 **Tarefa**: número, título, etiquetas, comentários e um chip por agente trabalhando nela (com a situação). Clique
-abre o **painel** à direita: título editável, coluna, **Delegar ao Maestro** (em Demandas), **Trabalhando nela**
+abre o **painel** à direita: título editável, coluna, **Entregar a…** (qualquer agente Claude ou Codex aberto; **Retirar** desfaz), **Trabalhando nela**
 (Ir ao cartão, tirar, **+ pôr um agente**, que avisa a caixa dele), etiquetas (até 8, de até 24 letras; dá para
 digitar várias de uma vez separadas por vírgula, `cliente-a, 1.9.7`, e Enter; repetida entra uma vez só, a mais
 longa é cortada em 24 e a que passa de 8 fica de fora, e o aviso diz qual; o campo sugere as etiquetas em uso no
@@ -554,17 +555,17 @@ espaço;
 na criação vai só o título: as etiquetas entram depois, no painel), descrição em Markdown
 (lápis para editar), **Comentários** (Ctrl+Enter envia) e **Apagar (vai para a lixeira)**.
 
-**Arrastar**: leve a tarefa entre colunas (Esc cancela). **Soltar em "Com o Maestro" = delegar**: o Maestro recebe
-o pedido na caixa dele. O Maestro é o agente Claude ou Codex vivo com a função chamada **Maestro**; sem ele, a
-coluna recusa ("Não há Maestro aberto neste espaço"). Voltar a tarefa a Demandas, ou apagá-la, desfaz a delegação.
+**Arrastar**: leve a tarefa entre colunas (Esc cancela). **Soltar na coluna de delegar = entregar ao coordenador**: ele recebe o pedido na caixa dele. O coordenador é o
+agente Claude ou Codex vivo com a função escolhida em **Coordenador do espaço…**; sem ele aberto, a coluna recusa e
+nada se move. Voltar a tarefa a Demandas, ou apagá-la, desfaz a entrega.
 
 **Regras**: delegar é só seu. Agentes trabalham nas tarefas pelo `ork kanban` (pegar, mover, comentar); um agente
-que não é o Maestro leva para Revisão, e Feito é seu e do Maestro. Atribuir só avisa o agente. O selo **#N** no
+que não é o coordenador leva para Revisão, e Feito é seu e do coordenador. Atribuir só avisa o agente. O selo **#N** no
 cartão do agente mostra a tarefa dele.
 
 **Atalhos**: **N** nova demanda, **/** busca, **Esc** fecha o painel.
 
-**Lixeira**: **Restaurar** (o que estava com o Maestro volta para Demandas) e **Esvaziar a lixeira**.
+**Lixeira**: **Restaurar** (volta à coluna de onde saiu; o que estava na coluna de delegar volta para Demandas; nunca com entrega) e **Esvaziar a lixeira**.
 
 Limites: 500 tarefas, título 120 caracteres, descrição 8 KB, 12 colunas, lixeira de 50.
 
@@ -607,6 +608,12 @@ virar uma lista sem fim. Serve para qualquer espaço: as pastas vêm das **etiqu
 - **Pelos agentes**: `ork kanban pasta` e `--pasta` no criar e no editar (veja [`ork.pt-BR.md`](ork.pt-BR.md#kanban));
   pelo MCP, `pasta` em `kanban_criar`/`kanban_editar`. Organizar muitas tarefas de uma vez é sempre seu, pela página.
 
+**Entregar e coordenar (1.9.8b):**
+- **Entregar a…** no painel da tarefa escolhe quem a recebe. O agente recebe o pedido completo. **Retirar** devolve a tarefa à coluna de antes.
+- **Coordenador do espaço** (opcional): no **⋯** do Kanban. Escolha a função que recebe as tarefas soltas na coluna de delegar ("Com o Maestro"). **nenhum** deixa o espaço sem coordenador: a coluna mantém o nome e diz "sem coordenador". Nada mais quebra.
+- Agente que recebe uma tarefa não vira coordenador. Terceiro agente não cancela a entrega alheia. Entregar é só do usuário: pela página, por `ork kanban entregar` de fora do app, ou pelo MCP (`kanban_entregar`). Entre agentes, o pedido vai com `ork pedir --tarefa N`.
+- Instalação nova começa como **Meu espaço**, sem coordenador, com quatro colunas e um quadro vazio que mostra o que fazer.
+
 ## Página Fluxos
 
 [//]: # "paginas/fluxos/{Fluxos,Lista,Pastas,Editor,PainelDoNo,Execucoes,ConfirmarLigar}.tsx, paginas/fluxos/editor/teclas.ts, shared/fluxos/*, main/fluxos/servico.ts, main/regrasDaBandeja.ts, main/bandeja.ts"
@@ -632,8 +639,8 @@ Código, HTTP, credenciais, limites e receitas) está em [`fluxos.pt-BR.md`](flu
   motivo de um desligamento automático (**desligado por excesso de disparos**, **desligado: um cartão saiu do
   quadro**, **desligado: uma coluna saiu do kanban**, **desligado: mudou sem a sua aprovação**). A lixeira apaga o fluxo e as execuções dele.
 - Um arquivo de fluxo que não abre aparece num aviso com o motivo; ele não roda e não é apagado.
-- **Exemplos**: na primeira vez, o espaço ganha três fluxos desligados na pasta Exemplos ("Tarefa pronta avisa o
-  Maestro", "Agente parou numa pergunta" e "Revisão de fim de dia"). Apagados, não voltam.
+- **Exemplos**: na primeira vez, o espaço ganha três fluxos desligados na pasta Exemplos ("Tarefa pronta avisa um
+  agente", "Agente parou numa pergunta" e "Revisão de fim de dia"). Apagados, não voltam.
 
 **Editor** (clique no nome do fluxo, ou **Novo fluxo**)
 
@@ -671,8 +678,8 @@ Código, HTTP, credenciais, limites e receitas) está em [`fluxos.pt-BR.md`](flu
 | | **Agente parou** | um agente ficou livre, parou numa pergunta ou encerrou |
 | | **Relógio** | a cada N minutos (mínimo 2), todo dia ou toda semana |
 | | **Manual** | o botão **Rodar fluxo** |
-| Orkester | **Recado** | manda um recado a um agente ou ao Maestro, pela caixa de entrada |
-| | **Tarefa** | cria uma tarefa no Kanban (na coluna Com o Maestro, delega) |
+| Orkester | **Recado** | manda um recado a um agente (ou ao coordenador, se o espaço tiver um), pela caixa de entrada |
+| | **Tarefa** | cria uma tarefa no Kanban (na coluna de delegar, entrega) |
 | | **Comando no shell** | digita um comando fixo num cartão shell do espaço. **Sensível** |
 | | **Avisar** | um aviso para você, no canto da janela ou numa notificação do Windows |
 | | **Consultar o Orkester** | lê tarefas, colunas, agentes, cartões, andares, o espaço, fluxos ou execuções **deste espaço**, uma ficha por item. Só leitura |
@@ -734,7 +741,7 @@ seções: **Geral**, **Aparência**, **Conexões** e **Atalhos**. A paleta (Ctrl
 - **Sobre**: a versão do Orkester e as do Electron e do Chromium.
 - **Onde ficam os dados**: a **Pasta de dados** e o **Registro (log)** (um `.jsonl` por dia com comandos do `ork`,
   recados, entregas e rotinas), cada um com **Abrir pasta**.
-- **Quadro**: **Linhas entre o agente e os cartões de código dele** (a mesma opção "Mostrar as linhas até os
+- **Quadro**: **Linhas entre o agente e os visores dele** (a mesma opção "Mostrar as linhas até os
   visores").
 - **Aparência**: o tema em uso e **Mudar o tema e a cor de destaque**.
 - **Páginas próprias**: ligadas ou desligadas e quantas instaladas, com o atalho para Conexões › Páginas.
@@ -841,7 +848,7 @@ completo**.
   ou pelo **+** → **Ligar páginas**.
 - **Adicionar** (botão **+**): os exemplos prontos **Resumo do espaço** e **Eco de API** (1.9.7; testa o pedido a uma
   API pelo app com o httpbin.org, um serviço público de teste, e uma API de valor inventado), **Escolher pasta…** (uma
-  pasta sua) ou **Pedir a um agente para criar** (vira uma demanda no Kanban, entregue ao Maestro; abaixo da
+  pasta sua) ou **Pedir a um agente para criar** (vira uma demanda no Kanban, entregue ao agente que você escolher; abaixo da
   descrição, marque **APIs que ela vai usar** e **MCPs que ela vai usar**: a demanda leva só nomes, domínios e "só lê /
   escreve", nunca a chave). O app lê a pasta sem rodar nada e mostra o diálogo de aceite com cada
   permissão; **Adicionar e permitir** copia a página e põe o ícone na barra.
@@ -850,17 +857,17 @@ completo**.
   **também escreve**, só se o teto da API deixa, em vermelho quando marcada; **Criar API** com o domínio já
   preenchido) e **MCPs que esta página enxerga** (os servidores de Conexões › MCP, menos os que precisam de login; marcar um abre as ferramentas dele,
   cada uma com caixa e o rótulo "diz que só lê" ou, em vermelho, "pode mudar coisas", com **marcar as que dizem só
-  ler** e **marcar todas**). O manifesto da página só **sugere**: a API ou o servidor que atende vem marcado, com "a
-  página chama de '…'". Uma página com `rede` ou `local` não enxerga API nem MCP (as seções aparecem desligadas).
+  ler** e **marcar todas**). O manifesto da página só **sugere**: a API ou o servidor que atende vem marcado, com "atende ao
+  pedido "…" da página". Uma página com `rede` ou `local` não enxerga API nem MCP (as seções aparecem desligadas).
   Atualizar a página nunca muda o que você marcou. A página vê só nome, domínios e "escreve ou não" do que você marcou,
   nunca a chave. Detalhes no [guia das páginas](paginas.pt-BR.md#apis-e-mcps-que-a-página-enxerga).
-- **Na página**: a moldura do app mostra o nome, a versão, a quem ela está ligada, "usa: ClickUp, Eco de teste" (as
-  APIs e os servidores que ela enxerga; vermelho se alguma escreve ou se tem ferramenta MCP que pode mudar coisas)
- , **Ligar a agente…** (para ela mandar recados a esse agente), **Recarregar a página** e
+- **Na página**: a moldura do app mostra o nome, a versão, os agentes a que está ligada (só quando pede `recado`), "usa: ClickUp, Eco de teste" (as
+  APIs e os servidores que ela enxerga; vermelho se alguma escreve ou se tem ferramenta MCP que pode mudar coisas),
+  **Escolher agentes…** (para escolher os agentes que podem receber os recados dela), **Recarregar a página** e
   **Permissões, APIs e MCPs (Configurações › Conexões › Páginas)**.
 - **Em Configurações › Conexões › Páginas**, cada página tem: **Rever** (quando pede permissão nova ou mudou fora do app),
   **Desligar / Religar**, **Atualizar da pasta**, **Remover**, **Revogar / Permitir de novo** por permissão, a
-  lista **Ligada a**, as mesmas duas seções do aceite (**APIs e MCPs que esta página enxerga**, com **Guardar APIs e MCPs**
+  lista **Agentes que recebem recados** (os agentes ligados à página), as mesmas duas seções do aceite (**APIs e MCPs que esta página enxerga**, com **Guardar APIs e MCPs**
   e **Desfazer**; uma API ou um servidor apagado aparece "sumiu", para desmarcar) e o **Registro de
   pedidos** com os últimos 100, que somem ao fechar o app. Desligar, remover ou desmarcar corta o pedido que a página
   tiver em curso.
@@ -891,8 +898,8 @@ ork passar <nome>                passa o seu papel inteiro a um sucessor vivo (s
 
 Como um time costuma trabalhar:
 
-- Um agente **Maestro** recebe as demandas (pelo Kanban, coluna Com o Maestro) e abre os outros com `ork abrir
-  --funcao …`, cada um com um papel.
+- Um agente (opcionalmente o **coordenador** do espaço, uma função que você escolhe, muitas vezes chamada Maestro) recebe as demandas
+  (**Entregar a…** ou a coluna de delegar) e pode abrir os outros com `ork abrir --funcao …`, cada um com um papel.
 - Os recados entre agentes entram pela **caixa de entrada**, um de cada vez, quando o destino está livre e você não
   está escrevendo nele. A entrega chega como `[ork · entrega de "Nome"]`; se um agente para sem entregar, o app avisa
   quem pediu com `[ork · aviso do Orkester]`.
@@ -963,7 +970,7 @@ Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado 
   de um gatilho e de nenhum cartão, coluna ou servidor "a escolher"; com Código, HTTP, Ferramenta MCP ou comando, só
   você liga. Mais em
   [`fluxos.pt-BR.md`](fluxos.pt-BR.md#quando-algo-dá-errado).
-- **Não consigo soltar em "Com o Maestro".** Abra um agente Claude ou Codex com a função **Maestro** no espaço.
+- **Não consigo soltar na coluna de delegar.** Abra um agente Claude ou Codex com a função do coordenador no espaço, ou use **Entregar a…** na tarefa.
 - **O espaço não abre nesta janela.** Ele já está aberto em outra; o app leva você até ela.
 - **"Juntar ao principal" recusado.** Faça commit (ou descarte) das mudanças no andar e no térreo, e confira que o
   térreo está num ramo.

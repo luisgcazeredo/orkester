@@ -170,7 +170,7 @@ function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): 
     recado(a, item) {
       const semDestino = (porque: string): Record<string, unknown> => ({ para: '', paraNome: a.para.nome, resultado: `sem-destino: ${porque}` })
       const alvoId = resolverDestino(espacoId, a.para.id)
-      if (!alvoId) return semDestino('não há Maestro aberto neste espaço')
+      if (!alvoId) return semDestino('não há coordenador aberto neste espaço')
       const alvo = sessaoPorId(alvoId)
       if (!alvo || alvo.espacoId !== espacoId || alvo.fim) return semDestino('o cartão de destino não está aberto no espaço')
       if (alvo.espec.agente === 'shell') return semDestino(`"${alvo.espec.nome}" é um shell: recado só vai a Claude ou Codex`)

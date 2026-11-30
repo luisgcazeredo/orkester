@@ -25,6 +25,7 @@ import {
   Group,
   Keyboard,
   Layers,
+  Link2,
   Lock,
   Map as IconeMapa,
   Moon,
@@ -96,6 +97,7 @@ import {
   infoDaSelecao,
   irParaAndar,
   lerEstado,
+  ligar,
   pastaDoPlano,
   renomearAndar,
   renomearEspaco,
@@ -281,6 +283,28 @@ function terminaisDoPlano(): NoTerminal[] {
   if (!espaco) return []
   const plano = espaco.andarAtivo ? espaco.andares.find((a) => a.id === espaco.andarAtivo) : espaco
   return (plano?.nos ?? []).filter((n): n is NoTerminal => n.tipo === 'terminal')
+}
+
+/**
+ * "Ligar a ▸": os outros agentes do quadro. Escolher um cria a corda pelo mesmo caminho da bolinha da lateral
+ * (`ligar`, que não repete corda). Quem já está ligado aparece marcado e desligado.
+ */
+function itemLigarA(no: NoTerminal): ItemMenu {
+  const outros = terminaisDoPlano().filter((t) => t.id !== no.id)
+  const espaco = lerEstado().espaco
+  const plano = espaco ? (espaco.andarAtivo ? espaco.andares.find((a) => a.id === espaco.andarAtivo) : espaco) : undefined
+  const ligado = (id: string): boolean => (plano?.cordas ?? []).some((c) => (c.de === no.id && c.para === id) || (c.de === id && c.para === no.id))
+  return {
+    rotulo: 'Ligar a',
+    icone: Link2,
+    desligado: !outros.length,
+    submenu: outros.map((t) => ({
+      rotulo: ligado(t.id) ? `${t.nome} · já ligado` : t.nome,
+      icone: ICONE_AGENTE[t.agente],
+      desligado: ligado(t.id),
+      acao: () => void ligar(no.id, t.id)
+    }))
+  }
 }
 
 /** Submenu "Anexar ao prompt de": um terminal só vai direto. */
@@ -539,7 +563,8 @@ export function itensDoNo(no: No): ItemMenu[] {
             if (nome) atualizarNo(no.id, { nome })
           }
         },
-        { rotulo: 'Código que ele escreve', icone: FileCode, submenu: itensDoCodigoDoTerminal(no) },
+        { rotulo: 'Visor do código', icone: FileCode, submenu: itensDoCodigoDoTerminal(no) },
+        itemLigarA(no),
         itemTrocarAgente(no),
         { rotulo: 'Rotinas…', icone: Clock, acao: () => abrirRotinas(no.id) },
         // shell não pega tarefa do kanban (só Claude e Codex são responsáveis): o item só aparece para eles

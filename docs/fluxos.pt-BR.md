@@ -43,10 +43,10 @@ O caminho pela tela, do zero até um fluxo ligado:
 4. **Ajustar.** Clique duplo num nó abre o painel em três colunas: **Entrada** (o que chegou), **Ajustes** (o que
    ele faz) e **Saída** (o que sai). O botão **Documentação** do painel mostra o trecho deste guia sobre aquele nó.
 5. **Testar.** Clique em **Salvar** (Ctrl+S) e depois em **Rodar fluxo**. Ele roda uma vez o que está salvo, pelo
-   gatilho Manual, mesmo desligado.
-6. **Ver o que aconteceu.** A execução abre no desenho: verde rodou, vermelho deu erro, cinza não rodou. A aba
-   **Execuções** guarda as 50 últimas; abra um nó para ver a entrada e a saída daquela vez. Se alguma `{{ }}` veio
-   vazia, a faixa de cima da execução diz qual e em que nó ("`{{ x }}` veio vazio em Recado ao Maestro").
+   gatilho Manual, mesmo desligado. Salvar um fluxo sem gatilho funciona, mas um aviso diz que ele nunca dispara ("Sem gatilho, este fluxo nunca dispara…").
+6. **Ver o que aconteceu.** A execução abre no desenho: verde rodou, vermelho deu erro, cinza não rodou. O editor tem duas abas, **Desenho** (o fluxo, editável) e
+   **Execuções** (guarda as 50 últimas; o desenho de uma execução não se edita, volte pela aba **Desenho**); abra um nó para ver a entrada e a saída daquela vez. Se alguma `{{ }}` veio
+   vazia, a faixa de cima da execução diz qual e em que nó ("`{{ x }}` veio vazio em Recado ao coordenador").
 7. **Ligar.** O interruptor **Ligado/Desligado** (no editor ou na lista) faz o fluxo disparar sozinho. Todo fluxo
    nasce desligado. Um nó **sensível** (Código, HTTP, Ferramenta MCP ou Comando no shell) pede antes a sua
    confirmação, nó por nó, e
@@ -61,7 +61,7 @@ Mais coisas que ajudam:
   monta com `ork fluxo`, o fluxo nasce desligado e um aviso aparece no canto da janela. Confira e ligue.
 - **Ctrl+K** acha um fluxo pelo nome e abre no editor.
 
-Para começar de um exemplo pronto: [Tarefa pronta avisa o Maestro](#1-tarefa-pronta-avisa-o-maestro) e
+Para começar de um exemplo pronto: [Tarefa pronta avisa um agente](#1-tarefa-pronta-avisa-um-agente) e
 [Entrega com problema vira tarefa](#4-entrega-com-problema-vira-tarefa).
 
 ## Como um fluxo roda
@@ -158,8 +158,8 @@ liga **em** um gatilho; sem ligação repetida e sem ciclo. Para **ligar**, o fl
 **Cartões e colunas** vão como `{ "id": "…", "nome": "…" }`. Pode mandar só o nome (`"Revisão"` ou
 `{ "nome": "Revisão" }`): o app procura pelo nome, sem ligar para maiúsculas nem acento. Assim um fluxo copiado de
 outro espaço se acerta sozinho. Se o nome não bater com nada, ou bater com mais de um, o campo fica **a escolher**
-(o nó mostra um aviso) e o fluxo não liga até você escolher. No destino de um recado, `"maestro"` quer dizer o
-agente com a função Maestro que estiver aberto no espaço na hora.
+(o nó mostra um aviso) e o fluxo não liga até você escolher. No destino de um recado, "o coordenador do espaço" (por dentro, `"maestro"`) quer dizer o
+agente com a função de coordenador (opcional, escolhida no ⋯ do Kanban) que estiver aberto no espaço na hora.
 
 ## Os nós
 
@@ -342,17 +342,17 @@ Roda o que está salvo, mesmo com o fluxo desligado.
 
 ### Recado · `orkester.recado`
 
-**O que faz.** Manda um recado a um agente (Claude ou Codex) do espaço, ou ao Maestro, pela caixa de entrada. Age uma
+**O que faz.** Manda um recado a um agente (Claude ou Codex) do espaço, ou ao coordenador do espaço (se houver), pela caixa de entrada. Age uma
 vez por item, até 5.
 
 **Ajustes.**
 
 | Campo | O que é | aceita `{{ }}` | Padrão |
 |---|---|---|---|
-| `para` | o agente que recebe, ou `"maestro"` (o agente com a função Maestro aberto no espaço na hora) | não | `"maestro"` |
+| `para` | o agente que recebe, ou `"maestro"` (o coordenador do espaço: o agente com a função de coordenador aberto na hora) | sim | nenhum (o editor começa vazio: "diga para quem") |
 | `texto` | o recado, até 2000 letras | sim | (obrigatório) |
 | `juntarEvento` | `true` acrescenta, depois do texto, um resumo do item que chegou ("O que aconteceu:"), só com os campos simples (texto, número, sim/não; as fichas ficam de fora) | não | `false` |
-| `entregaPara` | para quem vai a entrega do agente, se o recado for trabalho | não | o Maestro |
+| `entregaPara` | para quem vai a entrega do agente, se o recado for trabalho | não | o coordenador |
 
 O agente recebe com o cabeçalho `[ork · recado do fluxo "Nome"]`. O que veio do item e tem mais de uma linha entra
 citado (cada linha com `| `), e nada do item consegue imitar um cabeçalho do Orkester. Shell não recebe recado: o
@@ -370,7 +370,7 @@ texto seria rodado como comando (para isso existe o Comando no shell).
 - `{{ deNome }} entregou:\n{{ texto }}`
 
 **Erros comuns.**
-- `sem-destino: não há Maestro aberto neste espaço` → abra um agente com a função Maestro, ou escolha um agente.
+- `sem-destino: não há coordenador aberto neste espaço` → abra um agente com a função do coordenador, ou escolha um agente.
 - `sem-destino: o cartão de destino não está aberto no espaço` / `… está encerrado` → abra o agente de novo. O nó não
   fica vermelho, mas a execução aparece como "sem destino".
 - "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → junte os itens
@@ -379,8 +379,8 @@ texto seria rodado como comando (para isso existe o Comando no shell).
 
 ### Tarefa · `orkester.tarefa`
 
-**O que faz.** Cria uma tarefa no kanban do espaço. Na coluna **Com o Maestro**, a tarefa nasce em Demandas e é
-delegada ao Maestro, como se você a arrastasse. Age uma vez por item, até 5.
+**O que faz.** Cria uma tarefa no kanban do espaço. Na coluna de delegar do espaço, a tarefa nasce em Demandas e é
+entregue ao coordenador, como se você a arrastasse. Age uma vez por item, até 5.
 
 **Ajustes.**
 
@@ -392,7 +392,7 @@ delegada ao Maestro, como se você a arrastasse. Age uma vez por item, até 5.
 
 **Saída.** Um item por tarefa, com `numero`, `titulo`, `coluna` (o **id** da coluna; vazio se o nó não escolheu uma),
 `tarefa` (a [ficha](#campos-padrão-fichas) da tarefa criada, já com o nome da coluna; `null` se não pôde ser lida) e,
-ao delegar, `para` (o id do Maestro). Abaixo, a ficha vai resumida.
+ao delegar, `para` (o id do coordenador). Abaixo, a ficha vai resumida.
 
 ```json
 { "numero": 31, "titulo": "Destravar a entrega de Revisor", "coluna": "",
@@ -407,7 +407,7 @@ ao delegar, `para` (o id do Maestro). Abaixo, a ficha vai resumida.
 **Erros comuns.**
 - "escreva o título" / "o título passa de 120 letras" → o título é uma linha, até 120 letras (depois das expressões).
 - "a coluna "X" não existe mais no kanban" → escolha outra coluna.
-- "#N criada, mas não delegada: …" → a tarefa existe, mas não foi para o Maestro; veja o motivo e mova à mão.
+- "#N criada, mas não delegada: …" → a tarefa existe, mas não foi entregue ao coordenador; veja o motivo e mova à mão.
 - "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → junte os itens
   antes, num Código; o teto soma as chegadas da execução inteira.
 
@@ -515,8 +515,8 @@ na execução, mostra a nota ("cortado no limite do nó: 150 casaram, saíram 10
 - "a tarefa #N não existe neste espaço" / "o agente "X" não está neste espaço" / "nenhum cartão se chama "X" neste
   espaço" / "o fluxo "X" não existe neste espaço" → o `um` não achou; confira o número ou o nome, ou use `varios`.
 - "N cartões se chamam "X": use "vários" com outro filtro" → o nome não é único; filtre por tipo ou andar.
-- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há Maestro aberto neste espaço" →
-  confira o nome do andar, ou abra o Maestro.
+- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há coordenador aberto neste espaço" →
+  confira o nome do andar, ou abra o coordenador.
 - "chegaram N itens e este nó consulta no máximo 5 vezes: junte os itens antes, no nó Código" → junte antes, ou
   ligue o Consultar direto ao gatilho.
 - Fluxo feito por agente recusado ao salvar (o responsável ou o agente consultado está fora do alcance) → o agente
@@ -1043,14 +1043,14 @@ com as ferramentas `fluxo_*` (veja [`mcp.pt-BR.md`](mcp.pt-BR.md)). As regras:
 As três primeiras são os exemplos que todo espaço ganha na pasta **Exemplos**, desligados. Apagá-los não os traz de
 volta.
 
-### 1. Tarefa pronta avisa o Maestro
+### 1. Tarefa pronta avisa um agente
 
-Gatilho **Tarefa mudou de coluna** (para a coluna final do kanban, por qualquer um) → **Recado** ao Maestro:
+Gatilho **Tarefa mudou de coluna** (para a coluna final do kanban, por qualquer um) → **Recado a um agente** (o destino vem "a escolher": escolha quem recebe antes de ligar):
 `A tarefa #{{ numero }} ({{ titulo }}) entrou em Feito. Revise se falta algo nela.`
 
 ### 2. Agente parou numa pergunta
 
-Gatilho **Agente parou** (`como`: pergunta, qualquer agente) → **Recado** ao Maestro:
+Gatilho **Agente parou** (`como`: pergunta, qualquer agente) → **Recado a um agente** (destino "a escolher", como acima):
 `{{ agenteNome }} parou numa pergunta e está esperando resposta.`
 
 ### 3. Revisão de fim de dia
@@ -1089,9 +1089,9 @@ Uma entrega que fala em "bloqueado" ou "erro" vira uma tarefa com o texto dela. 
 
 A saída `1` do Se (falso) não está ligada: as entregas sem problema param ali.
 
-### 5. Issues abertas do GitHub para o Maestro (HTTP, API e Código)
+### 5. Issues abertas do GitHub para o coordenador (HTTP, API e Código)
 
-Toda manhã, busca as issues abertas de um repositório, junta numa lista e manda ao Maestro.
+Toda manhã, busca as issues abertas de um repositório, junta numa lista e manda ao coordenador.
 
 1. Em Configurações › Conexões › APIs, guarde uma API **GitHub**, tipo **Token (Bearer)**, domínio
    `api.github.com`, com um token seu, **Só lê** (o fluxo só faz GET).
@@ -1102,7 +1102,7 @@ Toda manhã, busca as issues abertas de um repositório, junta numa lista e mand
 {
   "orkester": "fluxo",
   "versao": 1,
-  "nome": "Issues abertas para o Maestro",
+  "nome": "Issues abertas para o coordenador",
   "nos": [
     { "id": "no-1", "nome": "Toda manhã", "tipo": "gatilho.relogio", "versaoDoTipo": 1, "posicao": [0, 0],
       "ajustes": { "quando": { "tipo": "diario", "hora": 9, "minuto": 0 } } },
@@ -1117,7 +1117,7 @@ Toda manhã, busca as issues abertas de um repositório, junta numa lista e mand
       } },
     { "id": "no-3", "nome": "Junta numa lista", "tipo": "fora.codigo", "versaoDoTipo": 1, "posicao": [600, 0],
       "ajustes": { "codigo": "const issues = $input.first().json.corpo\nif (!Array.isArray(issues) || !issues.length) return []\nconst linhas = issues.map((i) => `#${i.number} ${i.title}`)\nreturn [{ json: { total: issues.length, lista: linhas.join('\\n') } }]\n" } },
-    { "id": "no-4", "nome": "Recado ao Maestro", "tipo": "orkester.recado", "versaoDoTipo": 1, "posicao": [900, 0],
+    { "id": "no-4", "nome": "Recado ao coordenador", "tipo": "orkester.recado", "versaoDoTipo": 1, "posicao": [900, 0],
       "ajustes": { "para": "maestro", "texto": "Há {{ total }} issues abertas:\n{{ lista }}", "juntarEvento": false } }
   ],
   "ligacoes": [
@@ -1133,7 +1133,7 @@ O Código devolve lista vazia quando não há issue: aí o recado não sai. Para
 
 ### 6. Resumo da Revisão às 18h (Consultar)
 
-Todo dia às 18h, lê as tarefas abertas da coluna **Revisão** e manda ao Maestro uma lista com quem está em cada uma.
+Todo dia às 18h, lê as tarefas abertas da coluna **Revisão** e manda ao coordenador uma lista com quem está em cada uma.
 O Consultar solta uma ficha por tarefa; o Código junta tudo num item só, porque o Recado age no máximo 5 vezes. Como
 tem Código, só você liga, vendo o nó. Sem tarefa na Revisão, o Consultar solta 0 itens e nada é mandado.
 
@@ -1191,7 +1191,7 @@ tem Código, só você liga, vendo o nó. Sem tarefa na Revisão, o Consultar so
     },
     {
       "id": "no-4",
-      "nome": "Recado ao Maestro",
+      "nome": "Recado ao coordenador",
       "tipo": "orkester.recado",
       "versaoDoTipo": 1,
       "posicao": [
@@ -1228,16 +1228,16 @@ tem Código, só você liga, vendo o nó. Sem tarefa na Revisão, o Consultar so
 Troque `"Revisão"` pelo nome da sua coluna, se for outro. Para testar antes de ligar, ponha um gatilho **Manual** ligado
 ao Consultar e use **Rodar fluxo**.
 
-### 7. Tarefas do ClickUp num recado ao Maestro (HTTP e API)
+### 7. Tarefas do ClickUp num recado ao coordenador (HTTP e API)
 
-Toda manhã, lê as tarefas de uma lista do ClickUp e manda ao Maestro uma linha por tarefa, com o status. Não precisa do
+Toda manhã, lê as tarefas de uma lista do ClickUp e manda ao coordenador uma linha por tarefa, com o status. Não precisa do
 MCP do ClickUp (que entra por login que o Orkester ainda não suporta): a API REST aceita o token pessoal.
 
 1. No ClickUp, gere o seu token pessoal (Configurações › Apps). Em Configurações › Conexões › APIs, guarde uma
    API **ClickUp**, **Só lê**, tipo **Cabeçalho próprio**, cabeçalho `Authorization`, domínio `api.clickup.com`, com o
    token (a API do ClickUp quer o token puro nesse cabeçalho, sem "Bearer").
 2. Pegue o número da lista (fica no endereço da lista, no navegador).
-3. Monte: **Relógio** (diário, 9h) → **HTTP** → **Código** → **Recado** ao Maestro. Os ajustes do HTTP:
+3. Monte: **Relógio** (diário, 9h) → **HTTP** → **Código** → **Recado** ao coordenador. Os ajustes do HTTP:
 
 ```json
 {
@@ -1264,14 +1264,14 @@ a confirmação mostra o HTTP e o Código inteiros. Para testar antes, ponha um 
 
 ### 8. Planilha do Google via MCP (Ferramenta MCP)
 
-Lê um intervalo de uma planilha do Google pela ferramenta de um servidor MCP e manda o resultado ao Maestro. O login do
+Lê um intervalo de uma planilha do Google pela ferramenta de um servidor MCP e manda o resultado ao coordenador. O login do
 Google fica com o servidor MCP: escolha um servidor de planilhas que rode no seu PC (stdio) e cuide do próprio login.
 O Orkester só guarda o comando e, se o servidor pedir, uma chave como **Segredo** (Conexões › MCP › Segredos dos
 servidores).
 
 1. Em Configurações › Conexões › MCP › **Servidores de fora**, cadastre o servidor (ou **Importar do Claude Code**, se
    ele já está lá). Clique em **Testar**: o app lista as ferramentas e guarda a impressão de cada uma.
-2. Monte: **Manual** → **Ferramenta MCP** → **Recado** ao Maestro. No nó MCP, escolha o servidor e a ferramenta de
+2. Monte: **Manual** → **Ferramenta MCP** → **Recado** ao coordenador. No nó MCP, escolha o servidor e a ferramenta de
    leitura (o nome muda de servidor para servidor; nesta receita, `ler_planilha`). Os ajustes ficam assim:
 
 ```json
@@ -1295,7 +1295,7 @@ aprovar a versão nova.
 - **O fluxo não liga.** A mensagem diz o que falta: um gatilho, um cartão ou coluna "a escolher", ou a confirmação
   dos nós sensíveis (agente não liga fluxo sensível).
 - **Rodar fluxo recusa.** Ele entra pelo gatilho **Manual**: ponha um. E roda o que está **salvo**: salve antes.
-- **O recado deu "sem destino".** O agente não está aberto, é um shell, ou não há Maestro aberto no espaço. O nó não
+- **O recado deu "sem destino".** O agente não está aberto, é um shell, ou não há coordenador aberto no espaço. O nó não
   fica vermelho (rodou), mas o recado não chegou a ninguém: a execução aparece como "sem destino".
 - **O fluxo desligou sozinho.** A lista diz o motivo: disparou demais (passou do teto por hora), um cartão dele sumiu,
   uma coluna dele saiu do kanban ("desligado: uma coluna saiu do kanban"), ou um nó sensível mudou sem aprovação.

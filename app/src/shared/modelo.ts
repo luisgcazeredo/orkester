@@ -368,6 +368,12 @@ export interface Espaco extends Plano {
   andarAtivo: string | null
   /** Rotinas deste espaço (de qualquer andar). Campo novo: espaço antigo não tem nenhuma. */
   rotinas?: Rotina[]
+  /**
+   * O coordenador do espaço (1.9.8b): o nome da função cujo cartão vivo recebe as demandas da coluna de delegar e os
+   * recados para cartão fechado. Ausente = "Maestro" (espaço de antes, nada muda); `null` = nenhum (espaço novo nasce
+   * assim). Quem grava é o principal (`kanban:coordenador`); a janela não mexe (`salvarEspaco` guarda o do disco).
+   */
+  coordenador?: string | null
 }
 
 interface ResumoAndar {

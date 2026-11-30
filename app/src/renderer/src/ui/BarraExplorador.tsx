@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FolderOpen, FolderPlus, Layers, PanelRight, RefreshCw, X } from 'lucide-react'
 import { Arvore } from '../arquivos/Arvore'
 import {
@@ -16,6 +16,9 @@ import { itensDoItemDoExplorador } from './menus'
 
 // Explorador da direita: as pastas que o usuário está olhando. A pasta do espaço (ou do andar aberto) está
 // sempre aí, porque é onde os agentes trabalham; as outras ele mesmo põe e tira.
+
+/** Pastas de espaço cuja raiz já foi aberta sozinha nesta janela: a 1ª vez abre, e depois vale o que o usuário fez. */
+const raizesJaAbertas = new Set<string>()
 
 const nomeCurto = (caminho: string): string => caminho.split(/[\\/]/).filter(Boolean).pop() ?? caminho
 
@@ -79,6 +82,13 @@ export function BarraExplorador() {
   const nomeDoPlano = usarLoja((e) =>
     e.espaco ? e.espaco.andares.find((a) => a.id === e.espaco!.andarAtivo)?.nome ?? e.espaco.nome : ''
   )
+  const expandidas = usarLoja((e) => e.explorador.expandidas)
+  // a raiz do espaço vem aberta na 1ª vez que o painel aparece: recolhida, o painel parecia vazio
+  useEffect(() => {
+    if (!aberto || !doEspaco || raizesJaAbertas.has(doEspaco)) return
+    raizesJaAbertas.add(doEspaco)
+    if (!expandidas.includes(doEspaco)) alternarPastaExplorador(doEspaco)
+  }, [aberto, doEspaco, expandidas])
   if (!aberto) return null
 
   // a pasta do andar aberto é outra (worktree): a raiz fixa acompanha o que está à mostra

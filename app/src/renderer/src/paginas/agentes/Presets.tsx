@@ -20,12 +20,17 @@ const comandoValido = (p: PresetAgente): boolean => !/[\r\n]/.test(p.comando) &&
 export function EditorDePresets() {
   const doEstado = (): PresetAgente[] => lerEstado().preferencias.presets.map((p) => ({ ...p }))
   const [lista, setLista] = useState<PresetAgente[]>(doEstado)
+  const [base, setBase] = useState<PresetAgente[]>(lista)
   const mudar = (id: string, parcial: Partial<PresetAgente>): void => setLista((l) => l.map((p) => (p.id === id ? { ...p, ...parcial } : p)))
+  const mudou = JSON.stringify(lista) !== JSON.stringify(base)
   const valida = lista.length > 0 && lista.every((p) => p.nome.trim() && comandoValido(p))
 
   function salvar(): void {
     if (!valida) return
-    definirPresets(lista.map((p) => ({ ...p, nome: p.nome.trim().slice(0, 80), comando: p.comando.trim() })))
+    const gravar = lista.map((p) => ({ ...p, nome: p.nome.trim().slice(0, 80), comando: p.comando.trim() }))
+    definirPresets(gravar)
+    setLista(gravar)
+    setBase(gravar)
   }
 
   return (
@@ -50,7 +55,8 @@ export function EditorDePresets() {
               <select value={p.agente} onChange={(e) => {
                   const agente = e.target.value as Agente
                   const ok = p.esforco !== undefined && esforcosDoMotor(agente, p.modelo, MODELOS_PADRAO).includes(p.esforco)
-                  mudar(p.id, ok ? { agente } : { agente, esforco: undefined })
+                  // o PowerShell puro não tem modelo nem esforço: limpa para não ficar valor preso num campo desligado
+                  mudar(p.id, agente === 'shell' ? { agente, modelo: undefined, esforco: undefined } : ok ? { agente } : { agente, esforco: undefined })
                 }} title="Tipo de agente">
                 {AGENTES.map(([valor, rotulo]) => (
                   <option key={valor} value={valor}>
@@ -69,18 +75,20 @@ export function EditorDePresets() {
               <input
                 className="preset-modelo"
                 value={p.modelo ?? ''}
-                placeholder="modelo"
+                placeholder={p.agente === 'shell' ? '—' : 'padrão do motor'}
                 title="Modelo (ex.: opus, sonnet, gpt-5.6-terra). Vazio: o do comando ou o padrão do motor."
                 spellCheck={false}
+                disabled={p.agente === 'shell'}
                 onChange={(e) => mudar(p.id, { modelo: e.target.value.trim() || undefined })}
               />
               <select
                 className="preset-esforco"
                 value={p.esforco ?? ''}
                 title="Esforço de raciocínio"
+                disabled={p.agente === 'shell'}
                 onChange={(e) => mudar(p.id, { esforco: (e.target.value || undefined) as Esforco | undefined })}
               >
-                <option value="">esforço</option>
+                <option value="">{p.agente === 'shell' ? '—' : 'padrão do motor'}</option>
                 {esforcosDoMotor(p.agente, p.modelo, MODELOS_PADRAO).map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -108,8 +116,8 @@ export function EditorDePresets() {
         </button>
         <button onClick={() => setLista(PRESETS_PADRAO.map((p) => ({ ...p })))}>Restaurar padrão</button>
         <span className="espaco-flex" />
-        <button onClick={() => setLista(doEstado())}>Desfazer alterações</button>
-        <button className="primario" disabled={!valida} onClick={salvar}>
+        <button disabled={!mudou} onClick={() => setLista(base)}>Desfazer alterações</button>
+        <button className="primario" disabled={!valida || !mudou} onClick={salvar}>
           Salvar
         </button>
       </div>

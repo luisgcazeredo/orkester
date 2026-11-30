@@ -82,7 +82,10 @@ interface Busca {
   vez: number
 }
 
-type Aviso = { texto: string; tom: 'ok' | 'perigo' | 'neutro' }
+/** U8: o aviso de salvar um fluxo sem nenhum gatilho. */
+const AVISO_SEM_GATILHO = 'Sem gatilho, este fluxo nunca dispara. Comece por um (Manual, Kanban, Relógio…).'
+
+type Aviso = { texto: string; tom: 'ok' | 'perigo' | 'atencao' | 'neutro' }
 
 export interface PropsDoEditor {
   espacoId: string
@@ -109,6 +112,9 @@ export interface PropsDoEditor {
 export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, aoGravar, aoRodar, execucaoAberta = null, erroDaExecucao = null, aoAbrirExecucao }: PropsDoEditor) {
   const [est, despachar] = useReducer(reduzir, undefined, () => estadoInicial({ nome: NOME_DO_NOVO, nos: [], ligacoes: [] }))
   const estRef = useRef<EstadoDoEditor>(est)
+  // o efeito de colar não depende da execução aberta: ele lê esta ref
+  const execucaoRef = useRef(execucao)
+  execucaoRef.current = execucao
   estRef.current = est
   const [id, setId] = useState<string | null>(fluxoId)
   const [gravado, setGravado] = useState<FluxoGravado | null>(null)
@@ -171,7 +177,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
   const avisar = useCallback((texto: string, tom: Aviso['tom'] = 'neutro'): void => setAviso({ texto, tom }), [])
   useEffect(() => {
     if (!aviso) return
-    const t = setTimeout(() => setAviso(null), aviso.tom === 'perigo' ? 9000 : 4000)
+    const t = setTimeout(() => setAviso(null), aviso.tom === 'perigo' || aviso.tom === 'atencao' ? 9000 : 4000)
     return () => clearTimeout(t)
   }, [aviso])
 
@@ -275,7 +281,9 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
       colou.current = false
       await relerGravado(r.id)
       aoGravar?.(r.id)
-      avisar(texto, 'ok')
+      // U8: salvar sem gatilho salva do mesmo jeito, mas avisa em âmbar que o fluxo nunca vai disparar
+      if (!est.nos.some((n) => n.tipo.startsWith('gatilho.'))) avisar(`${texto} ${AVISO_SEM_GATILHO}`, 'atencao')
+      else avisar(texto, 'ok')
       return r.id
     } catch (e) {
       avisar(`Não salvou: ${erroDe(e)}`, 'perigo')
@@ -329,7 +337,12 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
 
   async function rodar(): Promise<void> {
     if (somenteLer || ocupado) return
-    if (!est.nos.some((n) => n.tipo === 'gatilho.manual')) return avisar('Para rodar daqui, ponha um gatilho Manual: o Rodar fluxo entra por ele.', 'perigo')
+    if (!est.nos.some((n) => n.tipo === 'gatilho.manual')) {
+      // U22: não é erro de quem clicou (o painel manda rodar); o aviso diz com qual gatilho o fluxo começa e o que fazer
+      const primeiro = est.nos.find((n) => ehGatilho(n.tipo))
+      const começo = primeiro ? `Este fluxo começa por "${CATALOGO[primeiro.tipo].rotulo}", que só dispara sozinho.` : 'Este fluxo ainda não tem gatilho.'
+      return avisar(`${começo} Para testar daqui, ponha também um gatilho Manual (+ Nó › Manual) ligado ao primeiro passo.`, 'atencao')
+    }
     const alvo = await salvoAntes('Rodar')
     if (!alvo) return
     setOcupado(true)
@@ -430,8 +443,15 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
     return telaParaQuadro({ x: t.largura / 2, y: t.altura / 2 }, camera)
   }
 
+  /** A aba Desenho: sai da execução aberta (se houver) e volta a editar; a aba fica marcada. */
+  function voltarAoDesenho(): void {
+    setAba('fluxo')
+    if (execucaoAberta) aoAbrirExecucao?.(null)
+  }
+
   function abrirBusca(quadro?: Ponto, ligarDe?: Busca['ligarDe']): void {
-    if (somenteLer) return
+    // vendo uma execução, o desenho é só para olhar: nada de nó novo (Tab, duplo clique, "+")
+    if (somenteLer || execucao) return
     const p = quadro ?? (() => {
       const c = centroDaVista()
       return { x: c.x - 100, y: c.y - ALTURA_BASE / 2 }
@@ -467,7 +487,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
   }
 
   function apagarMarcados(): void {
-    if (somenteLer) return
+    if (somenteLer || execucao) return
     if (ligacaoMarcada) {
       despachar({ tipo: 'desligar', ...ligacaoMarcada })
       setLigacaoMarcada(null)
@@ -492,6 +512,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
         setLigacaoMarcada(null)
         return despachar({ tipo: 'selecionarTudo' })
       case 'renomear':
+        if (execucao) return
         return setRenomeando(est.selecao[0] ?? null)
       case 'salvar':
         return void salvar()
@@ -551,7 +572,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
       setAviso({ texto: !sel ? 'Fluxo inteiro copiado.' : sel.length === 1 ? '1 nó copiado.' : `${sel.length} nós copiados.`, tom: 'ok' })
     }
     const colar = (e: ClipboardEvent): void => {
-      if (!dentro() || !editavel) return
+      if (!dentro() || !editavel || execucaoRef.current) return
       e.preventDefault()
       const s = estRef.current
       const c = lerColagem(e.clipboardData?.getData('text/plain') ?? '', { cartoes: [...ctx.agentes, ...ctx.shells], colunas: ctx.colunas })
@@ -646,14 +667,15 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
     if (!jaSelecionado) despachar({ tipo: 'selecionar', ids })
     if (painel && painel !== no.id) setPainel(no.id)
     raiz.current?.focus({ preventScroll: true })
-    if (somenteLer) return
+    // vendo uma execução, o desenho é só para olhar: selecionar e abrir o painel valem, arrastar o nó não
+    if (somenteLer || execucao) return
     const posicoes: Record<string, [number, number]> = {}
     for (const n of est.nos) if (ids.includes(n.id)) posicoes[n.id] = [n.posicao[0], n.posicao[1]]
     comecar(e, { tipo: 'mover', inicio: telaParaQuadro(pontoNaTela(e), camera), posicoes, mexeu: false, clicado: no.id, jaSelecionado })
   }
 
   function naPorta(e: PE, no: NoDoFluxo, saida: number): void {
-    if (e.button !== 0 || somenteLer) return
+    if (e.button !== 0 || somenteLer || execucao) return
     e.stopPropagation()
     setBusca(null)
     const de = portaDeSaida(no, saida)!
@@ -763,8 +785,8 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
         {sujo && editavel && <span className="ed-sujo">não salvo</span>}
         {somenteLer && <span className="ed-selo">outro espaço: só olhar</span>}
         <div className="ed-abas" role="tablist" aria-label="Fluxo ou execuções">
-          <button type="button" role="tab" aria-selected={aba === 'fluxo'} className={`ed-aba ${aba === 'fluxo' ? 'ativa' : ''}`} onClick={() => setAba('fluxo')} data-aba-do-editor="fluxo">
-            Fluxo
+          <button type="button" role="tab" aria-selected={aba === 'fluxo'} className={`ed-aba ${aba === 'fluxo' ? 'ativa' : ''}`} onClick={() => voltarAoDesenho()} data-aba-do-editor="fluxo">
+            Desenho
           </button>
           <button type="button" role="tab" aria-selected={aba === 'execucoes'} className={`ed-aba ${aba === 'execucoes' ? 'ativa' : ''}`} onClick={() => setAba('execucoes')} data-aba-do-editor="execucoes">
             <History size={14} /> Execuções
@@ -792,9 +814,11 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
             <button type="button" className="ed-icone" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled={!podeRefazer(est)} onClick={() => despachar({ tipo: 'refazer' })}>
               <Redo2 size={16} />
             </button>
-            <button type="button" className="ed-botao" title="Adicionar nó (Tab)" onClick={() => executar('buscar')} data-mais-no>
-              <Plus size={14} /> Nó
-            </button>
+            {!execucao && (
+              <button type="button" className="ed-botao" title="Adicionar nó (Tab)" onClick={() => executar('buscar')} data-mais-no>
+                <Plus size={14} /> Nó
+              </button>
+            )}
             <button type="button" className="ed-botao" title="Roda o que está salvo, pelo gatilho Manual" disabled={ocupado} onClick={() => void rodar()}>
               <Play size={14} /> Rodar fluxo
             </button>
@@ -816,7 +840,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
           </>
         )}
       </header>
-      {execucao && <FaixaDaExecucao execucao={execucao} nomesDosNos={nomesDosNos} aoFechar={() => aoAbrirExecucao?.(null)} />}
+      {execucao && <FaixaDaExecucao execucao={execucao} nomesDosNos={nomesDosNos} />}
       {redeAberta && locais.length > 0 && (
         <div className="ed-rede-local" ref={listaDaRede} tabIndex={-1} role="dialog" aria-label="Rede local deste fluxo" onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), fecharRede())} data-lista-rede>
           <div className="ed-rede-topo">
@@ -916,7 +940,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
                 aoApertar={(e) => noNo(e, no)}
                 aoApertarPorta={(e, s) => naPorta(e, no, s)}
                 aoAbrir={() => setPainel(no.id)}
-                saidaLivre={(i) => editavel && !provisoria && !saidasLigadas.has(`${no.id}:${i}`)}
+                saidaLivre={(i) => editavel && !execucao && !provisoria && !saidasLigadas.has(`${no.id}:${i}`)}
                 aoMais={(i) => abrirBuscaDaSaida(no, i)}
               />
             ))}

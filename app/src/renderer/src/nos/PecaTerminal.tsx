@@ -169,7 +169,7 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
         </button>
         <button
           className="botao-mini"
-          title="Os cartões de código deste agente: abrir, recolher todos, fechar todos"
+          title="Os visores deste agente: abrir, recolher todos, fechar todos"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             const caixa = e.currentTarget.getBoundingClientRect()

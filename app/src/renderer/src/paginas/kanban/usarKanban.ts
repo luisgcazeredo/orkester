@@ -25,6 +25,11 @@ export interface DadosDoKanban {
   leitura: LeituraDoKanban | null
   erro: string | null
   aplicar: (operacao: OperacaoDoKanban) => Promise<ResultadoDoKanban>
+  /**
+   * Lê agora (fora da vez dos 3 s) e devolve a leitura: o menu ⋯ da coluna se monta com ela, para não mostrar o estado
+   * de antes de uma mudança por agente ou API. null = falhou, ou uma gravação passou na frente (use a de agora).
+   */
+  reler: () => Promise<LeituraDoKanban | null>
 }
 
 export function usarKanban(espacoId: string | undefined): DadosDoKanban {
@@ -88,5 +93,19 @@ export function usarKanban(espacoId: string | undefined): DadosDoKanban {
     [espacoId]
   )
 
-  return { leitura, erro, aplicar }
+  const reler = useCallback(async (): Promise<LeituraDoKanban | null> => {
+    if (!espacoId) return null
+    const minha = geracao.current
+    try {
+      const l = await window.ork.kanban.ler(espacoId)
+      if (geracao.current !== minha) return null
+      setLida({ espacoId, leitura: l })
+      setErro(null)
+      return l
+    } catch {
+      return null
+    }
+  }, [espacoId])
+
+  return { leitura, erro, aplicar, reler }
 }

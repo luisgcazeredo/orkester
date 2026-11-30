@@ -72,7 +72,7 @@ export function FormSe({ ajustes, mudar, somenteLer }: PropsDoFormulario) {
 export function FormDefinir({ ajustes, mudar, somenteLer }: PropsDoFormulario) {
   return (
     <>
-      <Campo rotulo="Campos" nota={<>O nome aceita caminho (<code>a.b</code>). {NOTA_DE_EXPRESSAO}</>}>
+      <Campo rotulo="Campos" nota={NOTA_DE_EXPRESSAO}>
         <ListaDePares itens={pares(ajustes.campos)} rotuloNome="campo" rotuloValor="valor" max={MAX_CAMPOS} somenteLer={somenteLer} mudar={(campos) => mudar({ ...ajustes, campos })} />
       </Campo>
       <label className="ed-marcar">

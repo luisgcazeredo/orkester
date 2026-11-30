@@ -59,7 +59,7 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | lê o git na sua própria pasta, pelo app; nada que grave. Veja [Ler git](#ler-git) |
 | `ork limpar <nome>` | limpa contexto da sessão (`/clear` no Claude, `/new` no Codex) |
 | `ork fechar <nome>` | fecha uma sessão que **você** abriu; o que ela abriu passa para você |
-| `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao Maestro do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
+| `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao coordenador do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
 | `ork sair` | fecha o próprio cartão; com `--com-as-minhas`, leva junto a árvore que você abriu |
 
 Opções do `ork abrir`:
@@ -220,12 +220,13 @@ no histórico de cada tarefa.
 |---|---|
 | `ork kanban [ver] [--coluna C] [--para Nome\|eu\|ninguem] [--etiqueta e]` | as tarefas por coluna, com quem trabalha em cada uma; `ork kanban ver 12` mostra a #12 inteira |
 | `ork kanban criar "Título" [--descricao T \| --arquivo f.md] [--coluna C] [--para Nome] [--etiqueta a,b] [--pasta P]` | cria uma tarefa; sem `--coluna`, nasce em Fazendo (Demandas é do usuário); com `--pasta`, já nasce numa pasta da coluna |
-| `ork kanban pegar <n>` | você entra na lista de quem trabalha nela; de Demandas ou Com o Maestro ela vai para Fazendo |
-| `ork kanban soltar <n> [Nome]` | você sai da lista (tirar outro: só o Maestro e o usuário) |
-| `ork kanban mover <n> "Coluna" [--posicao topo\|fim\|N]` | muda de coluna; Com o Maestro é do usuário, a coluna final do usuário e do Maestro |
+| `ork kanban pegar <n>` | você entra na lista de quem trabalha nela; de Demandas ou da coluna de delegar ela vai para Fazendo |
+| `ork kanban soltar <n> [Nome]` | você sai da lista (tirar outro: só o coordenador e o usuário) |
+| `ork kanban mover <n> "Coluna" [--posicao topo\|fim\|N]` | muda de coluna; a coluna de delegar é do usuário, a coluna final do usuário e do coordenador |
 | `ork kanban editar <n> [--titulo T] [--descricao T \| --arquivo f.md] [--etiqueta +a,-b] [--pasta P\|-]` | troca título, descrição, etiquetas ou pasta (`--pasta -` tira da pasta) |
 | `ork kanban pasta <n> ["nome"]` | põe a tarefa numa pasta da coluna (até 40 letras); sem o nome, tira. Se já existe uma pasta com o mesmo nome sem contar maiúsculas e acentos, vale a grafia dela |
 | `ork kanban atribuir <n> Nome\|eu\|ninguem` | põe na lista e avisa o agente na caixa dele (`ninguem` esvazia) |
+| `ork kanban entregar <n> Nome\|ninguem` | só o usuário: o agente recebe o pedido completo e entra na lista. `ninguem` (Retirar) volta a tarefa para a coluna de antes; entregar de Demandas ou da coluna de delegar a leva para Fazendo (ao coordenador, se o espaço tem a coluna dele, para essa coluna); no Feito é recusado. Outro agente não cancela entrega alheia |
 | `ork kanban comentar <n> "texto"` | comenta (também `--arquivo f.md`) |
 | `ork kanban apagar <n> --confirmar` | manda para a lixeira (a página recupera) |
 | `ork kanban coluna criar "Nome"` | também `renomear "Velho" "Novo"` e `apagar "Nome"` |

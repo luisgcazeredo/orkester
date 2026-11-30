@@ -8,6 +8,7 @@ import type { QuandoDaRotina } from '../../../../../shared/modelo'
 import type { ParNomeValor, Referencia } from '../../../../../shared/fluxos/tipos'
 import { referenciaExiste } from '../../../../../shared/fluxos/nos'
 import { usarKanban } from '../../kanban/usarKanban'
+import { textoAEscolher } from './semNome'
 
 export interface ContextoDoEspaco {
   agentes: AgenteDoKanban[]
@@ -84,8 +85,8 @@ export function Campo({ rotulo, nota, children }: { rotulo: string; nota?: React
 const valorDaRef = (r: Referencia | undefined): string => (r ? (r.id ? r.id : `?${r.nome}`) : '')
 
 /**
- * Seletor de cartão do espaço. `qualquer`: o texto da opção vazia (ausente = obrigatório). `maestro`: o Maestro vivo do
- * espaço (o destino padrão do recado). `shells`: `'junto'` põe os shells num grupo à parte, `'so'` mostra só eles.
+ * Seletor de cartão do espaço. `qualquer`: o texto da opção vazia (ausente = obrigatório). `maestro`: o coordenador do
+ * espaço, se houver (a opção "o coordenador do espaço"; o id interno segue `maestro`). `shells`: `'junto'` põe os shells num grupo à parte, `'so'` mostra só eles.
  */
 export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, shells, somenteLer }: {
   valor: Referencia | undefined
@@ -119,8 +120,8 @@ export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, 
       data-apagada={apagado ? '' : undefined}
     >
       {qualquer !== undefined ? <option value="">{qualquer}</option> : !valor && <option value="">(escolha)</option>}
-      {maestro && <option value="maestro">o Maestro</option>}
-      {valor && !conhecido && <option value={atual}>{valor.id ? (apagado ? `${valor.nome} (apagado)` : valor.nome) : `${valor.nome} (a escolher)`}</option>}
+      {maestro && <option value="maestro">o coordenador do espaço</option>}
+      {valor && !conhecido && <option value={atual}>{valor.id ? (apagado ? `${valor.nome} (apagado)` : valor.nome) : textoAEscolher(valor.nome)}</option>}
       {principais.map((a) => (
         <option key={a.id} value={a.id}>
           {a.nome}

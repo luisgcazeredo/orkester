@@ -1,5 +1,5 @@
-// Kanban (página): o que cada coluna mostra com os filtros do topo, os chips de quem trabalha em cada tarefa (e o do
-// Maestro, na coluna de delegar) e a posição em que uma tarefa arrastada cai. Puro (sem DOM, sem React): a
+// Kanban (página): o que cada coluna mostra com os filtros do topo, os chips de quem trabalha em cada tarefa (e o
+// `→ X` de quem a recebeu), a lista do "Entregar a…" e a posição em que uma tarefa arrastada cai. Puro (sem DOM, sem React): a
 // `filtros.prova` roda no Node. Palavra: o item do kanban é **tarefa**; **cartão** é o do agente no quadro.
 import type { AgenteDoKanban, ArquivoDoKanban, Coluna, LeituraDoKanban, Posicao, Tarefa } from '../../../../shared/kanban'
 
@@ -119,30 +119,107 @@ export function semCartao(arquivo: ArquivoDoKanban, agentes: readonly AgenteDoKa
 
 export type MaestroDaLeitura = NonNullable<LeituraDoKanban['maestro']>
 
-/** O cabeçalho da coluna de delegar: "→ Maestro (livre)", "→ Maestro (ocupado · fila 2)" ou "sem Maestro". */
-export function textoDoMaestro(m: MaestroDaLeitura | null | undefined): string {
-  if (!m) return 'sem Maestro'
-  const situacao = TEXTO_DA_SITUACAO[m.situacao ?? 'desconhecida']
-  return `→ ${m.nome} (${situacao}${m.fila ? ` · fila ${m.fila}` : ''})`
+/**
+ * O cabeçalho da coluna de delegar (1.9.8b): `→ Nome (livre · fila 2)` com o coordenador aberto; `<Função> não está
+ * aberto` quando o espaço tem coordenador mas nenhum cartão vivo dele; `sem coordenador` quando o espaço não tem
+ * (`funcao` null). Nunca diz "Maestro" por conta própria: só o nome que o usuário deu à função ou ao cartão.
+ */
+export function textoDoCoordenador(m: MaestroDaLeitura | null | undefined, funcao: string | null): string {
+  if (m) {
+    const situacao = TEXTO_DA_SITUACAO[m.situacao ?? 'desconhecida']
+    return `→ ${m.nome} (${situacao}${m.fila ? ` · fila ${m.fila}` : ''})`
+  }
+  return funcao ? `${funcao} não está aberto` : 'sem coordenador'
+}
+
+/** O chip `→ X` da tarefa entregue (a qualquer agente ou ao coordenador). `naFila`: o pedido ainda espera na caixa dele. */
+export type ChipDaEntrega = Chip & { naFila: boolean }
+
+/**
+ * Os chips da tarefa na tela (1.9.8b): o da entrega (`→ X`, em qualquer coluna; `· na fila` só com a tarefa no
+ * `naFila` da leitura) e os de "trabalhando" sem repetir quem recebeu a entrega (ele também está na lista).
+ */
+export function chipsNaTela(
+  t: Pick<Tarefa, 'numero' | 'trabalhando' | 'delegada'>,
+  agentes: readonly AgenteDoKanban[],
+  naFila: readonly number[] = []
+): { entrega: ChipDaEntrega | null; outros: Chip[] } {
+  const entrega = t.delegada ? { ...chipDe(t.delegada, agentes), naFila: naFila.includes(t.numero) } : null
+  const outros = chipsDaTarefa(t, agentes).filter((c) => c.id !== entrega?.id)
+  return { entrega, outros }
 }
 
 /**
- * O chip da tarefa na coluna de delegar: o Maestro a quem ela foi delegada. `naFila`: ele não está livre e tem recados
- * esperando (deduzido: a leitura não diz se ESTE pedido já foi entregue, só que há fila).
+ * A linha sob o botão, depois de entregar: `Entregue a X · 30/11 10:42`, mais `· na fila (ocupado)` só enquanto o pedido
+ * espera na caixa (`naFila` da leitura). Neutra: fora da fila não afirma que ele "recebeu" (pode ter fechado).
  */
-export function chipDoMaestro(
-  t: Pick<Tarefa, 'delegada'>,
-  maestro: MaestroDaLeitura | null | undefined,
-  agentes: readonly AgenteDoKanban[]
-): (Chip & { naFila: boolean }) | null {
-  if (!t.delegada) return null
-  const chip = chipDe(t.delegada, agentes)
-  const mesmo = !!maestro && maestro.id === t.delegada.id
-  return {
-    ...chip,
-    situacao: mesmo && maestro.situacao ? maestro.situacao : chip.situacao,
-    naFila: mesmo && !!maestro.fila && maestro.situacao !== 'livre'
+export function textoDaEntrega(nome: string, quando: string, naFila: boolean): string {
+  return `Entregue a ${nome} · ${quando}${naFila ? ' · na fila (ocupado)' : ''}`
+}
+
+/**
+ * O coordenador que o "Entregar a…" destaca: só se o kanban tem a coluna de delegar (entregar a ele = arrastar para
+ * ela, e ele distribui). Sem a coluna, null: ele aparece como qualquer agente, com a função e a situação.
+ */
+export function coordenadorNaEntrega<T>(maestro: T | null | undefined, arquivo: Pick<ArquivoDoKanban, 'colunas'>): T | null {
+  return maestro && colunaDoPapel(arquivo, 'delegar') ? maestro : null
+}
+
+/** Uma linha da lista do "Entregar a…". */
+export interface OpcaoDeEntrega {
+  id: string
+  nome: string
+  /** `Nome · coordenador · distribui`, ou `Nome · Função · situação` (sem a função, se o cartão não tem). */
+  rotulo: string
+  coordenador: boolean
+}
+
+const ORDEM_DA_SITUACAO: Record<string, number> = { livre: 0, trabalhando: 1, pergunta: 2 }
+const SITUACAO_NA_ENTREGA: Record<string, string> = { livre: 'livre', trabalhando: 'ocupado: entra na fila', pergunta: 'numa pergunta' }
+
+/**
+ * Quem pode receber a tarefa pelo "Entregar a…": Claude ou Codex com o cartão aberto (shell e fechado, nunca), menos
+ * quem já a recebeu. O coordenador vem primeiro, só se houver um aberto e passado aqui (`coordenadorNaEntrega`: só
+ * com a coluna de delegar); os outros pela situação (livres, ocupados,
+ * numa pergunta) e pelo nome. `funcaoDe`: a função de cada cartão (o Quadro sabe; a leitura não traz).
+ */
+export function opcoesDeEntrega(
+  agentes: readonly AgenteDoKanban[],
+  coordenador: Pick<MaestroDaLeitura, 'id'> | null | undefined,
+  jaRecebeu: string | undefined,
+  funcaoDe: (id: string) => string | undefined = () => undefined
+): OpcaoDeEntrega[] {
+  const vivos = agentes.filter((a) => a.agente !== 'shell' && a.situacao !== 'encerrado' && a.id !== jaRecebeu)
+  const coord = coordenador ? vivos.find((a) => a.id === coordenador.id) : undefined
+  const outros = vivos
+    .filter((a) => a !== coord)
+    .sort((a, b) => (ORDEM_DA_SITUACAO[a.situacao ?? ''] ?? 3) - (ORDEM_DA_SITUACAO[b.situacao ?? ''] ?? 3) || a.nome.localeCompare(b.nome, 'pt-BR'))
+  const linha = (a: AgenteDoKanban): OpcaoDeEntrega => {
+    const funcao = funcaoDe(a.id)?.trim()
+    const situacao = SITUACAO_NA_ENTREGA[a.situacao ?? '']
+    return { id: a.id, nome: a.nome, rotulo: [a.nome, funcao, situacao].filter(Boolean).join(' · '), coordenador: false }
   }
+  return [...(coord ? [{ id: coord.id, nome: coord.nome, rotulo: `${coord.nome} · coordenador · distribui`, coordenador: true }] : []), ...outros.map(linha)]
+}
+
+/** A dica do botão desligado: ninguém para receber. */
+export const SEM_AGENTE_PARA_ENTREGAR = 'Nenhum agente aberto neste espaço. Abra um no Quadro (Terminal › Claude Code).'
+
+/** O texto da coluna de entrada vazia (sem tarefa nenhuma, não só filtrada). */
+export const DEMANDAS_VAZIA = 'Nenhuma demanda. Crie com + Demanda (N) e entregue a um agente.'
+
+/** A frase do "Coordenador do espaço…" (⋯ do Kanban). */
+export const FRASE_DO_COORDENADOR =
+  'Opcional: um agente que recebe as demandas arrastadas para a coluna dele e distribui. Sem coordenador, use "Entregar a…".'
+
+/**
+ * As escolhas do "Coordenador do espaço…": as funções guardadas, sem repetir (sem caixa nem acento), e a de agora se
+ * ela não está entre elas (o espaço de antes usa "Maestro" mesmo sem a função guardada).
+ */
+export function funcoesParaCoordenar(funcoes: readonly string[], atual: string | null): string[] {
+  const vistas = new Map<string, string>()
+  for (const f of [...funcoes, ...(atual ? [atual] : [])]) if (f.trim() && !vistas.has(normalizar(f))) vistas.set(normalizar(f), f.trim())
+  return [...vistas.values()]
 }
 
 /**

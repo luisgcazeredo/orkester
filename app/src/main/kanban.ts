@@ -10,8 +10,14 @@ import { CANAIS_KANBAN } from '../shared/api'
 import {
   acaoDoKanban,
   aplicarOperacao,
+  colunaDoPapel,
+  colunasComCoordenador,
+  COORDENADOR_LEGADO,
   escolherMaestro,
+  funcaoDoCoordenador,
   kanbanVazio,
+  LIMITES_DO_KANBAN,
+  normalizar,
   lerArquivoDoKanban,
   linhaDaTarefaNoPedido,
   mudancasDeColuna,
@@ -33,7 +39,7 @@ import {
   type Tarefa,
   type TarefaDoAgente
 } from '../shared/kanban'
-import { gravarJsonAtomico, idsDosEspacos, PASTA_DADOS } from './dados'
+import { coordenadorDoEspaco, gravarCoordenador, gravarJsonAtomico, idsDosEspacos, PASTA_DADOS } from './dados'
 import { emitir } from './eventosDeAutomacao'
 import { caixa, situacaoNaTela } from './espera'
 import { avisarTodas, exigirDono } from './janelas'
@@ -66,19 +72,30 @@ function arquivoDo(espacoId: string): string {
   return join(PASTA_DADOS, 'espacos', espacoId, 'kanban.json')
 }
 
+/**
+ * Kanban que ainda não existe: sem coordenador, 4 colunas; com o do legado ("Maestro"), as 5 de sempre; com outra
+ * função, a coluna de delegar se chama `→ <Função>`.
+ */
+function vazioDo(espacoId: string): ArquivoDoKanban {
+  const funcao = coordenadorDoEspaco(espacoId)
+  if (funcao === null) return kanbanVazio(false)
+  if (normalizar(funcao) === normalizar(COORDENADOR_LEGADO)) return kanbanVazio(true)
+  return colunasComCoordenador(kanbanVazio(false), funcao).arquivo
+}
+
 function ler(espacoId: string): ReturnType<typeof lerArquivoDoKanban> {
   let texto: string
   try {
     texto = readFileSync(arquivoDo(espacoId), 'utf8')
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return lerArquivoDoKanban(null) // nasce na 1ª gravação
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { arquivo: vazioDo(espacoId) } // nasce na 1ª gravação
     throw e
   }
   try {
     return lerArquivoDoKanban(JSON.parse(texto))
   } catch {
     // ilegível: começa vazio; o arquivo ruim só é trocado na próxima gravação, que antes guarda uma cópia `.ruim`
-    return { ...lerArquivoDoKanban(null), ruim: true }
+    return { arquivo: vazioDo(espacoId), ruim: true }
   }
 }
 
@@ -89,9 +106,14 @@ function gravar(espacoId: string, conteudo: ArquivoDoKanban, guardarRuim: boolea
 
 // ---------- quem é quem ----------
 
-/** Os agentes vivos do espaço (sem situação: para resolver nomes). */
+/** Os agentes do espaço, para resolver nomes; só o cartão sem processo leva a situação (`encerrado`: não recebe entrega). */
 function agentesDo(espacoId: string): AgenteDoKanban[] {
-  return sessoesDoEspaco(espacoId).map((s) => ({ id: s.id, nome: s.espec.nome, agente: s.espec.agente }))
+  return sessoesDoEspaco(espacoId).map((s) => ({
+    id: s.id,
+    nome: s.espec.nome,
+    agente: s.espec.agente,
+    ...(!s.processo || s.fim ? { situacao: 'encerrado' as const } : {})
+  }))
 }
 
 /** Com situação e fila, como a página Agentes os vê (`main/panorama.ts`). */
@@ -108,9 +130,10 @@ async function agentesComSituacao(espacoId: string): Promise<AgenteDoKanban[]> {
 }
 
 /**
- * O Maestro do espaço: cartão vivo (com processo) de Claude ou Codex cuja função é Maestro (regra em
- * `escolherMaestro`; shell nunca). É a quem a coluna "Com o Maestro" delega e quem, pela regra `feito`, também pode
- * levar à coluna final.
+ * O coordenador do espaço (1.9.8b; o nome da função é o de antes): cartão vivo (com processo) de Claude ou Codex cuja
+ * função é a que o espaço escolheu (`coordenadorDoEspaco`: sem o campo, "Maestro"; `null`, ninguém). Regra em
+ * `escolherMaestro`; shell nunca. É a quem a coluna de delegar entrega, quem recebe o recado para cartão fechado
+ * (`espera.maestroDe`) e quem, pela regra `feito`, também pode levar à coluna final.
  */
 export function maestroDo(espacoId: string): Pessoa | null {
   return escolherMaestro(
@@ -121,7 +144,8 @@ export function maestroDo(espacoId: string): Pessoa | null {
       criadoPor: s.espec.criadoPor,
       agente: s.espec.agente,
       vivo: !!s.processo && !s.fim
-    }))
+    })),
+    coordenadorDoEspaco(espacoId)
   )
 }
 
@@ -187,16 +211,25 @@ function porNaCaixa(espacoId: string, aviso: AvisoDoKanban, por: Quem): string |
  * Lê, aplica e grava de uma vez (síncrono até a gravação): dois pedidos não se atropelam. Avisa as janelas
  * (`exceto` = a que pediu, que já tem o resultado) e põe os recados que a mudança gerou na caixa de cada um.
  */
-export function aplicarNoKanban(espacoId: string, operacao: unknown, por: Quem, exceto?: Electron.WebContents): ResultadoDoKanban & { avisados?: string[] } {
+export function aplicarNoKanban(
+  espacoId: string,
+  operacao: unknown,
+  por: Quem,
+  exceto?: Electron.WebContents,
+  // só o principal: uma mudança que não é operação do `ork` (o coordenador criando a coluna dele); uma função não
+  // atravessa o IPC, então a página e o MCP nunca chegam aqui
+  mudanca?: (arquivo: ArquivoDoKanban) => ResultadoDoKanban
+): ResultadoDoKanban & { avisados?: string[] } {
   const lido = ler(espacoId)
   if (lido.soLeitura) return { ok: false, erro: lido.soLeitura }
   // a marca da automação não vai para o arquivo (`criadaPor`/`atualizadaPor`): só decide o evento abaixo
   const { automacao: _marca, ...quem } = por
-  const r = aplicarOperacao(lido.arquivo, operacao, {
+  const r = mudanca ? mudanca(lido.arquivo) : aplicarOperacao(lido.arquivo, operacao, {
     por: quem,
     agora: Date.now(),
     agentes: agentesDo(espacoId),
     maestro: maestroDo(espacoId),
+    coordenador: coordenadorDoEspaco(espacoId),
     regras: PERMISSOES_DO_KANBAN
   })
   if (!r.ok) return r
@@ -246,13 +279,28 @@ function emitirMudancasDeColuna(espacoId: string, antes: ArquivoDoKanban, depois
   }
 }
 
+/** As tarefas do espaço com o pedido da entrega ainda na caixa (não digitado): o "· na fila" da página. */
+function tarefasNaFila(espacoId: string): number[] {
+  const prefixo = `${espacoId}#`
+  const saida: number[] = []
+  for (const [chave, fila] of naFila) if (chave.startsWith(prefixo) && fila.pedido) saida.push(Number(chave.slice(prefixo.length)))
+  return saida.filter((n) => Number.isSafeInteger(n)).sort((a, b) => a - b)
+}
+
 export async function lerKanban(espacoId: string): Promise<LeituraDoKanban> {
   const lido = ler(espacoId)
   const agentes = await agentesComSituacao(espacoId)
   const m = maestroDo(espacoId)
   const visto = m ? agentes.find((a) => a.id === m.id) : undefined
   const maestro = m ? { id: m.id, nome: m.nome, situacao: visto?.situacao ?? ('livre' as const), fila: visto?.fila ?? 0 } : null
-  return { arquivo: lido.arquivo, agentes, maestro, ...(lido.soLeitura ? { soLeitura: lido.soLeitura } : {}) }
+  return {
+    arquivo: lido.arquivo,
+    agentes,
+    maestro,
+    coordenador: coordenadorDoEspaco(espacoId),
+    naFila: tarefasNaFila(espacoId),
+    ...(lido.soLeitura ? { soLeitura: lido.soLeitura } : {})
+  }
 }
 
 // ---------- quem está em quê (1.9.5, S5) ----------
@@ -311,8 +359,45 @@ export function tarefasDosAgentesDo(espacoId: string): Record<string, TarefaDoAg
   }
 }
 
+/**
+ * ⋯ do Kanban › Coordenador do espaço… (1.9.8b): grava a função (ou `null`) no espaço e, com uma função, cria a coluna
+ * `→ <Função>` se o kanban não tem a de delegar e cabe uma. Tirar não apaga a coluna (é do usuário).
+ */
+export function definirCoordenador(espacoId: string, pedida: unknown): { ok: true; texto: string } | { ok: false; erro: string } {
+  if (pedida !== null && typeof pedida !== 'string') return { ok: false, erro: 'diga o nome da função, ou nenhum' }
+  const funcao = pedida === null ? null : funcaoDoCoordenador({ coordenador: pedida })
+  if (!gravarCoordenador(espacoId, funcao)) return { ok: false, erro: 'espaço não encontrado' }
+  let coluna = ''
+  if (funcao !== null && !colunaDoPapel(ler(espacoId).arquivo.colunas, 'delegar')) {
+    // pelo único caminho que grava o kanban (o mesmo de toda operação)
+    const r = aplicarNoKanban(espacoId, null, USUARIO, undefined, (arquivo) => {
+      const { arquivo: novo, criada } = colunasComCoordenador(arquivo, funcao)
+      if (!criada) return { ok: false, erro: `não coube a coluna (no máximo ${LIMITES_DO_KANBAN.colunas}): use "Entregar a…"` }
+      return { ok: true, arquivo: novo, texto: `Coluna "${criada.nome}" criada depois de ${colunaDoPapel(novo.colunas, 'entrada')?.nome ?? 'Demandas'}.` }
+    })
+    coluna = r.ok ? ` ${r.texto}` : ` A coluna não foi criada: ${r.erro}.`
+  } else if (funcao === null) {
+    // a coluna de delegar fica (é do usuário), mas sem coordenador ninguém aceita tarefa nela
+    const sobra = colunaDoPapel(ler(espacoId).arquivo.colunas, 'delegar')
+    if (sobra) coluna = ` A coluna "${sobra.nome}" fica sem uso: apague-a no ⋯ do Kanban, se não quiser mais.`
+  }
+  avisarTodas({ tipo: 'kanban', espacoId })
+  return {
+    ok: true,
+    texto: funcao === null ? `Este espaço ficou sem coordenador: entregue as tarefas com "Entregar a…".${coluna}` :`Coordenador do espaço: a função "${funcao}".${coluna}`
+  }
+}
+
 export function registrarKanban(): void {
   ipcMain.handle(CANAIS_KANBAN.ler, (_evento, espacoId: unknown): Promise<LeituraDoKanban> => lerKanban(String(espacoId)))
+  ipcMain.handle(CANAIS_KANBAN.coordenador, (evento, espacoId: unknown, funcao: unknown) => {
+    try {
+      exigirDono(evento, String(espacoId))
+      return definirCoordenador(String(espacoId), funcao)
+    } catch (e) {
+      return { ok: false, erro: e instanceof Error ? e.message : String(e) }
+    }
+  })
   ipcMain.handle(CANAIS_KANBAN.aplicar, (evento, espacoId: unknown, operacao: unknown): ResultadoDoKanban => {
     try {
       // a página só mexe no espaço da própria janela

@@ -516,7 +516,7 @@ export interface Caixa {
 }
 
 /** A linha que abre o pedido ou a entrega desviada ao Maestro porque o destino sumiu. */
-export const LINHA_DO_DESVIO = '(ia para um cartão que não existe mais; o Orkester passou a você, o Maestro do espaço)'
+export const LINHA_DO_DESVIO = '(ia para um cartão que não existe mais; o Orkester passou a você, o coordenador do espaço)'
 
 export function criarCaixa(d: DependenciasDaCaixa): Caixa {
   const filas = new Map<string, NaFila[]>()
@@ -597,7 +597,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       terminar(id, item, 'sem-destino')
       if (recado.de && d.nome(recado.de) !== null) {
         const oQue = recado.tipo === 'entrega' ? 'A entrega' : 'O pedido'
-        const porque = maestro === recado.de ? 'o Maestro do espaço é você' : 'não há Maestro aberto no espaço para receber'
+        const porque = maestro === recado.de ? 'o coordenador do espaço é você' : 'não há coordenador aberto no espaço para receber'
         enfileirar({
           tipo: 'aviso',
           de: null,

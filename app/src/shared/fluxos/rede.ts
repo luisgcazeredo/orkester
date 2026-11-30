@@ -291,7 +291,7 @@ export function montarUrl(url: string, consulta: readonly ParNomeValor[]): URL |
     return { erro: `URL inválida depois das expressões: ${url.slice(0, 200)}` }
   }
   if (alvo.protocol !== 'http:' && alvo.protocol !== 'https:') return { erro: 'a URL começa com http:// ou https://' }
-  if (alvo.username || alvo.password) return { erro: 'usuário e senha não vão na URL: use uma credencial (Conexões › Credenciais)' }
+  if (alvo.username || alvo.password) return { erro: 'usuário e senha não vão na URL: use uma API (Conexões › APIs)' }
   for (const { nome, valor } of consulta) if (nome) alvo.searchParams.append(nome, valor)
   if (alvo.href.length > MAX_URL_FINAL) return { erro: `a URL passa de ${MAX_URL_FINAL} letras` }
   return alvo

@@ -1010,3 +1010,55 @@
   color: var(--atencao);
   font-size: 12px;
 }
+
+/* (1.9.8b, U19) o guia quebra o texto; só o bloco de código/tabela largo rola, não o corpo inteiro. */
+.extra-guia-completo {
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-wrap: break-word;
+}
+
+.extra-guia-completo pre,
+.extra-guia-completo table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* (1.9.8b, C1) "Pedir a um agente ▾": a lista de quem pode receber (o coordenador primeiro, se houver). */
+.extra-pedir-menu-caixa {
+  position: relative;
+}
+
+.extra-pedir-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 5;
+  min-width: 220px;
+  max-height: 220px;
+  margin: 0;
+  padding: var(--espaco-1);
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--quadro-fundo);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.extra-pedir-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px var(--espaco-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.extra-pedir-menu button:hover {
+  background: var(--borda-suave);
+}

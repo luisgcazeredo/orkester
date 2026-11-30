@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, Ban, BookOpen, Bot, Check, FolderOpen, LayoutDashboard, PanelLeft, Power, ShieldCheck } from 'lucide-react'
-import { colunaDoPapel } from '../../../../shared/kanban'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, Ban, BookOpen, Bot, Check, ChevronDown, FolderOpen, LayoutDashboard, PanelLeft, Power, ShieldCheck } from 'lucide-react'
+import { coordenadorNaEntrega, opcoesDeEntrega, type OpcaoDeEntrega } from '../kanban/filtros'
 import { lerEstado, usarLoja } from '../../estado/loja'
 import { Dialogo } from '../../ui/Dialogo'
 import { abrirConfiguracoes } from '../configuracoes/abrir'
@@ -19,8 +19,9 @@ import '../../estilos/extra.css'
 // Painel do "+" (1.9.5, S6). O "+" fica sempre na barra e abre este painel, nunca o seletor de pasta direto:
 // guia curto (o que é, 3 passos, pode/não pode, onde revogar), exemplo pronto, "Escolher pasta…" e "Pedir a um agente".
 // Com a chave geral desligada, o painel abre no modo "Páginas estão desligadas", com o botão de ligar (mesmo aviso de
-// Conexões). Exemplo e pasta passam pelo MESMO aceite (DialogoAceite): nada roda antes dele. O pedido a um agente só
-// cria uma demanda no kanban do espaço e a delega ao Maestro pelo fluxo de sempre (mover para "Com o Maestro").
+// Conexões). Exemplo e pasta passam pelo MESMO aceite (DialogoAceite): nada roda antes dele. O pedido a um agente cria
+// uma demanda no kanban do espaço e a entrega pela operação `entregar` (a mesma do "Entregar a…" do painel da tarefa). Quem
+// recebe é um agente aberto à escolha (o coordenador do espaço vem primeiro, se houver); nada supõe um Maestro.
 
 let aberto = false
 const ouvintes = new Set<() => void>()
@@ -228,13 +229,46 @@ interface EscolhaNaTela {
   mcps: Record<string, string[]>
 }
 
+/**
+ * Quem pode receber o pedido: a MESMA lista e as mesmas palavras do "Entregar a…" do kanban (`opcoesDeEntrega`). O
+ * coordenador só vem destacado (`· coordenador · distribui`) se o kanban tem a coluna de delegar; sem ela, é um agente
+ * como os outros (é assim que o núcleo trata a entrega).
+ */
+function destinosDoPedido(leitura: Awaited<ReturnType<typeof window.ork.kanban.ler>>): OpcaoDeEntrega[] {
+  // a função de cada cartão do espaço (térreo e andares): a leitura não traz, o Quadro sabe (como na página do Kanban)
+  const espaco = lerEstado().espaco
+  const funcoes = new Map<string, string>()
+  for (const plano of espaco ? [espaco, ...espaco.andares] : []) for (const n of plano.nos) if (n.tipo === 'terminal' && n.funcao) funcoes.set(n.id, n.funcao)
+  return opcoesDeEntrega(leitura.agentes, coordenadorNaEntrega(leitura.maestro, leitura.arquivo), undefined, (id) => funcoes.get(id))
+}
+
 function PedirAAgente() {
   const espaco = usarLoja((e) => e.espaco)
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null)
   const [escolha, setEscolha] = useState<EscolhaNaTela>({ apis: [], mcps: {} })
+  const [destinos, setDestinos] = useState<OpcaoDeEntrega[] | null>(null)
+  const caixaDoMenu = useRef<HTMLSpanElement>(null)
   const { lista: credenciais } = usarCredenciais()
+  // o menu fecha com Esc e com clique fora (Esc só fecha o menu: não deixa o diálogo fechar junto)
+  useEffect(() => {
+    if (!destinos) return
+    const tecla = (ev: KeyboardEvent): void => {
+      if (ev.key !== 'Escape') return
+      ev.stopPropagation()
+      setDestinos(null)
+    }
+    const fora = (ev: MouseEvent): void => {
+      if (!caixaDoMenu.current?.contains(ev.target as Node)) setDestinos(null)
+    }
+    document.addEventListener('keydown', tecla, true)
+    document.addEventListener('mousedown', fora)
+    return () => {
+      document.removeEventListener('keydown', tecla, true)
+      document.removeEventListener('mousedown', fora)
+    }
+  }, [destinos])
 
   /** Só nome, domínios e só lê (API) e nome e ferramentas (MCP): nunca id, fim da chave ou valor. */
   async function escolhaDaDemanda(): Promise<EscolhaDaDemanda> {
@@ -245,26 +279,40 @@ function PedirAAgente() {
     return { apis, mcps }
   }
 
-  async function pedir(): Promise<void> {
+  /** Lê quem está aberto agora (a lista muda com o tempo) e abre o menu; sem ninguém aberto, só cria a demanda (fica em Demandas). */
+  async function abrirMenu(): Promise<void> {
+    if (destinos) return setDestinos(null)
+    const espacoId = lerEstado().espaco?.id
+    if (!espacoId) return
+    try {
+      const lista = destinosDoPedido(await window.ork.kanban.ler(espacoId))
+      if (lista.length) setDestinos(lista)
+      else await pedir(null)
+    } catch (e) {
+      setResultado({ ok: false, texto: `Não consegui ler os agentes: ${mensagemDeErro(e)}` })
+    }
+  }
+
+  /** `para` null = só cria a demanda (não há agente aberto). */
+  async function pedir(para: OpcaoDeEntrega | null): Promise<void> {
     const descricao = texto.trim()
     const espacoId = lerEstado().espaco?.id
     if (!descricao || !espacoId || enviando) return
+    setDestinos(null)
     setEnviando(true)
     setResultado(null)
     try {
-      const leitura = await window.ork.kanban.ler(espacoId)
       const criada = await window.ork.kanban.aplicar(espacoId, { tipo: 'criar', titulo: tituloDaDemanda(descricao), descricao: instrucoesDaDemanda(descricao, await escolhaDaDemanda()) })
       if (!criada.ok || criada.numero === undefined) throw new Error(criada.ok ? 'o kanban não devolveu o número da demanda' : criada.erro)
-      const delegar = colunaDoPapel(criada.arquivo.colunas, 'delegar')
-      let erroAoDelegar = ''
-      let maestro: string | null = null
-      if (leitura.maestro && delegar) {
-        const movida = await window.ork.kanban.aplicar(espacoId, { tipo: 'mover', numero: criada.numero, coluna: delegar.id })
-        if (movida.ok) maestro = leitura.maestro.nome
-        else erroAoDelegar = movida.erro
-      } else if (!delegar) erroAoDelegar = 'o kanban deste espaço não tem a coluna "Com o Maestro"'
-      setResultado({ ok: !!maestro, texto: textoDoPedido(criada.numero, maestro, erroAoDelegar) })
-      if (maestro) {
+      let erroAoEntregar = ''
+      let quem: string | null = null
+      if (para) {
+        const entregue = await window.ork.kanban.aplicar(espacoId, { tipo: 'entregar', numero: criada.numero, para: para.id })
+        if (entregue.ok) quem = para.nome
+        else erroAoEntregar = entregue.erro
+      }
+      setResultado({ ok: !!quem, texto: textoDoPedido(criada.numero, quem, erroAoEntregar) })
+      if (quem) {
         setTexto('')
         setEscolha({ apis: [], mcps: {} })
       }
@@ -281,8 +329,8 @@ function PedirAAgente() {
         <b>Pedir a um agente para criar</b>
       </div>
       <p className="suave">
-        Descreva a página. Vira uma demanda no Kanban {espaco ? <>de “{espaco.nome}”</> : 'do espaço'}, entregue ao Maestro com as instruções. Quando ela ficar
-        pronta, você a adiciona por “Escolher pasta…”.
+        Descreva a página. Vira uma demanda no Kanban {espaco ? <>de “{espaco.nome}”</> : 'do espaço'}, entregue ao agente que você escolher, com as instruções. Quando ela
+        ficar pronta, você a adiciona por “Escolher pasta…”.
       </p>
       <textarea
         value={texto}
@@ -302,9 +350,30 @@ function PedirAAgente() {
           </p>
         )}
         <span className="extra-espaco-flex" />
-        <button type="button" className="extra-botao primario" disabled={!espaco || !texto.trim() || enviando} onClick={() => void pedir()} data-pedir-ao-maestro>
-          {enviando ? 'Pedindo…' : 'Pedir ao Maestro'}
-        </button>
+        <span className="extra-pedir-menu-caixa" ref={caixaDoMenu}>
+          <button
+            type="button"
+            className="extra-botao primario"
+            disabled={!espaco || !texto.trim() || enviando}
+            aria-haspopup="menu"
+            aria-expanded={!!destinos}
+            onClick={() => void abrirMenu()}
+            data-pedir-a-agente
+          >
+            {enviando ? 'Pedindo…' : 'Pedir a um agente'} <ChevronDown size={13} />
+          </button>
+          {destinos && (
+            <ul className="extra-pedir-menu" role="menu" data-menu-do-pedido>
+              {destinos.map((d) => (
+                <li key={d.id} role="none">
+                  <button type="button" role="menuitem" onClick={() => void pedir(d)} data-pedir-para={d.id}>
+                    {d.rotulo}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </span>
       </div>
     </article>
   )

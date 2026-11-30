@@ -11,7 +11,7 @@ export function FormRecado({ ajustes, ctx, mudar, somenteLer }: PropsDoFormulari
   return (
     <>
       <Campo rotulo="Para" nota={ctx.shells.length > 0 ? 'Shells não recebem recado (o texto seria rodado como comando): para um shell, use o nó Comando no shell.' : undefined}>
-        <SeletorDeCartao rotulo="Quem recebe" valor={ref(ajustes.para)} ctx={ctx} maestro somenteLer={somenteLer} mudar={(r) => mudar({ ...ajustes, para: r ?? { id: 'maestro', nome: 'Maestro' } })} />
+        <SeletorDeCartao rotulo="Quem recebe" valor={ref(ajustes.para)} ctx={ctx} maestro somenteLer={somenteLer} mudar={(r) => mudar({ ...ajustes, para: r ?? { id: '', nome: '' } })} />
       </Campo>
       <Campo rotulo="Texto" nota={NOTA_DE_EXPRESSAO}>
         <textarea

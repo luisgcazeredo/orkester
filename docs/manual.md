@@ -76,7 +76,7 @@ accounts. Without them, PowerShell cards work just the same.
 
 - **Page bar** (the icon rail, left of everything). From top to bottom: **Quadro** (canvas), **Leitor de
   Markdown**, **Rotinas**, **Agentes**, **Kanban**, **Fluxos**; then a divider and your
-  own pages ("Nome (página extra)"); then the **+** (own pages); and, at the foot, the **gear**, which opens
+  own pages ("Nome (página própria)"); then the **+** (own pages); and, at the foot, the **gear**, which opens
   [Configurações](#configurações) (general, appearance, connections and shortcuts). The page on screen is marked.
   Hover to see the name.
 - **Space list** (right of the page bar). It only appears on the Quadro page; hide or show it with the
@@ -297,7 +297,7 @@ right corner) and on the **Agentes** page.
 - the **folder** the terminal runs in (full path in the tooltip);
 - **paperclip** "Anexar arquivo ou pasta ao prompt": picks a file or folder and **writes the path** on the agent's
   line (the file is not sent; the agent reads it from disk);
-- **code**: this agent's code cards (open, collapse all, close all). See
+- **code**: this agent's viewers (code cards) (open, collapse all, close all). See
   [Code viewer](#code-viewer-and-code-trees).
 
 Dragging a file from Windows onto the canvas does not work; use the paperclip, **Anexar arquivo** or the explorer.
@@ -367,7 +367,7 @@ Details in [The Agentes page](#the-agentes-page).
 [//]: # "estado/cordas.ts:10-22, quadro/Camadas.tsx:128-153, ui/menus.ts:666-668"
 
 - **Drawing one**: drag from a **port** (the dot on the agent's side, or the one at the bottom of a band) to
-  another agent or band.
+  another agent or band. Or pick **Ligar a ▸** in the agent's menu and choose another agent of the board.
 - **What it means**: the two agents can talk through `ork` (request, see the screen, deliver). A link tied to a
   band counts for each agent inside it.
 - **No direction**: linking A→B or B→A is the same link. It does not link a card to itself, nor repeat.
@@ -532,7 +532,7 @@ the Kanban tasks (clicking opens the task, switching the window to its space). U
 **Funções**: each role has a name, **modelo**, **esforço**, folder (empty = the space's) and the prompt ("O que ele
 é, o que se espera dele, o que não fazer…"). **Nova função**, **Desfazer alterações**, **Salvar** (off while there
 is an error: no name, repeated name, empty prompt, invalid model, effort the engine does not accept). An agent
-opens a role with `ork abrir claude --funcao "Nome"`. A role named **Maestro** has a special part in the Kanban.
+opens a role with `ork abrir claude --funcao "Nome"`. A role can be chosen as the space's optional **coordinator** (see [The Kanban page](#the-kanban-page)); "Maestro" is just a common name for it.
 
 **Presets**: Nome, Motor (Claude Code, Codex, Só o PowerShell), Comando digitado no PowerShell, Modelo, Esforço.
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. From 1 to 50 presets; one-line command.
@@ -554,13 +554,14 @@ MCP tool `importar_catalogo`. See [`ork.md`](ork.md#team-sheets).
 The tasks of this window's space, in columns. "Tarefa" (task) belongs to the Kanban; "cartão" (card) is still the
 canvas one.
 
-**Factory columns**: **Demandas** → **Com o Maestro** (with the Maestro) → **Fazendo** → **Revisão** → **Feito**.
-Demandas, Com o Maestro and Revisão can be renamed but not deleted.
+**Factory columns** (new space, no coordinator): **Demandas** → **Fazendo** → **Revisão** → **Feito**. With a coordinator, a
+delegate column comes after Demandas (**Com o Maestro** in spaces from before 1.9.8b, otherwise **→ Function**).
+Demandas, the delegate column and Revisão can be renamed but not deleted.
 
 **Top**: the space list (switching there switches the window's space); **+ Demanda**; **⋯** with **Nova
 coluna…**, **Renomear coluna**, **Apagar coluna** (empty only; if a flow uses the
 column, the app asks for confirmation first, listing the flows with **Ver o fluxo**, see the flow; the enabled ones
-turn off when you delete) and **Lixeira (N)**. Each column has its own **⋯** in the header, with Organizar (see
+turn off when you delete), **Coordenador do espaço…** (optional, see Delegating and coordinating below) and **Lixeira (N)**. Each column has its own **⋯** in the header, with Organizar (see
 [Folders](#folders-and-organizar) below). Filters: search ("título,
 descrição ou #número", key **/**), **Quem trabalha**, **Etiqueta**, **Esconder concluídas há mais de 7 dias**
 (comes ticked) and **Limpar filtros**.
@@ -569,28 +570,27 @@ descrição ou #número", key **/**), **Quem trabalha**, **Etiqueta**, **Esconde
 tarefa** or **Ir ao cartão**.
 
 **Columns**: double click on the name renames. In Demandas, **+ Demanda** opens a field that stays open for the
-next one. **Com o Maestro** shows who the Maestro is and whether it is free, or "sem Maestro".
+next one. The delegate column shows who the coordinator is and whether it is free, or "sem coordenador" (or "<function> não está aberto").
 
 **Task**: number, title, tags, comments and a chip for each agent working on it (with its state). Click opens the
-**panel** on the right: editable title, column, **Delegar ao Maestro** (in Demandas), **Trabalhando nela** (Ir ao
+**panel** on the right: editable title, column, **Entregar a…** (any open Claude or Codex agent; **Retirar** takes it back), **Trabalhando nela** (Ir ao
 cartão, remove, **+ pôr um agente**, which notifies its inbox), tags (up to 8, up to 24 characters each; you can type
 several at once separated by commas, `cliente-a, 1.9.7`, and Enter; a repeated one goes in once, a longer one is cut
 at 24 and one past 8 is left out, and the notice says which; the field suggests the tags in use in the space; creating
 a task takes only the title: tags go in afterwards, in the panel), description in Markdown (pencil to
 edit), **Comentários** (Ctrl+Enter sends) and **Apagar (vai para a lixeira)**.
 
-**Dragging**: move the task between columns (Esc cancels). **Dropping on "Com o Maestro" = delegating**: the
-Maestro gets the request in its inbox. The Maestro is the live Claude or Codex agent with the role named
-**Maestro**; without it, the column refuses ("Não há Maestro aberto neste espaço", there is no Maestro open in this
-space). Moving the task back to Demandas, or deleting it, undoes the delegation.
+**Dragging**: move the task between columns (Esc cancels). **Dropping on the delegate column = delivering to the coordinator**: it gets the request in its inbox. The coordinator is
+the live Claude or Codex agent with the function chosen in **Coordenador do espaço…**; without it open, the column
+refuses and nothing moves. Moving the task back to Demandas, or deleting it, undoes the delivery.
 
 **Rules**: delegating is yours alone. Agents work on the tasks through `ork kanban` (take, move, comment); an agent
-that is not the Maestro takes it to Revisão, and Feito belongs to you and the Maestro. Assigning only notifies the
+that is not the coordinator takes it to Revisão, and Feito belongs to you and the coordinator. Assigning only notifies the
 agent. The **#N** badge on the agent's card shows its task.
 
 **Shortcuts**: **N** new demand, **/** search, **Esc** closes the panel.
 
-**Lixeira** (bin): **Restaurar** (what was with the Maestro goes back to Demandas) and **Esvaziar a lixeira**.
+**Lixeira** (bin): **Restaurar** (back to the column it left; what was in the delegate column goes back to Demandas; never with a delivery) and **Esvaziar a lixeira**.
 
 Limits: 500 tasks, title 120 characters, description 8 KB, 12 columns, bin of 50.
 
@@ -636,6 +636,12 @@ Feito does not become an endless list. It works for any space: folders come from
 - **From agents**: `ork kanban pasta` and `--pasta` on create and edit (see [`ork.md`](ork.md#kanban)); through MCP,
   `pasta` in `kanban_criar`/`kanban_editar`. Organizing many tasks at once is always yours, on the page.
 
+**Delegating and coordinating (1.9.8b):**
+- **Entregar a…** (deliver to…) in a task's panel picks who gets it. The agent receives the full request. **Retirar** (take back) returns the task to the column it came from.
+- **Coordenador do espaço** (space coordinator, optional): in the Kanban's **⋯**. Choose the function that receives tasks dropped on the delegate column ("Com o Maestro"). **nenhum** (none) leaves the space without one: the column keeps its name and says "sem coordenador". Nothing else breaks.
+- An agent that receives a task does not become a coordinator. A third agent does not cancel someone else's delivery. Delivering is yours: from the page, from `ork kanban entregar` outside the app, or from MCP (`kanban_entregar`). Between agents, the pedido goes with `ork pedir --tarefa N`.
+- A new install starts as **Meu espaço** (my space), with no coordinator, four columns and an empty board that shows what to do.
+
 ## The Fluxos page
 
 [//]: # "paginas/fluxos/{Fluxos,Lista,Pastas,Editor,PainelDoNo,Execucoes,ConfirmarLigar}.tsx, paginas/fluxos/editor/teclas.ts, shared/fluxos/*, main/fluxos/servico.ts, main/regrasDaBandeja.ts, main/bandeja.ts"
@@ -664,8 +670,8 @@ expressions, Code, HTTP, credentials, limits and recipes) is in [`fluxos.md`](fl
   aprovação**). The bin
   icon deletes the flow and its runs.
 - A flow file that does not open shows in a notice with the reason; it does not run and is not deleted.
-- **Examples**: the first time, the space gets three flows, turned off, in the Exemplos folder ("Tarefa pronta avisa o
-  Maestro", "Agente parou numa pergunta" and "Revisão de fim de dia"). Once deleted, they do not come back.
+- **Examples**: the first time, the space gets three flows, turned off, in the Exemplos folder ("Tarefa pronta avisa um
+  agente", "Agente parou numa pergunta" and "Revisão de fim de dia"). Once deleted, they do not come back.
 
 **Editor** (click a flow's name, or **Novo fluxo**)
 
@@ -707,8 +713,8 @@ expressions, Code, HTTP, credentials, limits and recipes) is in [`fluxos.md`](fl
 | | **Agente parou** | an agent became free, stopped at a question or exited |
 | | **Relógio** | every N minutes (at least 2), every day or every week |
 | | **Manual** | the **Rodar fluxo** button |
-| Orkester | **Recado** | sends a message to an agent or to the Maestro, through the inbox |
-| | **Tarefa** | creates a task in the Kanban (in the Com o Maestro column, it delegates) |
+| Orkester | **Recado** | sends a message to an agent (or to the coordinator, if the space has one), through the inbox |
+| | **Tarefa** | creates a task in the Kanban (in the delegate column, it delivers) |
 | | **Comando no shell** | types a fixed command in a shell card of the space. **Sensitive** |
 | | **Avisar** | a notice to you, in the window corner or in a Windows notification |
 | | **Consultar o Orkester** | reads tasks, columns, agents, cards, floors, the space, flows or runs **of this space**, one ficha per item. Read only |
@@ -772,7 +778,7 @@ left, four sections: **Geral** (general), **Aparência** (appearance), **Conexõ
 - **Sobre** (about): the Orkester version and those of Electron and Chromium.
 - **Onde ficam os dados** (where the data lives): the **Pasta de dados** (data folder) and the **Registro (log)**
   (one `.jsonl` a day with `ork` commands, notes, deliveries and routines), each with **Abrir pasta**.
-- **Quadro**: **Linhas entre o agente e os cartões de código dele** (lines between an agent and its code cards; the
+- **Quadro**: **Linhas entre o agente e os visores dele** (lines between an agent and its viewers; the
   same option as "Mostrar as linhas até os visores").
 - **Aparência**: the theme in use and **Mudar o tema e a cor de destaque**.
 - **Páginas próprias**: on or off and how many are installed, with a shortcut to Conexões › Páginas.
@@ -882,7 +888,7 @@ building one is in [`paginas.md`](paginas.md)**, and also inside the app: **+** 
   Configurações › Conexões › **Páginas**, or with **+** → **Ligar páginas**.
 - **Adding** (**+** button): the ready examples **Resumo do espaço** and **Eco de API** (1.9.7; tests a request to an
   API through the app with httpbin.org, a public test service, and an API with a made-up value), **Escolher pasta…** (a
-  folder of yours) or **Pedir a um agente para criar** (becomes a demand in the Kanban, handed to the Maestro; below
+  folder of yours) or **Pedir a um agente para criar** (becomes a demand in the Kanban, handed to the agent you choose; below
   the description, tick **APIs que ela vai usar** and **MCPs que ela vai usar**, the APIs and MCPs it will use: the
   demand carries only names, domains and "read only / writes", never the key). The app reads the
   folder without running anything and shows the accept dialog with each permission; **Adicionar e permitir** copies
@@ -892,18 +898,18 @@ building one is in [`paginas.md`](paginas.md)**, and also inside the app: **+** 
   escreve**, also writes, shows in red, only if the API "lê e escreve"; with no API, **Criar API** with the domain
   already filled in) and **MCPs que esta página enxerga** (the servers of Conexões › MCP, except the ones that need login; ticking one opens its tools,
   each with a box and the label "diz que só lê" or, in red, "pode mudar coisas", with **marcar as que dizem só ler** and
-  **marcar todas**). The page's manifest only **suggests**: the API or server that serves it comes ticked, with "a
-  página chama de '…'" (the page calls it '…'). A page with `rede` or `local` sees no API or MCP (the sections show
+  **marcar todas**). The page's manifest only **suggests**: the API or server that serves it comes ticked, with "atende ao
+  pedido "…" da página" (it serves the page's request "…"). A page with `rede` or `local` sees no API or MCP (the sections show
   disabled). Updating the page never changes what you ticked. The page sees only name, domains and "writes or not" of
   what you ticked, never the key. Details in the [pages guide](paginas.md#apis-and-mcps-the-page-sees).
-- **On the page**: the app's frame shows the name, the version, what it is linked to, "usa: ClickUp, Eco de teste"
+- **On the page**: the app's frame shows the name, the version, the agents it is linked to (only when it asks for `recado`), "usa: ClickUp, Eco de teste"
   (the APIs and servers it sees; red if one writes or has an MCP tool that may change things),
-  **Ligar a agente…** (so it can send messages to that agent), **Recarregar a página** and **Permissões, APIs e MCPs
+  **Escolher agentes…** (to pick the agents that may receive its notes), **Recarregar a página** and **Permissões, APIs e MCPs
   (Configurações › Conexões › Páginas)**.
 - **In Configurações › Conexões › Páginas**, each page has: **Rever** (when it asks for a new permission or changed outside the
   app), **Desligar / Religar**, **Atualizar da pasta**, **Remover**, **Revogar / Permitir de novo** per permission,
-  the **Ligada a** list, the same two sections as the acceptance (**APIs e MCPs que esta página enxerga**, with
-  **Guardar** and **Desfazer**; a deleted API or server shows "sumiu", gone, to untick) and the
+  the **Agentes que recebem recados** list (the agents linked to the page, which can receive its notes), the same two sections as the acceptance (**APIs e MCPs que esta página enxerga**, with
+  **Guardar APIs e MCPs** and **Desfazer**; a deleted API or server shows "sumiu", gone, to untick) and the
   **Registro de pedidos** with the last 100, gone when the app closes. Switching off, removing or unticking cuts any
   request the page has in flight.
 - A page that hangs or eats memory is closed on its own; three crashes in 10 minutes turn it off until you turn it
@@ -934,8 +940,8 @@ ork passar <name>                hands your whole role to a living successor (on
 
 How a team usually works:
 
-- A **Maestro** agent receives the demands (through the Kanban, Com o Maestro column) and opens the others with
-  `ork abrir --funcao …`, each with a role.
+- An agent (optionally the space's **coordinator**, a function you pick, often called Maestro) receives the demands
+  (**Entregar a…** or the delegate column) and can open the others with `ork abrir --funcao …`, each with a role.
 - Messages between agents go in through the **inbox**, one at a time, when the target is free and you are not
   typing in it. The delivery arrives as `[ork · entrega de "Nome"]`; if an agent stops without delivering, the app
   tells whoever asked with `[ork · aviso do Orkester]`.
@@ -1006,7 +1012,7 @@ Unreadable files are not deleted: the app keeps a `.ruim` copy beside them befor
 - **The flow does not fire, or does not turn on.** Check the editor's **Execuções** tab and the list's badges. To turn
   on, it needs a trigger and no card, column or server "a escolher" (to choose); with Code, HTTP, an MCP tool or a
   command, only you turn it on. More in [`fluxos.md`](fluxos.md#when-something-goes-wrong).
-- **I cannot drop on "Com o Maestro".** Open a Claude or Codex agent with the **Maestro** role in the space.
+- **I cannot drop on the delegate column.** Open a Claude or Codex agent with the coordinator's function in the space, or use **Entregar a…** in the task.
 - **The space does not open in this window.** It is already open in another one; the app takes you to it.
 - **"Juntar ao principal" refused.** Commit (or discard) the changes on the floor and on the ground floor, and
   check that the ground floor is on a branch.

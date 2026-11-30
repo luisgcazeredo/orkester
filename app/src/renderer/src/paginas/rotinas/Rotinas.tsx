@@ -14,6 +14,12 @@ import { usarPanorama } from '../panorama'
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
 
+// 'próxima': hoje às 12:12 · 01/12 às 09:00
+const proximaDe = (iso: string): string => {
+  const d = new Date(iso)
+  const h = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? `hoje às ${h}` : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${h}`
+}
 const hora = (iso: string): string => {
   const d = new Date(iso)
   const mesmoDia = d.toDateString() === new Date().toDateString()
@@ -38,7 +44,7 @@ function Linha({ r, apagavel, recarregar }: { r: RotinaDoPanorama; apagavel: boo
       <div className="rotina-dados">
         <span className="rotina-nome">{r.nome}</span>
         <span className="rotina-detalhe suave">
-          {r.nomeDoCartao ?? 'cartão que saiu do quadro'} · {descricaoDe(r.quando)} · {r.pausada ? 'pausada' : `próxima às ${hora(r.proxima)}`}
+          {r.nomeDoCartao ?? 'cartão que saiu do quadro'} · {descricaoDe(r.quando)} · {r.pausada ? 'pausada' : `próxima: ${proximaDe(r.proxima)}`}
           {r.ultima ? ` · última ${hora(r.ultima.em)}: ${textoDoResultado(r.ultima.resultado)}` : ' · ainda não rodou'}
           {r.vezes ? ` · ${r.vezes}×` : ''}
         </span>
@@ -83,10 +89,14 @@ function Nova({ cartaoInicial }: { cartaoInicial: string }) {
   const [cartao, setCartao] = useState(cartaoInicial || agentes[0]?.id || '')
   const [nome, setNome] = useState('')
   const [texto, setTexto] = useState('')
+  const [erro, setErro] = useState('')
   const [tipo, setTipo] = useState<QuandoDaRotina['tipo']>('cada')
   const [minutos, setMinutos] = useState(30)
   const [horaDoDia, setHoraDoDia] = useState('09:00')
   const [dia, setDia] = useState(1)
+
+  // o erro some assim que qualquer campo muda
+  useEffect(() => setErro(''), [nome, cartao, texto, tipo, minutos, horaDoDia, dia])
 
   useEffect(() => {
     if (cartaoInicial) setCartao(cartaoInicial)
@@ -100,8 +110,12 @@ function Nova({ cartaoInicial }: { cartaoInicial: string }) {
   }
 
   function criar(): void {
-    const erro = criarRotina({ nome, terminal: cartao, texto, quando: quando() })
-    if (erro) return void avisar('Rotinas', erro)
+    const falha = criarRotina({ nome, terminal: cartao, texto, quando: quando() })
+    if (falha) {
+      const f = falha.trim()
+      return void setErro(f.charAt(0).toUpperCase() + f.slice(1) + (/[.!?]$/.test(f) ? '' : '.'))
+    }
+    setErro('')
     setNome('')
     setTexto('')
   }
@@ -109,7 +123,7 @@ function Nova({ cartaoInicial }: { cartaoInicial: string }) {
   return (
     <div className="rotina-nova" data-rotina-nova>
       <div className="rotina-campos">
-        <input className="rotina-campo-nome" value={nome} placeholder="Nome (ex.: Relatório do dia)" onChange={(e) => setNome(e.target.value)} />
+        <input className="rotina-campo-nome" value={nome} placeholder="Nome (ex.: Relatório do dia)" aria-invalid={!!erro} onChange={(e) => { setNome(e.target.value); setErro('') }} />
         <select value={cartao} onChange={(e) => setCartao(e.target.value)}>
           {agentes.map((a) => (
             <option key={a.id} value={a.id}>
@@ -119,7 +133,12 @@ function Nova({ cartaoInicial }: { cartaoInicial: string }) {
           {!agentes.length && <option value="">nenhum agente no andar à mostra</option>}
         </select>
       </div>
-      <textarea className="rotina-texto" value={texto} rows={3} placeholder="O que digitar no cartão (um pedido ao agente, ou um comando no shell)" onChange={(e) => setTexto(e.target.value)} />
+      <textarea className="rotina-texto" value={texto} rows={3} placeholder="O que digitar no cartão (um pedido ao agente, ou um comando no shell)" onChange={(e) => { setTexto(e.target.value); setErro('') }} />
+      {erro && (
+        <p className="rotina-erro" role="alert">
+          {erro}
+        </p>
+      )}
       <div className="rotina-campos">
         <select value={tipo} onChange={(e) => setTipo(e.target.value as QuandoDaRotina['tipo'])}>
           <option value="cada">a cada…</option>
@@ -143,7 +162,7 @@ function Nova({ cartaoInicial }: { cartaoInicial: string }) {
         )}
         {tipo !== 'cada' && <input type="time" value={horaDoDia} onChange={(e) => setHoraDoDia(e.target.value)} />}
         <span className="espaco-flex" />
-        <button className="preset-novo" disabled={!agentes.length} onClick={criar}>
+        <button className="preset-novo" disabled={!agentes.length || !nome.trim() || !texto.trim()} title={!agentes.length ? 'Abra um agente no quadro para ter onde digitar.' : !nome.trim() ? 'Dê um nome à rotina.' : !texto.trim() ? 'Escreva o que digitar no cartão.' : undefined} onClick={criar}>
           <Plus size={14} /> Criar rotina
         </button>
       </div>
@@ -166,7 +185,7 @@ export function Rotinas() {
         </p>
       </header>
       <div className="pagina-corpo">
-        {espacos.map((e) => (
+        {[...espacos].sort((a, b) => Number(b.id === atualId) - Number(a.id === atualId)).map((e) => (
           <Grupo key={e.id} espaco={e} atual={e.id === atualId} rotinas={panorama ? panorama.rotinas.filter((x) => x.espacoId === e.id) : null} recarregar={recarregar} />
         ))}
         {!espacos.length && <p className="suave pagina-vazio">Nenhum espaço ainda.</p>}

@@ -152,7 +152,7 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
       const todos = await agentesDo(f, espacoId)
       if (a.operacao === 'um') {
         const id = a.agente?.id === 'maestro' ? f.maestro(espacoId) : a.agente?.id
-        if (!id) throw new ErroDaConsulta('não há Maestro aberto neste espaço')
+        if (!id) throw new ErroDaConsulta('não há coordenador aberto neste espaço')
         const achado = todos.find((x) => x.id === id)
         if (!achado) throw new ErroDaConsulta(`o agente "${a.agente?.nome ?? id}" não está neste espaço`)
         return um(achado)

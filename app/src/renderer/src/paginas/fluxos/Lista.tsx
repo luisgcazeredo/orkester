@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { GripVertical, Trash2 } from 'lucide-react'
 import type { PastaDeFluxos, ResumoDeFluxo } from './contrato'
-import { arvoreDePastas, caminhoDaPasta, quandoFoi, selosDoFluxo, textoDeQuemCriou, textoDeQuemEditou, textoDoResultado, textoDosGatilhos } from './textos'
+import { arvoreDePastas, quandoFoi, selosDoFluxo, textoDeQuemCriou, textoDeQuemEditou, textoDoResultado, textoDosGatilhos } from './textos'
 
 // A lista de fluxos: uma linha por fluxo, com o interruptor, os selos, quem criou e editou, e o último disparo com o
 // resultado. A linha se arrasta até uma pasta; o seletor "Mover" faz o mesmo para quem usa o teclado.
@@ -20,8 +20,6 @@ interface Acoes {
 interface Props {
   fluxos: readonly ResumoDeFluxo[]
   pastas: readonly PastaDeFluxos[]
-  /** Mostra a pasta de cada fluxo (vista "Todos" e busca). */
-  comPasta: boolean
   editavel: boolean
   /** Por que a lista está vazia (a página escolhe o texto; sem nenhum fluxo, também o "como começar"). */
   vazio: ReactNode
@@ -44,13 +42,12 @@ function Interruptor({ ligado, disabled, alternar, rotulo }: { ligado: boolean; 
   )
 }
 
-function Linha({ f, pastas, arvore, comPasta, editavel, acoes }: { f: ResumoDeFluxo; pastas: readonly PastaDeFluxos[]; arvore: ReturnType<typeof arvoreDePastas>; comPasta: boolean; editavel: boolean; acoes: Acoes }) {
+function Linha({ f, arvore, editavel, acoes }: { f: ResumoDeFluxo; arvore: ReturnType<typeof arvoreDePastas>; editavel: boolean; acoes: Acoes }) {
   const editada = textoDeQuemEditou(f)
   const resultado = f.ultima ? textoDoResultado(f.ultima.resultado) : null
-  const pasta = comPasta && f.pasta ? caminhoDaPasta(pastas, f.pasta) : ''
   return (
     <li
-      className={`fluxo-linha ${f.ligado ? '' : 'desligado'}`}
+      className="fluxo-linha"
       data-fluxo={f.id}
       draggable={editavel}
       onDragStart={(e) => {
@@ -74,7 +71,6 @@ function Linha({ f, pastas, arvore, comPasta, editavel, acoes }: { f: ResumoDeFl
         </span>
         <span className="suave fluxo-detalhe">
           {textoDosGatilhos(f.gatilhos)} · {f.nos} {f.nos === 1 ? 'nó' : 'nós'} · até {f.limite.porHora}/hora
-          {pasta && ` · em ${pasta}`}
         </span>
         <span className="suave fluxo-detalhe">
           {textoDeQuemCriou(f.criadoPor)}
@@ -119,7 +115,7 @@ function Linha({ f, pastas, arvore, comPasta, editavel, acoes }: { f: ResumoDeFl
   )
 }
 
-export function Lista({ fluxos, pastas, comPasta, editavel, vazio, acoes }: Props) {
+export function Lista({ fluxos, pastas, editavel, vazio, acoes }: Props) {
   const arvore = useMemo(() => arvoreDePastas(pastas), [pastas])
   if (!fluxos.length)
     return typeof vazio === 'string' ? (
@@ -134,7 +130,7 @@ export function Lista({ fluxos, pastas, comPasta, editavel, vazio, acoes }: Prop
   return (
     <ul className="fluxo-linhas" data-fluxos-lista>
       {fluxos.map((f) => (
-        <Linha key={f.id} f={f} pastas={pastas} arvore={arvore} comPasta={comPasta} editavel={editavel} acoes={acoes} />
+        <Linha key={f.id} f={f} arvore={arvore} editavel={editavel} acoes={acoes} />
       ))}
     </ul>
   )

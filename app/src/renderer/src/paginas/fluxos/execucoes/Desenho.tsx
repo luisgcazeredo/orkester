@@ -1,4 +1,3 @@
-import { X } from 'lucide-react'
 import type { Execucao, Ligacao, NoDoFluxo } from '../../../../../shared/fluxos/tipos'
 import { portaDeEntrada, portaDeSaida } from '../editor/geometria'
 import { duracaoEmTexto, frasesDasVazias, marcasDosNos, motivoDaExecucao, quandoFoi, resumoDosNos, rotuloDaLigacao, textoDoResultado, vaziasDaExecucao } from './textos'
@@ -42,7 +41,7 @@ export function ItensNasLigacoes({ nos, ligacoes, execucao }: { nos: readonly No
   )
 }
 
-export function FaixaDaExecucao({ execucao, nomesDosNos, aoFechar }: { execucao: Execucao; nomesDosNos?: Readonly<Record<string, string>>; aoFechar: () => void }) {
+export function FaixaDaExecucao({ execucao, nomesDosNos }: { execucao: Execucao; nomesDosNos?: Readonly<Record<string, string>> }) {
   const res = textoDoResultado(execucao.resultado)
   const nos = resumoDosNos(execucao)
   const marcas = marcasDosNos(execucao)
@@ -67,10 +66,6 @@ export function FaixaDaExecucao({ execucao, nomesDosNos, aoFechar }: { execucao:
           {frasesDasVazias(vazias).join(' · ')}
         </span>
       )}
-      <span className="exec-flex" />
-      <button type="button" className="exec-fechar" onClick={aoFechar} data-fechar-execucao>
-        <X size={14} /> Voltar a editar
-      </button>
     </div>
   )
 }

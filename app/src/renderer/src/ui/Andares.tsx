@@ -225,6 +225,7 @@ export function BotaoAndares() {
     <div className="andares-canto">
       {aberta && (
         <div className="pilha-pilulas" onPointerLeave={() => destacar(undefined)}>
+          <p className="pilha-andares-frase">Cada andar é um quadro à parte, com o seu ramo do git. O Térreo é a pasta do espaço.</p>
           <button className="pilula-andar novo" onClick={() => (abrirVistaAndares(false), abrirNovoAndar())}>
             <Plus size={13} /> Novo andar
           </button>

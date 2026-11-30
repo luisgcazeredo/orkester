@@ -27,8 +27,7 @@
   font-size: 14px;
 }
 
-.exec-atualizar,
-.exec-fechar {
+.exec-atualizar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -42,8 +41,7 @@
   cursor: pointer;
 }
 
-.exec-atualizar:hover:not(:disabled),
-.exec-fechar:hover {
+.exec-atualizar:hover:not(:disabled) {
   border-color: var(--destaque);
 }
 

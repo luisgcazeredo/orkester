@@ -303,7 +303,7 @@ export const sugestoesSemAtendimento = (sugestoes: readonly SugestaoDePagina[] |
 
 export const textoDoConflito = (nome: string): string => `marque só uma para "${nome}"`
 export const avisoSemAtendimento = (nome: string): string => `a página vai receber erro ao chamar "${nome}"`
-export const textoDoAtende = (atende: readonly string[]): string => `a página chama de ${juntar(atende.map((n) => `"${n}"`))}`
+export const textoDoAtende = (atende: readonly string[]): string => `atende ${atende.length === 1 ? 'ao pedido' : 'aos pedidos'} ${juntar(atende.map((n) => `"${n}"`))} da página`
 
 /**
  * O que impede Aceitar/Guardar (a primeira coisa), ou ''. `lendo`: servidores marcados cujas ferramentas ainda não
@@ -577,9 +577,12 @@ function montarDemanda(descricao: string, vaiUsar: readonly string[]): string {
   ].join('\n')
 }
 
-/** O que a tela diz depois do pedido (sem Maestro, a demanda fica em Demandas e a tela explica como seguir). */
-export function textoDoPedido(numero: number, maestro: string | null, erroAoDelegar = ''): string {
-  if (maestro) return `Pronto: a demanda #${numero} está com o Maestro "${maestro}". Quando ele disser o caminho da pasta, volte aqui e use "Escolher pasta…".`
-  const porque = erroAoDelegar ? ` (${erroAoDelegar})` : ': não há Maestro aberto neste espaço'
-  return `A demanda #${numero} ficou em Demandas no Kanban${porque}. Abra um agente com a função Maestro e arraste a #${numero} para "Com o Maestro".`
+/**
+ * O que a tela diz depois do pedido. `agente`: o nome de quem recebeu (o coordenador ou outro agente aberto). Sem
+ * ninguém, a demanda fica em Demandas e a tela diz como seguir pelo "Entregar a…", sem supor coordenador nenhum.
+ */
+export function textoDoPedido(numero: number, agente: string | null, erroAoEntregar = ''): string {
+  if (agente) return `Pronto: a demanda #${numero} foi entregue a "${agente}". Quando ele disser o caminho da pasta, volte aqui e use "Escolher pasta…".`
+  const porque = erroAoEntregar ? ` (${erroAoEntregar})` : ': não há agente aberto neste espaço'
+  return `A demanda #${numero} ficou em Demandas no Kanban${porque}. Abra um agente e use "Entregar a…" na #${numero}.`
 }

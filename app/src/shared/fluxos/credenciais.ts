@@ -130,7 +130,7 @@ export function dominioValido(bruto: unknown): string | { erro: string } {
   if (host.length > 253 || !rotulos.every((r) => ROTULO.test(r))) return { erro: `domínio "${pedido.slice(0, 80)}": ${ajuda}` }
   if (!/[a-z]/.test(rotulos[rotulos.length - 1])) return { erro: `domínio "${pedido.slice(0, 80)}": IP não vale, ${ajuda}` }
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
-    return { erro: `domínio "${pedido.slice(0, 80)}": endereço desta máquina ou da rede local não leva credencial` }
+    return { erro: `domínio "${pedido.slice(0, 80)}": endereço desta máquina ou da rede local não leva API` }
   }
   if (rotulos.length < 2) return { erro: `domínio "${pedido}": ${curinga ? 'curinga largo demais, ' : ''}${ajuda}` }
   return curinga ? `*.${host}` : host
@@ -140,12 +140,12 @@ export function dominioValido(bruto: unknown): string | { erro: string } {
 function dominiosDoTipo(tipo: TipoDeCredencial, bruto: unknown): string[] | { erro: string } {
   if (tipo !== 'segredo') return dominiosValidos(bruto)
   if (bruto === undefined || (Array.isArray(bruto) && !bruto.length)) return []
-  return { erro: 'credencial do tipo segredo não tem domínio: ela só vai para variável de ambiente de servidor MCP' }
+  return { erro: 'um segredo de servidor não tem domínio: ele só vai para variável de ambiente de servidor MCP' }
 }
 
 function dominiosValidos(bruto: unknown): string[] | { erro: string } {
-  if (!Array.isArray(bruto) || !bruto.length) return { erro: 'diga pelo menos 1 domínio para onde a credencial pode ir' }
-  if (bruto.length > MAX_DOMINIOS) return { erro: `no máximo ${MAX_DOMINIOS} domínios por credencial` }
+  if (!Array.isArray(bruto) || !bruto.length) return { erro: 'diga pelo menos 1 domínio para onde a API pode ir' }
+  if (bruto.length > MAX_DOMINIOS) return { erro: `no máximo ${MAX_DOMINIOS} domínios por API` }
   const saida: string[] = []
   for (const d of bruto) {
     const r = dominioValido(d)
@@ -165,13 +165,13 @@ export function nomeNormalizado(nome: string): string {
 
 function nomeValido(bruto: unknown, outros: readonly CredencialGuardada[]): string | { erro: string } {
   const nome = typeof bruto === 'string' ? bruto.trim() : ''
-  if (!nome) return { erro: 'dê um nome à credencial' }
+  if (!nome) return { erro: 'dê um nome (ex.: ClickUp)' }
   if (nome.length > MAX_NOME_DA_CREDENCIAL) return { erro: `nome com até ${MAX_NOME_DA_CREDENCIAL} caracteres` }
   if (temControle(nome)) return { erro: 'o nome não pode ter quebra de linha nem caractere de controle' }
-  if (!nomeNormalizado(nome)) return { erro: 'dê um nome à credencial' }
+  if (!nomeNormalizado(nome)) return { erro: 'dê um nome (ex.: ClickUp)' }
   const igual = outros.find((c) => nomeNormalizado(c.nome) === nomeNormalizado(nome))
   if (igual) {
-    return { erro: igual.nome.toLowerCase() === nome.toLowerCase() ? `já existe uma credencial "${nome}"` : `já existe "${igual.nome}", que tem o mesmo nome sem contar caixa, acento e espaço` }
+    return { erro: igual.nome.toLowerCase() === nome.toLowerCase() ? `já existe uma API ou segredo "${nome}"` : `já existe "${igual.nome}", que tem o mesmo nome sem contar caixa, acento e espaço` }
   }
   return nome
 }
@@ -183,7 +183,7 @@ function tipoECabecalho(tipo: unknown, cabecalho: unknown): { tipo: TipoDeCreden
   if (tipo !== 'cabecalho') return { tipo: tipo as TipoDeCredencial }
   const nome = typeof cabecalho === 'string' ? cabecalho.trim() : ''
   if (!TOKEN.test(nome)) return { erro: 'cabeçalho: diga o nome dele, como X-Api-Key (letras, números e - _ .)' }
-  if (CABECALHOS_PROIBIDOS.has(nome.toLowerCase())) return { erro: `o cabeçalho "${nome}" é do próprio HTTP e não leva credencial` }
+  if (CABECALHOS_PROIBIDOS.has(nome.toLowerCase())) return { erro: `o cabeçalho "${nome}" é do próprio HTTP e não leva API` }
   return { tipo: 'cabecalho', cabecalho: nome }
 }
 
@@ -191,7 +191,7 @@ function tipoECabecalho(tipo: unknown, cabecalho: unknown): { tipo: TipoDeCreden
 function soLeituraValido(bruto: unknown, tipo: TipoDeCredencial): boolean | { erro: string } {
   if (bruto === undefined || bruto === false) return false
   if (bruto !== true) return { erro: 'só lê: verdadeiro ou falso' }
-  if (tipo === 'segredo') return { erro: 'credencial do tipo segredo não faz pedido HTTP, então não tem "só lê"' }
+  if (tipo === 'segredo') return { erro: 'um segredo de servidor não faz pedido HTTP, então não tem "só lê"' }
   return true
 }
 
@@ -233,7 +233,7 @@ export function criarCredencial(
   amb: AmbienteDasCredenciais
 ): { arquivo: ArquivoDeCredenciais; credencial: CredencialGuardada } | { erro: string } {
   if (!ehObjeto(pedido)) return { erro: 'pedido inválido' }
-  if (arquivo.itens.length >= MAX_CREDENCIAIS) return { erro: `no máximo ${MAX_CREDENCIAIS} credenciais` }
+  if (arquivo.itens.length >= MAX_CREDENCIAIS) return { erro: `no máximo ${MAX_CREDENCIAIS} APIs e segredos` }
   const nome = nomeValido(pedido.nome, arquivo.itens)
   if (typeof nome !== 'string') return nome
   const tc = tipoECabecalho(pedido.tipo, pedido.cabecalho)
@@ -263,7 +263,7 @@ export function criarCredencial(
 function trocarItem(arquivo: ArquivoDeCredenciais, id: unknown, novo: (c: CredencialGuardada) => CredencialGuardada | { erro: string }):
   { arquivo: ArquivoDeCredenciais; credencial: CredencialGuardada } | { erro: string } {
   const atual = arquivo.itens.find((c) => c.id === id)
-  if (!atual) return { erro: 'essa credencial não existe mais' }
+  if (!atual) return { erro: 'essa API (ou segredo) não existe mais' }
   const feito = novo(atual)
   if ('erro' in feito) return feito
   return { arquivo: { versao: 1, itens: arquivo.itens.map((c) => (c.id === atual.id ? feito : c)) }, credencial: feito }
@@ -317,7 +317,7 @@ export function editarCredencial(arquivo: ArquivoDeCredenciais, id: unknown, mud
 export function apagarCredencial(arquivo: ArquivoDeCredenciais, id: unknown):
   { arquivo: ArquivoDeCredenciais; credencial: CredencialGuardada } | { erro: string } {
   const atual = arquivo.itens.find((c) => c.id === id)
-  if (!atual) return { erro: 'essa credencial não existe mais' }
+  if (!atual) return { erro: 'essa API (ou segredo) não existe mais' }
   return { arquivo: { versao: 1, itens: arquivo.itens.filter((c) => c.id !== atual.id) }, credencial: atual }
 }
 
@@ -371,16 +371,16 @@ export function hostPermitido(host: string, dominios: readonly string[]): boolea
  * nada do valor.
  */
 export function conferirDestino(credencial: Pick<CredencialGuardada, 'nome' | 'dominios'> & { tipo?: TipoDeCredencial }, url: string): string | null {
-  if (credencial.tipo === 'segredo') return `credencial ${credencial.nome}: é do tipo segredo e não vai em cabeçalho nem em pedido HTTP`
+  if (credencial.tipo === 'segredo') return `API ${credencial.nome}: é um segredo de servidor e não vai em cabeçalho nem em pedido HTTP`
   let alvo: URL
   try {
     alvo = new URL(url)
   } catch {
-    return `credencial ${credencial.nome}: o endereço do pedido não vale`
+    return `API ${credencial.nome}: o endereço do pedido não vale`
   }
-  if (alvo.protocol !== 'https:') return `credencial ${credencial.nome}: só vai por https`
+  if (alvo.protocol !== 'https:') return `API ${credencial.nome}: só vai por https`
   if (!hostPermitido(alvo.hostname, credencial.dominios)) {
-    return `credencial ${credencial.nome}: ${alvo.hostname} não está nos domínios dela (${credencial.dominios.join(', ')})`
+    return `API ${credencial.nome}: ${alvo.hostname} não está nos domínios dela (${credencial.dominios.join(', ')})`
   }
   return null
 }
@@ -421,4 +421,4 @@ export function montarCabecalho(credencial: Pick<CredencialGuardada, 'tipo' | 'c
 }
 
 /** Erro padrão de quem cita pelo nome uma credencial que foi apagada (ou renomeada). */
-export const credencialNaoExiste = (nome: string): string => `credencial ${nome} não existe (ela foi apagada ou renomeada em Conexões)`
+export const credencialNaoExiste = (nome: string): string => `API ${nome} não existe (foi apagada ou renomeada em Conexões › APIs)`

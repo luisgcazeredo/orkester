@@ -11,6 +11,8 @@ import { definirFuncoes, lerEstado } from '../../estado/loja'
 export function EditorDeFuncoes() {
   const doEstado = (): Funcao[] => (lerEstado().preferencias.funcoes ?? []).map((f) => ({ ...f }))
   const [lista, setLista] = useState<Funcao[]>(doEstado)
+  // o que está gravado (a loja não avisa daqui): Salvar e Desfazer só acendem quando a lista difere dele
+  const [base, setBase] = useState<Funcao[]>(lista)
   const mudar = (id: string, parcial: Partial<Funcao>): void =>
     setLista((l) => l.map((f) => (f.id === id ? { ...f, ...parcial } : f)))
   // o motor da função é o do preset dela; sem preset, vale o geral (claude) — `ultra` só passa com preset de Codex
@@ -29,17 +31,24 @@ export function EditorDeFuncoes() {
     if (!f.nome.trim()) return 'sem nome'
     if (nomes.filter((n) => n === f.nome.trim().toLowerCase()).length > 1) return 'nome repetido'
     if (!f.prompt.trim()) return 'prompt vazio'
+    if (semMotor(f)) return null // modelo e esforço não valem no PowerShell: o Salvar os limpa
     if (f.modelo !== undefined && !modeloValido(f.modelo)) return 'modelo inválido'
     if (!esforcoOk(f)) return 'esforço não vale para este modelo/motor'
     return null
   }
+  const mudou = JSON.stringify(lista) !== JSON.stringify(base)
+  // função de um preset "Só o PowerShell": modelo e esforço não valem
+  const semMotor = (f: Funcao): boolean => presets.find((p) => p.id === f.preset)?.agente === 'shell'
   const culpada = lista.find((f) => problema(f) !== null)
   const valida = !culpada
   const aviso = culpada ? `${culpada.nome.trim() ? `“${culpada.nome.trim()}”` : `Função ${lista.indexOf(culpada) + 1}`}: ${problema(culpada)}` : null
 
   function salvar(): void {
     if (!valida) return
-    definirFuncoes(lista.map((f) => ({ ...f, nome: f.nome.trim().slice(0, 80), prompt: f.prompt.trim() })))
+    const gravar = lista.map((f) => ({ ...f, nome: f.nome.trim().slice(0, 80), prompt: f.prompt.trim(), ...(semMotor(f) ? { modelo: undefined, esforco: undefined } : {}) }))
+    definirFuncoes(gravar)
+    setLista(gravar)
+    setBase(gravar)
   }
 
   async function escolherPasta(id: string): Promise<void> {
@@ -50,8 +59,12 @@ export function EditorDeFuncoes() {
   return (
     <div className="editor-pagina" data-editor="funcoes">
       <p className="dialogo-texto suave">
-        O prompt vai como primeiro pedido assim que o agente fica pronto. A pasta é opcional: sem ela, vale a do
-        espaço. Os agentes abrem uma função com <code>ork abrir claude --funcao &quot;Nome&quot;</code>.
+        {lista.length === 0
+          ? 'Nenhuma função ainda. Uma função é um papel (ex.: Revisor, Redator) com um prompt que o agente recebe ao abrir. Crie com + Nova função; no Quadro: Terminal › Funções › nome. Um agente sem função funciona do mesmo jeito.'
+          : 'O prompt vai como primeiro pedido assim que o agente fica pronto. A pasta é opcional: sem ela, vale a do espaço.'}
+      </p>
+      <p className="suave funcoes-comando">
+        Agentes abrem com <code>ork abrir claude --funcao &quot;Nome&quot;</code>.
       </p>
       <div className="funcoes">
         {lista.map((f) => (
@@ -66,18 +79,20 @@ export function EditorDeFuncoes() {
               <input
                 className="preset-modelo"
                 value={f.modelo ?? ''}
-                placeholder="modelo"
+                placeholder={semMotor(f) ? '—' : 'padrão do motor'}
                 title="Modelo (ex.: opus, sonnet, gpt-5.6-terra). Vazio: o do comando ou o padrão do motor."
                 spellCheck={false}
+                disabled={semMotor(f)}
                 onChange={(e) => mudar(f.id, { modelo: e.target.value.trim() || undefined })}
               />
               <select
                 className="preset-esforco"
                 value={f.esforco ?? ''}
                 title="Esforço de raciocínio"
+                disabled={semMotor(f)}
                 onChange={(e) => mudar(f.id, { esforco: (e.target.value || undefined) as Esforco | undefined })}
               >
-                <option value="">esforço</option>
+                <option value="">{semMotor(f) ? '—' : 'padrão do motor'}</option>
                 {niveis(f).map((n) => (
                   <option key={n} value={n}>
                     {n}
@@ -115,8 +130,8 @@ export function EditorDeFuncoes() {
             {aviso}
           </span>
         )}
-        <button onClick={() => setLista(doEstado())}>Desfazer alterações</button>
-        <button className="primario" disabled={!valida} onClick={salvar}>
+        <button disabled={!mudou} onClick={() => setLista(base)}>Desfazer alterações</button>
+        <button className="primario" disabled={!valida || !mudou} onClick={salvar}>
           Salvar
         </button>
       </div>

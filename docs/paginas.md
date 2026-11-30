@@ -172,7 +172,7 @@ and the agent does it with its own tools.
    origin folder, how many files and how much they weigh, and each permission in plain words. Click **Adicionar e
    permitir** (add and allow).
 4. **Done.** The icon appears in the page bar on the left. Click it: the page opens inside an app frame with the
-   name, the version, **Ligar a agente…** (link to agent), reload and the shortcut to the permissions.
+   name, the version, **Escolher agentes…** (link to agent), reload and the shortcut to the permissions.
 5. **Changed the code?** Edit the original folder and use **Atualizar da pasta** (update from folder; in Configurações ›
    Conexões › Páginas, on the page's card). See [Updating, switching off and removing](#updating-switching-off-and-removing).
 
@@ -251,8 +251,8 @@ or **Cancelar**); each one can be revoked later.
 | `"recado": true` | see the agents **you** linked to it, send them notes and receive the answers. The agents may act on what they read | mandar recados aos agentes que você ligar a ela — eles podem trabalhar a partir disso |
 | `"rede": ["api.exemplo.com"]` | talk to those hosts over `https` and `wss` (up to 5) | falar com api.exemplo.com: o que ela mostra pode vir de lá e o que ela guarda pode ir para lá |
 | `"local": { "porta": 7788, "caminhos": ["/api/dados"] }` | make a read-only `GET` on `http://127.0.0.1:<porta>` at those paths (1 to 5), through the app. **Shown in red** | ler 127.0.0.1:7788/api/dados… deste PC, só leitura |
-| `"api": [{ "encaixe": "tarefas", "hosts": ["api.exemplo.com"], "escrita": true }]` | **only suggests.** Grants nothing: it says the name the page will call and the hosts it expects, so the acceptance can pre-tick the right API. What the page sees is what **you** tick (see [APIs and MCPs the page sees](#apis-and-mcps-the-page-sees)) | the line "a página chama de 'tarefas'" (the page calls it 'tarefas') next to the API that serves it |
-| `"mcp": [{ "encaixe": "planilhas", "ferramentas": ["ler_planilha"] }]` | **only suggests** the server and the tools, so the acceptance can pre-tick them. What counts is what you tick | the line "a página chama de 'planilhas'" next to the server, and the suggested tools already ticked |
+| `"api": [{ "encaixe": "tarefas", "hosts": ["api.exemplo.com"], "escrita": true }]` | **only suggests.** Grants nothing: it says the name the page will call and the hosts it expects, so the acceptance can pre-tick the right API. What the page sees is what **you** tick (see [APIs and MCPs the page sees](#apis-and-mcps-the-page-sees)) | the line "atende ao pedido "tarefas" da página" (the page calls it 'tarefas') next to the API that serves it |
+| `"mcp": [{ "encaixe": "planilhas", "ferramentas": ["ler_planilha"] }]` | **only suggests** the server and the tools, so the acceptance can pre-tick them. What counts is what you tick | the line "atende ao pedido "planilhas" da página" next to the server, and the suggested tools already ticked |
 
 
 Always, whatever it asks: **1 MB of its own data**. Never: read files, open programs, camera, microphone, location,
@@ -355,7 +355,7 @@ for (const a of r.agentes) console.log(a.nome, a.situacao, a.fila)
 | `id` | the card's id (the same one `recado` expects) |
 | `nome` | the card's name |
 | `motor` | `claude`, `codex` or `shell` |
-| `funcao` | the name of the agent's role, if it has one (e.g. `Maestro`) |
+| `funcao` | the name of the agent's role, if it has one (e.g. `Revisor`) |
 | `situacao` | `livre` (free), `trabalhando` (working), `pergunta` (stopped at a menu or question) or `encerrado` (closed) |
 | `fila` | how many notes wait in its inbox |
 
@@ -369,7 +369,7 @@ in this space** that are alive. It is the list of possible targets for `recado`.
 
 ```js
 const ligados = await orkPagina.agentes()
-if (!ligados.length) mostrarAviso('Link an agent with the "Ligar a agente…" button at the top of the page.')
+if (!ligados.length) mostrarAviso('Link an agent with the "Escolher agentes…" button at the top of the page.')
 ```
 
 Linking and unlinking an agent in the frame fires no event: if the page needs to keep up, check from time to time
@@ -492,7 +492,7 @@ parar()
 | `chamadas demais: espere um pouco` | over 20 per second; space out the calls |
 | `quadro.resumo: no máximo 2 por segundo` (and similar) | use the event instead of polling in a loop |
 | `chamadas demais esperando resposta: espere as anteriores` | more than 8 in flight; wait with `await` |
-| `este agente não está ligado à página` | link it with **Ligar a agente…** in the frame, in this space |
+| `este agente não está ligado à página` | link it with **Escolher agentes…** in the frame, in this space |
 | `o agente não está rodando` | the card was closed; open it again |
 | `recado só vai para agente Claude ou Codex` | a shell terminal does not receive notes |
 | `um recado por agente a cada 10 segundos` / `no máximo 30 recados por hora` | rate limit |
@@ -647,7 +647,7 @@ writes. The page writes only with both: the API allows it **and** you ticked "ta
   does not have shows with no box and out of the count: "a página pede, mas o servidor não tem: fica de fora" (the
   page asks for it, but the server does not have it: left out); if it has not listed any yet, use
   **Testar** in Conexões › MCP. The acceptance waits until each ticked server's tool list has been read.
-- **Manifest suggestions**: next to the API or server that serves one, the line "a página chama de 'eco'" (the page
+- **Manifest suggestions**: next to the API or server that serves one, the line "atende ao pedido "eco" da página" (the page
   calls it 'eco'). A single candidate (same name, an API whose domains cover the suggested hosts, or the only ticked
   server) comes ticked, for reading only: "também escreve" never comes ticked, not even when the suggestion asks to
   write. Two ticked for the same suggestion: the acceptance button turns off, with "marque só uma para 'eco'" (tick only one for 'eco'). A suggestion no API serves: an amber warning "a página vai receber erro ao
@@ -723,9 +723,9 @@ const r = await orkPagina.local.ler('/api/metricas/cpu?ultimos=60')
 
 ## Talking to an agent
 
-1. **Link.** In the page's header, **Ligar a agente…** lists the Claude and Codex agents running in the current
+1. **Link.** In the page's header, **Escolher agentes…** lists the Claude and Codex agents running in the current
    space. Click the ones the page may reach (up to 10 links per page, adding up all spaces). Clicking again unlinks.
-   In Configurações › Conexões › Páginas, the page's card shows **Ligada a** (linked to) with each link. A link is per card and per space.
+   In Configurações › Conexões › Páginas, the page's card shows **Agentes que recebem recados** with each linked agent. A link is per card and per space.
 2. **Send.** `orkPagina.recado(agenteId, texto)`. The agent receives, on its turn:
 
    ```text
@@ -1021,7 +1021,7 @@ async function atualizarDestinos() {
     const atual = $('destino').value
     $('destino').replaceChildren(...ligados.map((a) => Object.assign(document.createElement('option'), { value: a.id, textContent: `${a.nome} (${a.situacao})` })))
     if (ligados.some((a) => a.id === atual)) $('destino').value = atual
-    $('aviso').textContent = ligados.length ? '' : 'Link an agent with the "Ligar a agente…" button at the top.'
+    $('aviso').textContent = ligados.length ? '' : 'Link an agent with the "Escolher agentes…" button at the top.'
   } catch (e) {
     $('aviso').textContent = e.message
   }
@@ -1211,7 +1211,7 @@ void showWhatItSees()
 orkPagina.dados.ler('lista').then((v) => { if (v) { $('lista').value = v; void ler() } })
 ```
 
-At acceptance, the "ClickUp" API already comes ticked, with "a página chama de 'clickup'" (its domains cover the
+At acceptance, the "ClickUp" API already comes ticked, with "atende ao pedido "clickup" da página" (its domains cover the
 suggested host). To create tasks too, the API must be **Lê e escreve** in Conexões › APIs and you tick "também
 escreve" at acceptance or on the page's card; then use `metodo: 'POST'`. The frame's "usa:" then turns red.
 
@@ -1267,7 +1267,7 @@ iniciar().catch((e) => { $('situacao').textContent = e.message })
 ```
 
 At acceptance, tick the server in the **MCPs que esta página enxerga** section: `ler_planilha` already comes ticked,
-and the line "a página chama de 'planilhas'" links the name. If the server changes the tool later, it disappears from
+and the line "atende ao pedido "planilhas" da página" links the name. If the server changes the tool later, it disappears from
 `ferramentas()` until you review it in Conexões › MCP.
 
 ## Debugging
@@ -1334,8 +1334,7 @@ All on the page's card, in **Configurações** › **Conexões** › **Páginas*
 - **APIs e MCPs que esta página enxerga** (APIs and MCPs this page sees): the same two sections as
   the acceptance, with **Guardar APIs e MCPs** (save APIs and MCPs) and **Desfazer** (undo). Ticking, unticking, turning "também escreve" on or
   off and ticking tools take effect on the next call, and the open page is reloaded. The card also shows the
-  manifest's suggestions: ticking an API or a server here gives it `atende` as in the acceptance ("a página chama de
-  …"). An API that was already ticked only gets `atende` if you untick it and tick it again. A deleted API or server shows as
+  manifest's suggestions: ticking an API or a server here gives it `atende` as in the acceptance ("atende ao pedido … da página"). An API that was already ticked only gets `atende` if you untick it and tick it again. A deleted API or server shows as
   "sumiu" (gone), to untick. Below, **Registro de pedidos** (request log).
 - Turning off the master switch takes every page off the bar at once; nothing loads until it is turned on again.
 
@@ -1348,10 +1347,10 @@ of Orkester, it is left untouched and every page stays off until you update the 
 ## Asking an agent to build one
 
 **Through +.** Click **+** → **Pedir a um agente para criar** (ask an agent to build it), describe the page and click
-**Pedir ao Maestro** (ask the Maestro). It becomes a "Criar página: …" item in the space's Kanban, with the delivery
-instructions (folder, manifest, this guide, and that the agent installs nothing), moved to **Com o Maestro** (with
-the Maestro). With no Maestro open in the space, it stays in Demandas, and you drag it to **Com o Maestro** when you
-open one. When the agent gives you the folder path, go back to **+** → **Escolher pasta…**.
+**Pedir a um agente** (ask an agent) and pick which open agent gets it (the same list as **Entregar a…** in the Kanban;
+the space's coordinator, if there is one, comes first). It becomes a "Criar página: …" item in the space's Kanban, with the
+delivery instructions (folder, manifest, this guide, and that the agent installs nothing), delivered to the chosen agent.
+With no agent open in the space, it stays in Demandas, and you use **Entregar a…** on the task when you open one. When the agent gives you the folder path, go back to **+** → **Escolher pasta…**.
 
 **Directly in a terminal.** In a Claude or Codex card, ask something like:
 
@@ -1429,7 +1428,7 @@ For those who want to know what happens underneath:
 2. **+** → **Resumo do espaço** (ready example) → **Adicionar e permitir**. Its code is in
    [`app/exemplos/paginas/resumo-do-espaco/`](../app/exemplos/paginas/resumo-do-espaco/) in the repository: it is a
    good starting point to copy.
-3. In the page's frame, **Ligar a agente…** → pick a Claude or Codex agent of the space.
+3. In the page's frame, **Escolher agentes…** → pick a Claude or Codex agent of the space.
 4. Write a note and send it; ask the agent to answer with `ork pagina responder "Resumo do espaço" "…"`.
 
 **Eco de API** (API echo, 1.9.7). Shows a request through the app without needing any account: it uses httpbin.org, a
@@ -1441,7 +1440,7 @@ for `httpbin.org`, with writing.
    **Token (Bearer)**, a **made-up** value (`eco-token-de-teste-123`: httpbin only echoes) and **Lê e escreve**. (If
    you skip this step, the acceptance offers **Criar API** with `httpbin.org` already filled in.)
 2. **+** → **Eco de API** → **Adicionar** (add). In the **APIs que esta página enxerga** section, "Eco de teste"
-   already comes ticked, with "a página chama de 'eco'", for reading only. Tick **também escreve** (red) and
+   already comes ticked, with "atende ao pedido "eco" da página", for reading only. Tick **também escreve** (red) and
    **Adicionar e permitir**.
 3. On the page: it shows what it sees (`api.disponiveis()`); **Ler (GET)** shows the echoed query; **Escrever (POST)**
    shows the text you sent, sent back; **Ver os cabeçalhos** shows `Bearer •••` (the value never comes back); **Pedir o

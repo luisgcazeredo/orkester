@@ -63,7 +63,7 @@ export const FERRAMENTAS_MCP = {
   kanban: {
     titulo: 'Ler o kanban',
     descricao:
-      'As tarefas do espaço por coluna, com número, etiquetas e quem trabalha em cada uma (e se está livre ou ocupado). Com `numero`, a tarefa inteira: descrição, delegação e últimos comentários.'
+      'As tarefas do espaço por coluna, com número, etiquetas e quem trabalha em cada uma (e se está livre ou ocupado). Com `numero`, a tarefa inteira: descrição, a quem foi entregue e últimos comentários.'
   },
   kanban_criar: {
     titulo: 'Criar uma tarefa no kanban',
@@ -73,7 +73,12 @@ export const FERRAMENTAS_MCP = {
   kanban_mover: {
     titulo: 'Mover uma tarefa',
     descricao:
-      'Leva a tarefa para outra coluna (pelo nome, sem caixa nem acento), no fim ou na posição pedida. Para "Com o Maestro" é delegar: só o usuário, e a demanda vai como pedido ao Maestro do espaço. A coluna final é do usuário e do Maestro.'
+      'Leva a tarefa para outra coluna (pelo nome, sem caixa nem acento), no fim ou na posição pedida. A coluna de delegar (se o espaço tem coordenador) é só do usuário: a demanda vai como pedido ao coordenador do espaço. A coluna final é do usuário e, se houver, do coordenador.'
+  },
+  kanban_entregar: {
+    titulo: 'Entregar uma tarefa a um agente',
+    descricao:
+      'Só do usuário: o agente Claude ou Codex aberto (pelo nome) recebe o pedido completo da tarefa e entra na lista de quem trabalha nela; de Demandas ela vai para Fazendo. Um de cada vez: entregar a outro retira do anterior. `para` "ninguem" retira, e a tarefa volta para onde estava. Entre agentes, use `ork pedir <nome> --tarefa N`.'
   },
   kanban_editar: {
     titulo: 'Editar uma tarefa',
@@ -88,7 +93,7 @@ export const FERRAMENTAS_MCP = {
   kanban_soltar: {
     titulo: 'Tirar alguém de uma tarefa',
     descricao:
-      'Tira um agente da lista de quem trabalha na tarefa. Um agente sai sozinho sem `quem`; tirar outro é só do usuário e do Maestro.'
+      'Tira um agente da lista de quem trabalha na tarefa. Um agente sai sozinho sem `quem`; tirar outro é só do usuário e do coordenador do espaço (se houver).'
   },
   kanban_comentar: {
     titulo: 'Comentar numa tarefa',

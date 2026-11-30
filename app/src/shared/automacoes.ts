@@ -418,7 +418,7 @@ export function prenderAoAlcance(
   if (faca.tipo !== 'recado') return faca
   const resolver = (d: string, oQue: string): string | { erro: string } => {
     const id = d === 'maestro' ? ctx.maestro : d
-    if (!id) return { erro: `${oQue}: não há Maestro aberto neste espaço` }
+    if (!id) return { erro: `${oQue}: não há coordenador aberto neste espaço` }
     if (id !== ctx.agente && !ctx.alcance.has(id)) {
       return { erro: `${oQue}: "${ctx.nome(id)}" não está ligado a você por corda. Automação criada por agente só manda recado a quem o seu \`ork\` alcança (veja \`ork quem\`); nada mudou` }
     }

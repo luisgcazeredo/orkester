@@ -56,7 +56,7 @@ export const SECOES: Array<[string, Array<[string, string]>]> = [
       ['Ctrl + 1', 'Ver tudo'],
       ['Ctrl + K', 'Busca: cartão, andar, espaço ou comando'],
       ['Ctrl + Shift + N', 'Nova janela (outro espaço ao mesmo tempo)'],
-      ['Ctrl + Shift + E', 'Mostra ou esconde o Explorador (barra das pastas)'],
+      ['Ctrl + Shift + E', 'Mostra ou esconde os Arquivos (a barra das pastas)'],
       ['?', 'Esta folha']
     ]
   ]

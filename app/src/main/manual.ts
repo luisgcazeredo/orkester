@@ -49,7 +49,7 @@ Seu contexto é caro e fica poluído com o tempo. Em vez de carregar tudo numa c
   use \`ork sair\`. O \`ork passar\` leva tudo: as sessões que você abriu, todas as suas cordas, os recados parados na
   sua caixa e as entregas que você esperava (quem te devia uma entrega passa a entregá-la a ele). Só dentro do seu
   espaço: o sucessor tem de estar nele, e sessões suas em outro espaço você fecha antes. Se ele falhar, nada
-  mudou: não saia. Recado para um cartão que já fechou vai ao Maestro do espaço; sem Maestro, quem mandou é avisado.
+  mudou: não saia. Recado para um cartão que já fechou vai ao coordenador do espaço, se houver; sem ele, quem mandou é avisado.
 - **Só apague o antigo se ele não for mais trabalhar.** Se ainda há algo que só ele sabe ou faz, ele fica. Na dúvida,
   mantenha os dois e avise o usuário.
 - **Subterminais paralelos:** abra frentes independentes com \`--sem-esperar\`; cada uma devolve com
@@ -116,7 +116,7 @@ Use antes de começar uma frente nova, para o usuário enxergar o trabalho separ
 **Num time que divide a mesma pasta, o dono do cartão é um palpite.** O app vigia a pasta, não o processo:
 ele dá o arquivo novo a quem estiver trabalhando naquele instante, e com dois gravando ao mesmo tempo pode
 errar. Se um arquivo seu foi parar na coluna de outro, ou o contrário, acerte com \`ork arvore dar\` — e se você
-é o maestro, entregue os cartões de quem você fechou ao próximo que for mexer naquilo. O cartão nunca some: é
+coordena o time, entregue os cartões de quem você fechou ao próximo que for mexer naquilo. O cartão nunca some: é
 o histórico do trabalho, e o usuário lê quando quiser.
 
 ## Ler git: \`ork git\`
@@ -262,7 +262,7 @@ ele que você fala dela. Cartão continua sendo o do agente no quadro.
 
 \`\`\`
 ork kanban                               # as tarefas por coluna, com quem trabalha em cada uma e se está livre
-ork kanban ver 12                        # uma tarefa inteira: descrição, delegação e últimos comentários
+ork kanban ver 12                        # uma tarefa inteira: descrição, a quem foi entregue e últimos comentários
 ork kanban ver --para eu                 # só as em que você está (ou --para "Nome", --para ninguem, --etiqueta e)
 ork kanban criar "Revisar o login" --para "Revisor" --etiqueta back --arquivo tarefa.md
 ork kanban pegar 12                      # você entra na lista (cabem vários); de Demandas vai para Fazendo
@@ -274,9 +274,12 @@ ork kanban apagar 12 --confirmar         # vai para a lixeira; a página recuper
 ork kanban pasta 12 "1.9.7"              # põe a tarefa numa pasta (sem o nome, tira); também: criar/editar --pasta P
 \`\`\`
 
-- **Colunas:** Demandas (do usuário: sem \`--coluna\`, a sua tarefa nasce em Fazendo), Com o Maestro (só o usuário
-  põe ali: é delegar), Fazendo, Revisão, Feito. **Feito** é do usuário e do agente de função Maestro; os outros
-  levam a Revisão e comentam o que fizeram.
+- **Colunas:** Demandas (do usuário: sem \`--coluna\`, a sua tarefa nasce em Fazendo), Fazendo, Revisão, Feito. Se o
+  usuário escolheu um **coordenador do espaço** (uma função; é opcional), há também a coluna dele, logo depois de
+  Demandas: só o usuário põe ali, e a demanda vai ao agente dessa função. **Feito** é do usuário (e do coordenador, se
+  houver); os outros levam a Revisão e comentam o que fizeram.
+- **Entregar é do usuário:** pela página ("Entregar a…"), pelo MCP ou pelo \`ork\` dele, ele entrega uma tarefa a um
+  agente, que recebe o pedido completo. Entre agentes, quem pede trabalho é o \`ork pedir <nome> --tarefa N\`.
 - **Atribuir só avisa:** o agente recebe \`[ork · kanban] Tarefa #12 ... atribuída a você\` na caixa de entrada
   (quando estiver livre). Não é pedido de trabalho: quem pede trabalho continua sendo o \`ork pedir\`.
 - Só o kanban do **seu** espaço; quem trabalha é agente Claude ou Codex (shell não pega tarefa).
@@ -294,12 +297,14 @@ ork kanban pasta 12 "1.9.7"              # põe a tarefa numa pasta (sem o nome,
   uma etiqueta, só nas tarefas sem pasta, com "Desfazer". Você não organiza em massa: ponha as etiquetas certas ao
   criar (\`--etiqueta 1.9.7,cliente-a\`, várias pela vírgula) e, se precisar, a pasta de uma tarefa.
 
-### Demandas do usuário (para o Maestro)
+### Tarefas que o usuário te entrega
 
-- A demanda chega como \`[ork · demanda #N do kanban]\`: o usuário a arrastou para Com o Maestro.
-- **Toda delegação leva \`--tarefa N\`:** \`ork pedir "Back" --tarefa 12 --arquivo pedido.md\` ou
+- A tarefa chega como \`[ork · demanda #N do kanban]\`: o usuário a entregou a você ("Entregar a…", ou a coluna do
+  coordenador, se você coordena o espaço). O pedido diz o seu papel nela: fazer, ou distribuir (ou fazer), se você
+  coordena. A fonte é a tarefa (\`ork kanban ver N\`).
+- **Para dividir com outros, toda delegação leva \`--tarefa N\`:** \`ork pedir "Back" --tarefa 12 --arquivo pedido.md\` ou
   \`ork abrir --funcao "Back" --tarefa 12 --arquivo pedido.md\`. O Orkester põe o agente trabalhando na #12 (ela sai de
-  Demandas/Com o Maestro para Fazendo) e abre o pedido com "Tarefa #12 do kanban: …". Assim o usuário vê no kanban,
+  Demandas ou da coluna do coordenador para Fazendo) e abre o pedido com "Tarefa #12 do kanban: …". Assim o usuário vê no kanban,
   no cartão e na página Agentes quem está em quê; agente ocupado sem tarefa aparece na faixa "Ocupados sem tarefa".
   Trabalho que ainda não é tarefa: crie antes (\`ork kanban criar "…"\`, devolve o número) e delegue com ele.
   Tarefa inexistente, na lixeira ou em Feito é recusada e nada é aberto nem pedido.

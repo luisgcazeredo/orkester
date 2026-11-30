@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Lock, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import type { CredencialVisivel, MudancasDaCredencial, TipoDeCredencial } from '../../../../shared/fluxos/credenciais'
 import { avisar, confirmar } from '../../ui/Perguntas'
@@ -65,13 +65,40 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
   const [modo, setModo] = useState<'valor' | 'editar' | null>(null)
   // quem usa a API, lido ao abrir o Editar: o aviso de renomear diz quem para antes do Salvar (null = ainda não sei)
   const [usam, setUsam] = useState<string[] | null>(null)
-  const [erro, setErro] = useState('')
+  const [erro, setErroTexto] = useState('')
+  /** Em que campo do Editar o erro aparece (embaixo dele); null = embaixo, junto dos botões. */
+  const [campoDoErro, setCampoDoErro] = useState<'nome' | 'cabecalho' | 'dominios' | null>(null)
+  const cartaoRef = useRef<HTMLDivElement>(null)
+  const setErro = (texto: string, campo: 'nome' | 'cabecalho' | 'dominios' | null = null): void => {
+    setErroTexto(texto)
+    setCampoDoErro(campo)
+  }
+  // o erro de um campo rola até ele e leva o foco (igual ao formulário de guardar)
+  useEffect(() => {
+    if (!erro || !campoDoErro) return
+    const alvo = cartaoRef.current?.querySelector<HTMLElement>(`[data-campo="${campoDoErro}"] input, [data-campo="${campoDoErro}"] textarea`)
+    alvo?.scrollIntoView({ block: 'nearest' })
+    alvo?.focus()
+  }, [erro, campoDoErro])
+  /** Mexer no campo do erro apaga o erro dele (não espera o próximo envio). */
+  const limparSe = (campo: 'nome' | 'cabecalho' | 'dominios'): void => {
+    if (campoDoErro === campo) setErro('')
+  }
+  const erroSob = (campo: 'nome' | 'cabecalho' | 'dominios') =>
+    erro &&
+    campoDoErro === campo && (
+      <p className="conexoes-erro credencial-erro" role="alert" data-erro-do-campo={campo}>
+        {erro}
+      </p>
+    )
   const [v, setV] = useState({ valor: '', usuario: '', senha: '' })
   const doCartao = () => ({ nome: c.nome, tipo: c.tipo, cabecalho: c.cabecalho ?? '', dominios: c.dominios.join('\n'), soLeitura: c.soLeitura === true })
   const [e, setE] = useState(doCartao)
   const o = oQueE(c)
   const api = ehApi(c)
   const selo = seloDaEscrita(c)
+  /** O que falta para Salvar (a edição não tem valor): o nome, e o nome do cabeçalho no tipo cabeçalho. */
+  const faltaNoEditar = !e.nome.trim() ? `dê um nome ${api ? 'à API' : 'ao segredo'}` : e.tipo === 'cabecalho' && !e.cabecalho.trim() ? 'diga o nome do cabeçalho' : ''
   const aviso = avisoDoRenomear(e.nome.trim() !== c.nome, usam)
 
   const fechar = (): void => {
@@ -95,9 +122,9 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
 
   async function salvarEdicao(): Promise<void> {
     const dominios = dominiosDoFormulario(e)
-    if ('erro' in dominios) return setErro(dominios.erro)
-    if (!e.nome.trim()) return setErro(`Falta: dê um nome ${api ? 'à API' : 'ao segredo'}.`)
-    if (e.tipo === 'cabecalho' && !e.cabecalho.trim()) return setErro('Falta: diga o nome do cabeçalho.')
+    if ('erro' in dominios) return setErro(dominios.erro, 'dominios')
+    if (!e.nome.trim()) return setErro(`Falta: dê um nome ${api ? 'à API' : 'ao segredo'}.`, 'nome')
+    if (e.tipo === 'cabecalho' && !e.cabecalho.trim()) return setErro('Falta: diga o nome do cabeçalho.', 'cabecalho')
     const mudancas: MudancasDaCredencial = {
       nome: e.nome.trim(),
       tipo: e.tipo,
@@ -153,7 +180,7 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
   const tiposDaEdicao: readonly TipoDeCredencial[] = c.tipo === 'basic' ? ['basic'] : c.tipo === 'segredo' ? ['segredo'] : ['bearer', 'cabecalho']
 
   return (
-    <div className="conexoes-cartao" data-credencial={c.id}>
+    <div className="conexoes-cartao" data-credencial={c.id} ref={cartaoRef}>
       <div className="conexoes-cartao-topo">
         <h4 className="conexoes-cartao-titulo">{c.nome}</h4>
         <span className="conexoes-selo neutro">{rotuloDoTipo(c)}</span>
@@ -205,12 +232,16 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
             void salvarEdicao()
           }}
         >
-          <label className="credencial-campo">
+          <label className="credencial-campo" data-campo="nome">
             <span>Nome</span>
-            <input aria-label="Nome" maxLength={80} value={e.nome} onChange={(ev) => setE({ ...e, nome: ev.target.value })} />
+            <input aria-label="Nome" maxLength={80} value={e.nome} onChange={(ev) => {
+                setE({ ...e, nome: ev.target.value })
+                limparSe('nome')
+              }} />
             <span className={`suave credencial-ajuda${api && aviso.perigo ? ' credencial-atencao' : ''}`} data-credencial-aviso-renomear role={api && aviso.perigo ? 'status' : undefined}>
               {api ? aviso.texto : 'O servidor cita o segredo pelo id: mudar o nome não o quebra.'}
             </span>
+            {erroSob('nome')}
           </label>
           {tiposDaEdicao.length > 1 && (
             <label className="credencial-campo">
@@ -219,16 +250,24 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
             </label>
           )}
           {e.tipo === 'cabecalho' && (
-            <label className="credencial-campo">
+            <label className="credencial-campo" data-campo="cabecalho">
               <span>Nome do cabeçalho</span>
-              <input aria-label="Nome do cabeçalho" value={e.cabecalho} onChange={(ev) => setE({ ...e, cabecalho: ev.target.value })} />
+              <input aria-label="Nome do cabeçalho" value={e.cabecalho} onChange={(ev) => {
+                  setE({ ...e, cabecalho: ev.target.value })
+                  limparSe('cabecalho')
+                }} />
+              {erroSob('cabecalho')}
             </label>
           )}
           {!semDominio(e.tipo) && (
-            <label className="credencial-campo">
+            <label className="credencial-campo" data-campo="dominios">
               <span>Domínios</span>
-              <textarea aria-label="Domínios" rows={2} spellCheck={false} value={e.dominios} onChange={(ev) => setE({ ...e, dominios: ev.target.value })} />
-              <span className="suave credencial-ajuda">{dominiosDoTexto(e.dominios).length} domínio(s). Um por linha.</span>
+              <textarea aria-label="Domínios" rows={2} spellCheck={false} value={e.dominios} onChange={(ev) => {
+                  setE({ ...e, dominios: ev.target.value })
+                  limparSe('dominios')
+                }} />
+              <span className="suave credencial-ajuda">{dominiosDoTexto(e.dominios).length} {dominiosDoTexto(e.dominios).length === 1 ? 'domínio' : 'domínios'}. Um por linha.</span>
+              {erroSob('dominios')}
             </label>
           )}
           {api && <EscolhaDaEscrita soLeitura={e.soLeitura} mudar={(soLeitura) => setE({ ...e, soLeitura })} />}
@@ -236,13 +275,13 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
             <button type="button" onClick={fechar}>
               Cancelar
             </button>
-            <button type="submit" className="primario">
+            <button type="submit" className="primario" disabled={!!faltaNoEditar} title={faltaNoEditar ? `Falta: ${faltaNoEditar}` : undefined}>
               Salvar
             </button>
           </div>
         </form>
       )}
-      {erro && (
+      {erro && !campoDoErro && (
         <p className="conexoes-erro" role="alert">
           {erro}
         </p>

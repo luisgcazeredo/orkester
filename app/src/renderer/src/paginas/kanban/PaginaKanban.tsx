@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoDePonteiro } from 'react'
-import { Columns3, FolderTree, MoreHorizontal, Pencil, Plus, Search, Tag, Tags, Trash2, Undo2, X } from 'lucide-react'
-import { mudancasParaDesfazer, type AntesDeOrganizar, type OperacaoDoKanban, type Posicao } from '../../../../shared/kanban'
+import { Columns3, FolderTree, MoreHorizontal, Pencil, Plus, Search, Send, Tag, Tags, Trash2, Undo2, UserCog, X } from 'lucide-react'
+import { mudancasParaDesfazer, type AntesDeOrganizar, type ArquivoDoKanban, type OperacaoDoKanban, type Posicao } from '../../../../shared/kanban'
 import { etiquetasDaColuna, organizacaoInicial, organizarColuna, type PedidoDeOrganizar } from '../../../../shared/kanbanOrganizar'
 import { abrirEspaco, enquadrarNo, usarLoja } from '../../estado/loja'
 import { irParaPagina } from '../../casca/paginas'
@@ -10,10 +10,11 @@ import type { FluxoQueUsa } from '../../../../shared/api'
 import { abrirFluxo } from '../fluxos/pedido'
 import { aoChegarPedidoDePagina, pegarPedidoDoKanban, type PedidoDoKanban } from '../abrir'
 import { acoesDoKanban } from './atalhos'
+import { DialogoCoordenador } from './DialogoCoordenador'
 import { Coluna } from './Coluna'
 import { textoDoOrganizado } from './etiquetas'
 import { gravarEstadoDaPagina, lerEstadoDaPagina, painelQueVale } from './estadoDaPagina'
-import { FILTRO_INICIAL, SEM_PASTA, colunaDoPapel, colunasNaTela, etiquetasEmUso, filtrando as estaFiltrando, posicaoDaSoltura, semCartao as quemSemCartao, soltouNoMesmoLugar, type ColunaNaTela, type FiltroDaPagina } from './filtros'
+import { FILTRO_INICIAL, SEM_PASTA, colunaDoPapel, colunasNaTela, etiquetasEmUso, filtrando as estaFiltrando, funcoesParaCoordenar, posicaoDaSoltura, semCartao as quemSemCartao, soltouNoMesmoLugar, type ColunaNaTela, type FiltroDaPagina } from './filtros'
 import { OcupadosSemTarefa } from './OcupadosSemTarefa'
 import { agruparEmPastas, chaveDaPasta, chaveDoArmazenamento, estaRecolhida, lerRecolhidas, mesmaPasta, ordemNaTela, pastaAtual, pastasEmUso, type Recolhidas } from './pastas'
 import { PainelDaLixeira, PainelDaTarefa } from './PainelDaTarefa'
@@ -24,8 +25,9 @@ import '../../estilos/kanban.css'
 // Kanban (página, 1.9.4): as tarefas do espaço desta janela, em colunas na largura toda. Agentes (`ork kanban`), o MCP
 // e a página mexem no mesmo arquivo pelo processo principal; a página relê quando ele avisa. Palavra: o item é
 // **tarefa**; **cartão** é o do agente no quadro. Arrastar é com eventos de ponteiro (sem dependência nova); pelo
-// teclado, a coluna se troca no painel. O Luís escreve em Demandas ("+ Demanda") e delega arrastando para "Com o
-// Maestro" (o principal acha o Maestro do espaço e põe o pedido na caixa dele; sem Maestro, recusa e nada se move).
+// teclado, a coluna se troca no painel. O usuário escreve em Demandas ("+ Demanda") e entrega a tarefa a um agente
+// pelo "Entregar a…" do painel (1.9.8b). Se o espaço tem coordenador (opcional, ⋯ › "Coordenador do espaço…"),
+// arrastar para a coluna de delegar também entrega a ele; sem o coordenador aberto, o principal recusa e nada se move.
 // O seletor do topo troca o espaço da JANELA (`abrirEspaco`); filtros e painel ficam guardados por espaço
 // (`estadoDaPagina`).
 
@@ -77,7 +79,7 @@ export function Kanban() {
   const espacoId = usarLoja((e) => e.espaco?.id)
   const espacos = usarLoja((e) => e.espacos)
   const emOutras = usarLoja((e) => e.emOutrasJanelas)
-  const { leitura, erro: erroDeLeitura, aplicar } = usarKanban(espacoId)
+  const { leitura, erro: erroDeLeitura, aplicar, reler } = usarKanban(espacoId)
   // F1: filtros e painel de cada espaço, guardados na memória da janela (voltar do Quadro ou de outro espaço os traz)
   const [filtro, setFiltro] = useState<FiltroDaPagina>(() => (espacoId ? lerEstadoDaPagina(espacoId).filtro : FILTRO_INICIAL))
   const [painel, setPainel] = useState<number | 'lixeira' | null>(() => (espacoId ? lerEstadoDaPagina(espacoId).painel : null))
@@ -87,6 +89,9 @@ export function Kanban() {
   // coluna e a 1ª abertura); `antes` vazio = só o texto, sem Desfazer
   const [recolhidas, setRecolhidas] = useState<Recolhidas>(() => lerRecolhidasDoEspaco(espacoId))
   const [desfazer, setDesfazer] = useState<{ antes: AntesDeOrganizar[]; texto: string } | null>(null)
+  // 1.9.8b: o aviso "#N entregue a X · Desfazer" (Desfazer = Retirar) e o diálogo do coordenador
+  const [entregue, setEntregue] = useState<{ numero: number; nome: string } | null>(null)
+  const [escolhendoCoordenador, setEscolhendoCoordenador] = useState(false)
   const espacoAtual = useRef(espacoId)
   espacoAtual.current = espacoId
   /** Espaços em que esta janela já mandou a organização da 1ª abertura (uma vez; a marca no arquivo vale para as outras). */
@@ -100,6 +105,8 @@ export function Kanban() {
     setDemandaAberta(false)
     setRecolhidas(lerRecolhidasDoEspaco(espacoId))
     setDesfazer(null)
+    setEntregue(null)
+    setEscolhendoCoordenador(false)
   }
   useEffect(() => {
     if (espacoId && espacoId === espacoDoEstado) gravarEstadoDaPagina(espacoId, { filtro, painel: typeof painel === 'number' ? painel : null })
@@ -111,9 +118,23 @@ export function Kanban() {
   const apertado = useRef<{ numero: number; x: number; y: number; dx: number; dy: number; largura: number; id: number } | null>(null)
 
   const arquivo = leitura?.arquivo
+  // a última leitura desenhada: o menu da coluna cai nela se a releitura perder para uma gravação (o `arquivo` da
+  // função que abriu o menu é o do render de antes)
+  const ultimoArquivo = useRef(arquivo)
+  ultimoArquivo.current = arquivo
   const agentes = useMemo(() => leitura?.agentes ?? [], [leitura])
   const maestro = leitura?.maestro ?? null
+  const coordenador = leitura?.coordenador ?? null
+  const naFila = useMemo(() => leitura?.naFila ?? [], [leitura])
   const podeEditar = !!leitura && !leitura.soLeitura
+  // a função de cada cartão do espaço (térreo e andares): a leitura do kanban não traz, o Quadro sabe
+  const espaco = usarLoja((e) => e.espaco)
+  const funcoesGuardadas = usarLoja((e) => e.preferencias.funcoes)
+  const funcaoDe = useMemo(() => {
+    const mapa = new Map<string, string>()
+    for (const plano of espaco ? [espaco, ...espaco.andares] : []) for (const n of plano.nos) if (n.tipo === 'terminal' && n.funcao) mapa.set(n.id, n.funcao)
+    return (id: string): string | undefined => mapa.get(id)
+  }, [espaco])
   const entrada = arquivo ? colunaDoPapel(arquivo, 'entrada') : undefined
   // `agora` anda com as leituras (o "Feito com mais de 7 dias" não precisa de relógio próprio)
   useEffect(() => setAgora(Date.now()), [leitura])
@@ -274,8 +295,8 @@ export function Kanban() {
       const pasta = alvo.pasta && !(tarefa?.pasta && mesmaPasta(tarefa.pasta, alvo.pasta)) ? alvo.pasta : undefined
       const igual = todas.includes(a.numero) && soltouNoMesmoLugar(todas, a.numero, posicao)
       void (async () => {
-        // para "Com o Maestro" a soltura é a delegação: sem Maestro, o principal recusa e a tarefa fica onde estava
-        if (!igual && !(await pedir({ tipo: 'mover', numero: a.numero, coluna: coluna.id, posicao }, coluna.papel === 'delegar' ? 'Delegar ao Maestro' : 'Mover tarefa'))) return
+        // para a coluna de delegar a soltura é a entrega ao coordenador: sem ele aberto, o principal recusa e a tarefa fica
+        if (!igual && !(await pedir({ tipo: 'mover', numero: a.numero, coluna: coluna.id, posicao }, coluna.papel === 'delegar' ? 'Entregar ao coordenador' : 'Mover tarefa'))) return
         if (pasta) await pedir({ tipo: 'editar', numero: a.numero, pasta }, 'Pôr na pasta')
       })()
     }
@@ -363,11 +384,13 @@ export function Kanban() {
         desligado: !podeEditar || arquivo.colunas.length <= 1,
         submenu: arquivo.colunas.map((c) => {
           const n = arquivo.tarefas.filter((t) => t.coluna === c.id).length
-          // Demandas, Com o Maestro e Revisão têm papel: renomeiam, mas não se apagam
+          // as colunas com papel (Demandas, a de delegar, Revisão) renomeiam, mas não se apagam
           const rotulo = c.papel ? `${c.nome} (fixa: só renomeia)` : n ? `${c.nome} (${n}: mova antes)` : c.nome
           return { rotulo, perigo: true, desligado: n > 0 || !!c.papel, acao: () => void apagarColuna(c.id, c.nome) }
         })
       },
+      { separador: true },
+      { rotulo: 'Coordenador do espaço…', icone: UserCog, desligado: !podeEditar, acao: () => setEscolhendoCoordenador(true) },
       { separador: true },
       { rotulo: `Lixeira (${arquivo.lixeira.length})`, icone: Trash2, acao: () => setPainel('lixeira') }
     ]
@@ -375,10 +398,10 @@ export function Kanban() {
   }
 
   // ---------- organizar em pastas (menu ⋯ de cada coluna, 1.9.7) ----------
-  // aplica na hora, sem prévia, só nas tarefas SEM pasta, numa gravação; o aviso traz o Desfazer
-  const organizar = async (c: ColunaNaTela, pedido: PedidoDeOrganizar): Promise<void> => {
-    if (!arquivo) return
-    const { operacao, resumo } = organizarColuna(arquivo, c.id, pedido)
+  // aplica na hora, sem prévia, só nas tarefas SEM pasta, numa gravação; o aviso traz o Desfazer. `base`: o arquivo
+  // lido ao abrir o menu (o da tela pode ser de antes de uma mudança por agente ou API)
+  const organizar = async (base: ArquivoDoKanban, c: ColunaNaTela, pedido: PedidoDeOrganizar): Promise<void> => {
+    const { operacao, resumo } = organizarColuna(base, c.id, pedido)
     if (!operacao.mudancas.length) {
       const qual = pedido.regra === 'versao' ? 'etiqueta de versão' : pedido.etiqueta ? `a etiqueta "${pedido.etiqueta}"` : 'etiqueta'
       return setDesfazer({ antes: [], texto: `Nada a organizar em ${c.nome}: nenhuma tarefa sem pasta com ${qual}.` })
@@ -388,38 +411,48 @@ export function Kanban() {
     const antes = r.antes ?? []
     // o destino é o que a gravação fez de fato (as pastas da maior para a menor, como no resumo); sem pastas = sem rolar
     const destinos = resumo.map((x) => x.pasta).filter((p) => antes.some((a) => a.depois.pasta && mesmaPasta(a.depois.pasta, p)))
-    setDesfazer({ antes, texto: textoDoOrganizado(antes.length, null, destinos) })
+    setDesfazer({ antes, texto: textoDoOrganizado(antes.length, null, destinos, c.nome) })
     if (destinos.length) {
       definirPastas(c.id, destinos, false)
       setRolarPara({ coluna: c.id, pasta: destinos[0] })
     }
   }
-  const abrirMenuDaColuna = (c: ColunaNaTela, x: number, y: number): void => {
-    if (!arquivo) return
-    const lista = etiquetasDaColuna(arquivo.tarefas, c.id)
+  const abrirMenuDaColuna = async (c: ColunaNaTela, x: number, y: number): Promise<void> => {
+    // relê antes de montar: o menu mostra o estado de agora, não o da última leitura (3 s) nem o de antes de uma API
+    const lido = await reler()
+    const base = lido?.arquivo ?? ultimoArquivo.current
+    if (!base) return
+    const lista = etiquetasDaColuna(base.tarefas, c.id)
     const itens: ItemMenu[] = []
     // "por versão" só existe onde há versão
-    if (lista.some((e) => e.versao)) itens.push({ rotulo: 'Organizar por versão', icone: FolderTree, desligado: !podeEditar, acao: () => void organizar(c, { regra: 'versao' }) })
+    if (lista.some((e) => e.versao)) itens.push({ rotulo: 'Organizar por versão', icone: FolderTree, desligado: !podeEditar, acao: () => void organizar(base, c, { regra: 'versao' }) })
     // o número do submenu é o que o clique move: só as tarefas SEM pasta; as que já estão em pasta ficam desligadas
     const soltas = lista.filter((e) => e.semPasta > 0)
     const jaEmPastas = lista.filter((e) => e.semPasta === 0)
     itens.push(
-      { rotulo: lista.length ? 'Uma pasta para cada etiqueta' : 'Uma pasta para cada etiqueta (nenhuma nesta coluna)', icone: Tags, desligado: !podeEditar || !soltas.length, acao: () => void organizar(c, { regra: 'etiquetas' }) },
+      {
+        // apagado, diz por quê (U21)
+        rotulo: !lista.length ? 'Uma pasta para cada etiqueta (nenhuma nesta coluna)' : !soltas.length ? 'Uma pasta para cada etiqueta (todas já estão em pastas)' : 'Uma pasta para cada etiqueta',
+        icone: Tags,
+        desligado: !podeEditar || !soltas.length,
+        acao: () => void organizar(base, c, { regra: 'etiquetas' })
+      },
       {
         rotulo: 'Juntar numa pasta',
         icone: Tag,
         desligado: !podeEditar || !lista.length,
         submenu: [
-          ...soltas.map((e) => ({ rotulo: `${e.etiqueta} (${e.semPasta})`, acao: () => void organizar(c, { regra: 'etiquetas', etiqueta: e.etiqueta }) })),
+          ...soltas.map((e) => ({ rotulo: `${e.etiqueta} (${e.semPasta})`, acao: () => void organizar(base, c, { regra: 'etiquetas', etiqueta: e.etiqueta }) })),
           ...jaEmPastas.map((e) => ({ rotulo: `${e.etiqueta} (já em pastas)`, desligado: true }))
         ]
       }
     )
     if (c.final) {
-      const ligado = arquivo.organizarAuto !== false
+      const ligado = base.organizarAuto !== false
+      // U21: um item com marca (✓ = ligado), não uma frase-botão
       itens.push(
         { separador: true },
-        { rotulo: `Organizar sozinho por versão: ${ligado ? 'ligado (desligar)' : 'desligado (ligar)'}`, desligado: !podeEditar, acao: () => void pedir({ tipo: 'organizarAuto', ligado: !ligado }, 'Organizar sozinho por versão') }
+        { rotulo: 'Organizar sozinho por versão', marcado: ligado, desligado: !podeEditar, acao: () => void pedir({ tipo: 'organizarAuto', ligado: !ligado }, 'Organizar sozinho por versão') }
       )
     }
     abrirMenu(x, y, itens)
@@ -445,6 +478,24 @@ export function Kanban() {
       ]
     })
     if (r.botao === 'esvaziar') void pedir({ tipo: 'esvaziar' }, 'Lixeira')
+  }
+
+  /** Grava o coordenador pelo principal; o resultado aparece no aviso do topo. Devolve o erro, ou null. */
+  const salvarCoordenador = async (funcao: string | null): Promise<string | null> => {
+    if (!espacoId) return 'nenhum espaço aberto nesta janela'
+    try {
+      const r = await window.ork.kanban.coordenador(espacoId, funcao)
+      if (!r.ok) return r.erro
+      setDesfazer({ antes: [], texto: r.texto })
+      return null
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e)
+    }
+  }
+
+  const retirarEntregue = async (): Promise<void> => {
+    if (!entregue) return
+    if (await pedir({ tipo: 'entregar', numero: entregue.numero, para: 'ninguem' }, 'Retirar')) setEntregue(null)
   }
 
   const irAoCartao = (id: string): void => {
@@ -607,6 +658,23 @@ export function Kanban() {
           </button>
         </p>
       )}
+      {entregue && (
+        <p className="kanban-organizado kanban-entregue" role="status" data-aviso-entregue={entregue.numero}>
+          <Send size={14} aria-hidden />
+          <span>
+            #{entregue.numero} entregue a {entregue.nome}
+          </span>
+          {podeEditar && (
+            <button type="button" className="kanban-botao" data-acao="desfazer-entrega" title="Retira a tarefa (volta para onde estava)" onClick={() => void retirarEntregue()}>
+              <Undo2 size={14} aria-hidden /> Desfazer
+            </button>
+          )}
+          <span className="espaco-flex" />
+          <button type="button" className="kanban-icone" aria-label="Fechar o aviso" title="Fechar" data-acao="fechar-aviso-entregue" onClick={() => setEntregue(null)}>
+            <X size={14} />
+          </button>
+        </p>
+      )}
       {erroDeLeitura && (
         <p className="kanban-aviso" role="alert">
           Não consegui ler o kanban: {erroDeLeitura}
@@ -631,10 +699,12 @@ export function Kanban() {
               coluna={c}
               agentes={agentes}
               maestro={maestro}
+              coordenador={coordenador}
+              naFila={naFila}
               filtrando={filtrando}
               aberta={typeof painel === 'number' ? painel : null}
               arrastada={arrasto?.numero ?? null}
-              // sem Maestro, "Com o Maestro" não acende: soltar ali só traz o aviso
+              // sem o coordenador aberto, a coluna de delegar não acende: soltar ali só traz o aviso
               vaga={arrasto?.alvo?.coluna === c.id && !(c.papel === 'delegar' && !maestro) ? arrasto.alvo.indice : null}
               podeEditar={podeEditar}
               demandaAberta={demandaAberta}
@@ -647,7 +717,7 @@ export function Kanban() {
               recolhidas={recolhidas}
               buscando={buscando}
               aoAlternarPasta={alternarPasta}
-              aoMenu={arquivo ? (x, y) => abrirMenuDaColuna(c, x, y) : undefined}
+              aoMenu={arquivo ? (x, y) => void abrirMenuDaColuna(c, x, y) : undefined}
             />
           ))}
         </div>
@@ -662,18 +732,30 @@ export function Kanban() {
             fechar={() => setPainel(null)}
             irAoCartao={irAoCartao}
             pastas={pastas}
+            maestro={maestro}
+            naFila={naFila}
+            funcaoDe={funcaoDe}
+            aoEntregar={(numero, nome) => setEntregue({ numero, nome })}
           />
         )}
         {painel === 'lixeira' && arquivo && <PainelDaLixeira arquivo={arquivo} podeEditar={podeEditar} aplicar={aplicar} esvaziar={() => void esvaziarLixeira()} fechar={() => setPainel(null)} />}
       </div>
+
+      {escolhendoCoordenador && (
+        <DialogoCoordenador
+          atual={coordenador}
+          funcoes={funcoesParaCoordenar((funcoesGuardadas ?? []).map((f) => f.nome), coordenador)}
+          aoSalvar={salvarCoordenador}
+          aoFechar={() => setEscolhendoCoordenador(false)}
+        />
+      )}
 
       {arrasto && arrastada && (
         <div className="kanban-fantasma" style={{ left: arrasto.x - arrasto.dx, top: arrasto.y - arrasto.dy, width: arrasto.largura }} aria-hidden>
           <TarefaNoKanban
             tarefa={arrastada}
             agentes={agentes}
-            maestro={maestro}
-            delegar={arquivo?.colunas.find((c) => c.id === arrastada.coluna)?.papel === 'delegar'}
+            naFila={naFila}
             aberta={false}
             arrastando={false}
             fantasma

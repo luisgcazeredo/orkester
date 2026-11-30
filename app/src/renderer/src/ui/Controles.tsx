@@ -159,17 +159,17 @@ function PainelContexto() {
     <div className="contexto-caixa" ref={caixa}>
       {aberto && (
         <section className="painel-contexto" aria-label="Contexto dos terminais">
-          <header>Contexto deste espaço</header>
+          <header>Memória usada por agente (contexto)</header>
           {terminais.length ? (
             terminais.map((terminal) => {
               const Icone = ICONE_AGENTE[terminal.agente]
-              const titulo = terminal.contexto === null ? 'O cliente não mostrou um rodapé de contexto legível.' : `${terminal.contexto}% restante`
+              const titulo = terminal.agente === 'shell' ? 'Um terminal comum (PowerShell) não tem memória de contexto.' : terminal.contexto === null ? 'O cliente não mostrou um rodapé de contexto legível.' : `${terminal.contexto}% restante`
               return (
                 <button className="contexto-terminal" key={terminal.id} title={titulo} onClick={() => enquadrarNo(terminal.id)}>
                   <Icone size={15} style={{ color: COR_AGENTE[terminal.agente] }} />
                   <span className="contexto-nome">{terminal.nome}</span>
                   <span className={`contexto-situacao ${terminal.situacao}`}>{terminal.situacao}</span>
-                  <span className="contexto-valor">{terminal.contexto === null ? '—' : `${terminal.contexto}%`}</span>
+                  <span className="contexto-valor">{terminal.agente === 'shell' ? 'não se aplica' : terminal.contexto === null ? '—' : `${terminal.contexto}%`}</span>
                   <span className="contexto-barra" aria-hidden="true">
                     <span style={{ width: `${terminal.contexto ?? 0}%` }} />
                   </span>

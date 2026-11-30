@@ -1,19 +1,26 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as EventoDePonteiro } from 'react'
-import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, FolderOpen, MoreHorizontal, Plus } from 'lucide-react'
 import type { AgenteDoKanban, Tarefa } from '../../../../shared/kanban'
-import { textoDoMaestro, type ColunaNaTela, type MaestroDaLeitura } from './filtros'
+import { DEMANDAS_VAZIA, textoDoCoordenador, type ColunaNaTela, type MaestroDaLeitura } from './filtros'
 import { agruparEmPastas, estaRecolhida, mesmaPasta, pastaAtual, type Recolhidas } from './pastas'
 import { TarefaNoKanban } from './TarefaNoKanban'
 
 // Uma coluna: cabeçalho com nome e contagem (duplo clique renomeia), as tarefas que passam nos filtros e, durante um
 // arrasto que passa por ela, a vaga onde a tarefa vai cair. A coluna de entrada (Demandas) tem no topo o campo
-// "+ Demanda": Enter cria e o campo continua aberto para a próxima, Esc fecha. A de delegar (Com o Maestro) diz no
-// cabeçalho se há Maestro e como ele está; sem Maestro, ela não acende no arrasto.
+// "+ Demanda": Enter cria e o campo continua aberto para a próxima, Esc fecha; vazia, ensina o próximo passo. A de
+// delegar (a do coordenador do espaço, se ele tem um) diz no cabeçalho quem coordena e como está, que a função não está
+// aberta ou que o espaço está sem coordenador; sem o coordenador aberto, ela não acende no arrasto. Pasta aberta: ícone
+// no cabeçalho e as tarefas dela com uma borda à esquerda.
 
 interface Props {
   coluna: ColunaNaTela
   agentes: readonly AgenteDoKanban[]
+  /** O cartão vivo do coordenador (leitura). */
   maestro: MaestroDaLeitura | null
+  /** A função que coordena o espaço (leitura); null = o espaço não tem coordenador. */
+  coordenador: string | null
+  /** As tarefas com o pedido da entrega ainda na caixa de quem recebe. */
+  naFila: readonly number[]
   filtrando: boolean
   aberta: number | null
   /** Número da tarefa sendo arrastada (de qualquer coluna). */
@@ -111,8 +118,7 @@ export function Coluna(p: Props) {
         <TarefaNoKanban
           tarefa={t}
           agentes={agentes}
-          maestro={maestro}
-          delegar={delegar}
+          naFila={p.naFila}
           aberta={aberta === t.numero}
           arrastando={arrastada === t.numero}
           aoApertar={aoApertar}
@@ -165,9 +171,14 @@ export function Coluna(p: Props) {
         )}
       </header>
       {delegar && (
-        <p className={`kanban-coluna-maestro ${maestro ? `situacao-${maestro.situacao ?? 'desconhecida'}` : 'sem-maestro'}`} data-maestro={maestro ? 'sim' : 'nao'}>
+        <p
+          className={`kanban-coluna-maestro ${maestro ? `situacao-${maestro.situacao ?? 'desconhecida'}` : 'sem-maestro'}`}
+          data-maestro={maestro ? 'sim' : 'nao'}
+          data-coordenador={maestro ? 'aberto' : p.coordenador ? 'fechado' : 'nenhum'}
+          title={p.coordenador ? `Coordenador do espaço: a função "${p.coordenador}"` : 'Escolha um coordenador no ⋯ do Kanban, ou use "Entregar a…" na tarefa'}
+        >
           {maestro && <span className="kanban-ponto" aria-hidden />}
-          {textoDoMaestro(maestro)}
+          {textoDoCoordenador(maestro, p.coordenador)}
         </p>
       )}
       {entrada &&
@@ -194,15 +205,16 @@ export function Coluna(p: Props) {
                 onClick={() => p.aoAlternarPasta(coluna.id, g.nome, !recolhida)}
               >
                 {recolhida ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+                {recolhida ? <Folder size={13} aria-hidden className="kanban-pasta-icone" /> : <FolderOpen size={13} aria-hidden className="kanban-pasta-icone" />}
                 <span className="kanban-pasta-nome">{g.nome}</span>
                 <span className="kanban-pasta-contagem">{g.tarefas.length}</span>
               </button>
-              {!recolhida && g.tarefas.map(desenhar)}
+              {!recolhida && <div className="kanban-pasta-tarefas">{g.tarefas.map(desenhar)}</div>}
             </div>
           )
         })}
         {vaga !== null && vaga >= restantes && <div className="kanban-vaga" aria-hidden />}
-        {!coluna.visiveis.length && vaga === null && <p className="kanban-coluna-vazia suave">{coluna.todas.length ? 'Nada com esses filtros.' : 'Vazia.'}</p>}
+        {!coluna.visiveis.length && vaga === null && <p className="kanban-coluna-vazia suave">{coluna.todas.length ? 'Nada com esses filtros.' : entrada ? DEMANDAS_VAZIA : 'Vazia.'}</p>}
       </div>
     </section>
   )

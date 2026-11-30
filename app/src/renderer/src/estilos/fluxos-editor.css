@@ -211,6 +211,10 @@
   border-left-color: var(--entrou);
 }
 
+.ed-aviso.tom-atencao {
+  border-left-color: var(--atencao);
+}
+
 .ed-aviso.tom-perigo {
   border-left-color: var(--perigo);
 }
@@ -616,9 +620,14 @@
 }
 
 .ed-busca-textos .suave {
+  display: -webkit-box;
   overflow: hidden;
   font-size: 11.5px;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ed-campo-nota code {
   white-space: nowrap;
 }
 

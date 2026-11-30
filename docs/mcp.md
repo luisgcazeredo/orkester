@@ -95,10 +95,11 @@ a window; with several open, it refuses and lists them.
 | `importar_catalogo` | `pasta`, `espaco?` | Turns the `.md` sheets of a folder into roles — the same format as `ork catalogo importar`, described in [`ork.md`](ork.md). Updates by name instead of duplicating; never deletes. |
 | `kanban` | `numero?`, `coluna?`, `responsavel?`, `etiqueta?`, `espaco?` | The tasks by column, with number, labels and who works on each. With `numero`, the whole task. |
 | `kanban_criar` | `titulo`, `descricao?`, `coluna?`, `responsavel?`, `etiquetas?`, `pasta?`, `espaco?` | Creates a task and returns its number (#N). Without `coluna`, the user creates it in Demandas and an agent in Fazendo. With `pasta` (folder, up to 40 characters), it is born inside a folder of the column. |
-| `kanban_mover` | `numero`, `coluna`, `posicao?` (`topo` · `fim` · N), `espaco?` | Moves the task to another column. Moving to Com o Maestro is delegating (the user only); the final column belongs to the user and the Maestro. |
+| `kanban_mover` | `numero`, `coluna`, `posicao?` (`topo` · `fim` · N), `espaco?` | Moves the task to another column. Moving to the delegate column is delivering to the coordinator (the user only); the final column belongs to the user and the coordinator. |
 | `kanban_editar` | `numero`, `titulo?`, `descricao?`, `etiquetas?`, `pasta?`, `espaco?` | Changes title, description, labels (`+a,-b` adds and removes) or folder (`""` takes the task out of its folder). |
 | `kanban_atribuir` | `numero`, `responsavel`, `espaco?` | Puts an agent on the task's list of workers and tells it in its inbox (`ninguem` empties it). |
 | `kanban_soltar` | `numero`, `quem?`, `espaco?` | Takes an agent off the list. |
+| `kanban_entregar` | `numero`, `para`, `espaco?` | Only the user: delivers the task to an agent (`ninguem` takes it back; from Demandas it goes to Fazendo, or to the coordinator's column when delivered to it). Same rules as `ork kanban entregar`. |
 | `kanban_comentar` | `numero`, `texto`, `espaco?` | Comments on the task. |
 | `kanban_apagar` | `numero`, `confirmar: true`, `espaco?` | Sends the task to the bin (the Kanban page restores it). |
 | `fluxo_ver` | `nome?`, `json?`, `espaco?` | Without `nome`, the space's flows: on or off, triggers and the last run. With `nome`, one whole flow; with `json: true`, the JSON that `fluxo_criar` and `fluxo_editar` take. A credential shows only by name. |

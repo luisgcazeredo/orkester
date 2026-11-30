@@ -13,7 +13,8 @@ import { aceitaColagem, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marca
 import { esperar, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { fecharPelaJanela } from './respostaDaJanela'
 import { emitir } from './eventosDeAutomacao'
-import { escolherMaestro } from '../shared/kanban'
+// ciclo de propósito (o kanban importa a caixa daqui): `maestroDo` só é chamado depois de tudo carregado
+import { maestroDo } from './kanban'
 
 const TEMPO_PADRAO = 100
 const TEMPO_MAX = 3600
@@ -291,18 +292,8 @@ export const caixa = criarCaixa({
   },
   fechadoDeProposito,
   espacoDe: (id) => sessaoPorId(id)?.espacoId ?? null,
-  // a mesma regra do kanban (`maestroDo`), sem importar o kanban (ele importa a caixa daqui)
-  maestroDe: (espacoId) =>
-    escolherMaestro(
-      sessoesDoEspaco(espacoId).map((s) => ({
-        id: s.id,
-        nome: s.espec.nome,
-        funcao: s.espec.funcao,
-        criadoPor: s.espec.criadoPor,
-        agente: s.espec.agente,
-        vivo: !!s.processo && !s.fim
-      }))
-    )?.id ?? null,
+  // o coordenador do espaço, pela mesma função do kanban (lê a função do espaço; sem coordenador, ninguém)
+  maestroDe: (espacoId) => maestroDo(espacoId)?.id ?? null,
   shell: (id) => sessaoPorId(id)?.espec.agente === 'shell',
   tela: async (id, linhas) => {
     const s = sessaoPorId(id)

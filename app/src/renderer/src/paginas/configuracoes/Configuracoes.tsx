@@ -119,7 +119,7 @@ function Geral() {
           <Cartao titulo="Quadro" icone={<LayoutGrid size={15} />} dado="quadro">
             <label className="config-chave" data-config-linhas>
               <input type="checkbox" role="switch" checked={linhas} onChange={alternarLinhasDoCodigo} />
-              <span>Linhas entre o agente e os cartões de código dele</span>
+              <span>Linhas entre o agente e os visores dele</span>
             </label>
             <p className="suave">É a mesma opção "Mostrar as linhas até os visores" do menu do código do terminal.</p>
           </Cartao>
@@ -134,7 +134,7 @@ function Geral() {
           {temPaginas && (
             <Cartao titulo="Páginas próprias" icone={<AppWindow size={15} />} dado="paginas">
               <p data-config-paginas={lista ? (lista.ligadas ? 'ligadas' : 'desligadas') : undefined}>
-                {!lista ? 'Lendo…' : lista.ligadas ? `Ligadas · ${lista.paginas.length} instalada(s)` : 'Desligadas'}
+                {!lista ? 'Lendo…' : lista.ligadas ? `Ligadas · ${lista.paginas.length === 1 ? '1 instalada' : `${lista.paginas.length} instaladas`}` : 'Desligadas'}
               </p>
               <button type="button" className="config-link" onClick={() => abrirConfiguracoes('conexoes', 'paginas')}>
                 Ligar, desligar e rever permissões em Conexões › Páginas <ArrowRight size={13} />
@@ -152,9 +152,24 @@ const ATALHOS_DAS_PAGINAS: Array<[string, Array<[string, string]>]> = [
   [
     'Kanban',
     [
-      ['N', 'Nova tarefa'],
+      ['N', 'Nova demanda'],
       ['/', 'Busca'],
       ['Esc', 'Fecha o painel da tarefa (num campo, o primeiro Esc só tira o foco)']
+    ]
+  ],
+  [
+    'Fluxos',
+    [
+      ['Ctrl + S', 'Salva o fluxo (vale até com o foco num campo)'],
+      ['Tab, N ou duplo clique no fundo', 'Abre a busca de nós'],
+      ['Duplo clique ou Enter num nó', 'Abre o painel do nó'],
+      ['Delete', 'Apaga o nó ou a ligação selecionada'],
+      ['F2', 'Renomeia o nó selecionado'],
+      ['Ctrl + C / V', 'Copia e cola nós (também entre fluxos)'],
+      ['Ctrl + Z / Ctrl + Y', 'Desfaz / refaz'],
+      ['Ctrl + A', 'Seleciona todos os nós'],
+      ['1', 'Enquadra o desenho na tela'],
+      ['Esc', 'Fecha o painel ou a busca']
     ]
   ],
   [

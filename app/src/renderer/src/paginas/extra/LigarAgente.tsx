@@ -68,7 +68,7 @@ export function LigarAgente({ pagina }: { pagina: PaginaInstalada }) {
   return (
     <div className="extra-ligar" ref={caixa}>
       <button type="button" className="extra-botao" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} data-ligar-agente={pagina.id}>
-        <Link2 size={13} /> Ligar a agente…
+        <Link2 size={13} /> Escolher agentes…
       </button>
       {aberto && (
         <div className="extra-ligar-lista" role="dialog" aria-label={`Ligar "${pagina.nome}" a um agente`}>

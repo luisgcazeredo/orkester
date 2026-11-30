@@ -61,7 +61,7 @@ still the permission.
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | reads git in your own folder, through the app; nothing that writes. See [Reading git](#reading-git) |
 | `ork limpar <name>` | clears the session's context (`/clear` on Claude, `/new` on Codex) |
 | `ork fechar <name>` | closes a session **you** opened; what it opened is handed to you |
-| `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's Maestro instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
+| `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's coordinator instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
 | `ork sair` | closes your own card; with `--com-as-minhas`, takes the tree you opened with it |
 
 Options for `ork abrir`:
@@ -224,12 +224,13 @@ goes into each task's history.
 |---|---|
 | `ork kanban [ver] [--coluna C] [--para Name\|eu\|ninguem] [--etiqueta e]` | the tasks by column, with who works on each; `ork kanban ver 12` shows #12 in full |
 | `ork kanban criar "Title" [--descricao T \| --arquivo f.md] [--coluna C] [--para Name] [--etiqueta a,b] [--pasta P]` | creates a task; without `--coluna`, it starts in Fazendo (Demandas belongs to the user); with `--pasta`, it starts inside a folder of the column |
-| `ork kanban pegar <n>` | you join the list of who works on it; from Demandas or Com o Maestro it moves to Fazendo |
-| `ork kanban soltar <n> [Name]` | you leave the list (removing someone else: only the Maestro and the user) |
-| `ork kanban mover <n> "Column" [--posicao topo\|fim\|N]` | moves it to another column; Com o Maestro belongs to the user, the final column to the user and the Maestro |
+| `ork kanban pegar <n>` | you join the list of who works on it; from Demandas or from the delegate column it moves to Fazendo |
+| `ork kanban soltar <n> [Name]` | you leave the list (removing someone else: only the coordinator and the user) |
+| `ork kanban mover <n> "Column" [--posicao topo\|fim\|N]` | moves it to another column; the delegate column belongs to the user, the final column to the user and the coordinator |
 | `ork kanban editar <n> [--titulo T] [--descricao T \| --arquivo f.md] [--etiqueta +a,-b] [--pasta P\|-]` | changes title, description, labels or folder (`--pasta -` takes it out of its folder) |
 | `ork kanban pasta <n> ["name"]` | puts the task in a folder of its column (up to 40 characters); without the name, takes it out. If a folder with the same name already exists, ignoring case and accents, its spelling wins |
 | `ork kanban atribuir <n> Name\|eu\|ninguem` | puts the agent on the list and tells it in its inbox (`ninguem` empties it) |
+| `ork kanban entregar <n> Name\|ninguem` | only the user: the agent receives the full request and enters the list. `ninguem` (Retirar) brings the task back to the column it came from; delivering from Demandas or the delegate column moves it to Fazendo (to the coordinator, if the space has its column, to that column); the Feito column refuses it. Another agent never cancels someone else's delivery |
 | `ork kanban comentar <n> "text"` | comments (also `--arquivo f.md`) |
 | `ork kanban apagar <n> --confirmar` | sends it to the bin (the page restores it) |
 | `ork kanban coluna criar "Name"` | also `renomear "Old" "New"` and `apagar "Name"` |

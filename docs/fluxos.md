@@ -48,10 +48,10 @@ through the screen, from nothing to a flow that is on:
    **Ajustes** (settings, what it does) and **Saída** (output, what leaves). The panel's **Documentação** button shows
    this guide's section on that node.
 5. **Test.** Click **Salvar** (save, Ctrl+S) and then **Rodar fluxo** (run flow). It runs what is saved once, through
-   the Manual trigger, even when the flow is off.
-6. **See what happened.** The run opens on the drawing: green ran, red failed, gray did not run. The **Execuções**
-   (runs) tab keeps the last 50; open a node to see its input and output for that run. If any `{{ }}` came out empty,
-   the run's top strip says which one and in which node ("`{{ x }}` veio vazio em Recado ao Maestro", came out empty
+   the Manual trigger, even when the flow is off. Saving a flow with no trigger works, but a warning says it never fires ("Sem gatilho, este fluxo nunca dispara…").
+6. **See what happened.** The run opens on the drawing: green ran, red failed, gray did not run. The editor has two tabs, **Desenho** (the
+   flow, editable) and **Execuções** (runs; keeps the last 50; the drawing of a run cannot be edited, go back with the **Desenho** tab); open a node to see its input and output for that run. If any `{{ }}` came out empty,
+   the run's top strip says which one and in which node ("`{{ x }}` veio vazio em Recado ao coordenador", came out empty
    in…).
 7. **Turn it on.** The **Ligado/Desligado** (on/off) switch, in the editor or the list, makes the flow fire on its
    own. Every flow starts off. A **sensitive** node (Code, HTTP, Ferramenta MCP or Comando no shell) asks for your
@@ -67,7 +67,7 @@ More things that help:
   `ork fluxo`, the flow starts off and a notice shows up in the corner of the window. Check it and turn it on.
 - **Ctrl+K** finds a flow by name and opens it in the editor.
 
-To start from a ready example: [Finished task notifies the Maestro](#1-finished-task-notifies-the-maestro) and
+To start from a ready example: [Finished task notifies an agent](#1-finished-task-notifies-an-agent) and
 [A delivery with a problem becomes a task](#4-a-delivery-with-a-problem-becomes-a-task).
 
 ## How a flow runs
@@ -164,8 +164,8 @@ nothing links **into** a trigger; no repeated link and no cycle. To **turn on**,
 **Cards and columns** go as `{ "id": "…", "nome": "…" }`. You can send just the name (`"Revisão"` or
 `{ "nome": "Revisão" }`): the app looks it up by name, ignoring case and accents. That way a flow copied from another
 space fixes itself. If the name matches nothing, or more than one, the field becomes **to choose** (*a escolher*; the
-node shows a warning) and the flow does not turn on until you choose. As the target of a message, `"maestro"` means the
-agent with the Maestro function that is open in the space at that moment.
+node shows a warning) and the flow does not turn on until you choose. As the target of a message, "the space's coordinator" (internally `"maestro"`) means the
+agent with the coordinator function (optional, chosen in the Kanban's **⋯**) that is open in the space at that moment.
 
 ## The nodes
 
@@ -350,17 +350,17 @@ tool. Runs what is saved, even with the flow off.
 
 ### Recado · `orkester.recado`
 
-**What it does.** Sends a message to an agent (Claude or Codex) of the space, or to the Maestro, through the inbox.
+**What it does.** Sends a message to an agent (Claude or Codex) of the space, or to the space's coordinator (if it has one), through the inbox.
 Acts once per item, up to 5.
 
 **Settings.**
 
 | Field | What it is | takes `{{ }}` | Default |
 |---|---|---|---|
-| `para` | the agent that receives it, or `"maestro"` (the agent with the Maestro role open in the space at that moment) | no | `"maestro"` |
+| `para` | the agent that receives it, or `"maestro"` (the space's coordinator: the agent with the coordinator function open at that moment) | yes | none (the editor starts empty: "diga para quem") |
 | `texto` | the message, up to 2,000 characters | yes | (required) |
 | `juntarEvento` | `true` adds, after the text, a summary of the incoming item ("O que aconteceu:"), with the simple fields only (text, number, yes/no; the fichas are left out) | no | `false` |
-| `entregaPara` | who gets the agent's delivery, if the message is work | no | the Maestro |
+| `entregaPara` | who gets the agent's delivery, if the message is work | no | the coordinator |
 
 The agent receives it with the header `[ork · recado do fluxo "Name"]`. Anything from the item that spans more than
 one line goes in quoted (each line with `| `), and nothing from the item can imitate an Orkester header. Shells do
@@ -378,7 +378,7 @@ not receive messages: the text would run as a command (that is what the shell co
 - `{{ deNome }} delivered:\n{{ texto }}`
 
 **Common errors.**
-- `sem-destino: não há Maestro aberto neste espaço` (no Maestro open) → open an agent with the Maestro role, or
+- `sem-destino: não há coordenador aberto neste espaço` (no coordinator open) → open an agent with the coordinator's function, or
   choose an agent.
 - `sem-destino: o cartão de destino não está aberto no espaço` / `… está encerrado` (not open / exited) → open the
   agent again. The node does not turn red, but the run shows as "sem destino".
@@ -389,8 +389,8 @@ not receive messages: the text would run as a command (that is what the shell co
 
 ### Tarefa · `orkester.tarefa`
 
-**What it does.** Creates a task in the space's Kanban. In the **Com o Maestro** column, the task is created in
-Demandas and delegated to the Maestro, as if you dragged it there. Acts once per item, up to 5.
+**What it does.** Creates a task in the space's Kanban. In the space's delegate column, the task is created in
+Demandas and delivered to the coordinator, as if you dragged it there. Acts once per item, up to 5.
 
 **Settings.**
 
@@ -402,7 +402,7 @@ Demandas and delegated to the Maestro, as if you dragged it there. Acts once per
 
 **Output.** One item per task, with `numero`, `titulo`, `coluna` (the column's **id**; empty if the node did not
 choose one), `tarefa` (the created task's [ficha](#standard-fields-fichas), with the column's name; `null` if it could
-not be read) and, when delegating, `para` (the Maestro's id). Below, the ficha is shortened.
+not be read) and, when delegating, `para` (the coordinator's id). Below, the ficha is shortened.
 
 ```json
 { "numero": 31, "titulo": "Unblock the delivery from Reviewer", "coluna": "",
@@ -418,7 +418,7 @@ not be read) and, when delegating, `para` (the Maestro's id). Below, the ficha i
 - "escreva o título" / "o título passa de 120 letras" (write the title / over 120 characters) → the title is one
   line, up to 120 characters (after expressions).
 - "a coluna "X" não existe mais no kanban" (the column no longer exists) → choose another column.
-- "#N criada, mas não delegada: …" (created but not delegated) → the task exists but did not go to the Maestro; read
+- "#N criada, mas não delegada: …" (created but not delegated) → the task exists but was not delivered to the coordinator; read
   the reason and move it by hand.
 - "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → merge the items first, in a Code node; the cap adds up the
   arrivals of the whole run.
@@ -535,8 +535,8 @@ a column ficha.
   name, or use `varios`.
 - "N cartões se chamam "X": use "vários" com outro filtro" (N cards have that name) → the name is not unique; filter by
   type or floor.
-- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há Maestro aberto neste espaço" (no such
-  floor / no Maestro open) → check the floor's name, or open the Maestro.
+- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há coordenador aberto neste espaço" (no such
+  floor / no coordinator open) → check the floor's name, or open the coordinator.
 - "chegaram N itens e este nó consulta no máximo 5 vezes: junte os itens antes, no nó Código" (at most 5 queries) →
   merge first, or link the query straight to the trigger.
 - A flow made by an agent is refused on save (the assignee or the queried agent is out of reach) → an agent only cites
@@ -1086,14 +1086,14 @@ tools (see [`mcp.md`](mcp.md)). The rules:
 The first three are the examples every space gets in the **Exemplos** folder, turned off. Deleting them does not bring
 them back.
 
-### 1. Finished task notifies the Maestro
+### 1. Finished task notifies an agent
 
-Trigger **Tarefa mudou de coluna** (to the kanban's final column, by anyone) → **Recado** to the Maestro:
+Trigger **Tarefa mudou de coluna** (to the kanban's final column, by anyone) → **Recado a um agente** (the destination comes "a escolher": pick who receives it before turning it on):
 `A tarefa #{{ numero }} ({{ titulo }}) entrou em Feito. Revise se falta algo nela.`
 
 ### 2. Agent stopped at a question
 
-Trigger **Agente parou** (`como`: question, any agent) → **Recado** to the Maestro:
+Trigger **Agente parou** (`como`: question, any agent) → **Recado a um agente** (destination "a escolher", same as above):
 `{{ agenteNome }} parou numa pergunta e está esperando resposta.`
 
 ### 3. End-of-day review
@@ -1132,9 +1132,9 @@ A delivery that mentions "blocked" or "error" becomes a task with its text. The 
 
 Output `1` of the If node (false) is not linked: deliveries without a problem stop there.
 
-### 5. Open GitHub issues to the Maestro (HTTP, API and Code)
+### 5. Open GitHub issues to the coordinator (HTTP, API and Code)
 
-Every morning, fetch the open issues of a repository, join them into a list and send it to the Maestro.
+Every morning, fetch the open issues of a repository, join them into a list and send it to the coordinator.
 
 1. In Configurações › Conexões › APIs, save an API named **GitHub**, type **Token (Bearer)**, domain
    `api.github.com`, with a token of yours, **Só lê** (read only: the flow only does GET).
@@ -1145,7 +1145,7 @@ Every morning, fetch the open issues of a repository, join them into a list and 
 {
   "orkester": "fluxo",
   "versao": 1,
-  "nome": "Open issues to the Maestro",
+  "nome": "Open issues to the coordinator",
   "nos": [
     { "id": "no-1", "nome": "Every morning", "tipo": "gatilho.relogio", "versaoDoTipo": 1, "posicao": [0, 0],
       "ajustes": { "quando": { "tipo": "diario", "hora": 9, "minuto": 0 } } },
@@ -1160,7 +1160,7 @@ Every morning, fetch the open issues of a repository, join them into a list and 
       } },
     { "id": "no-3", "nome": "Join into a list", "tipo": "fora.codigo", "versaoDoTipo": 1, "posicao": [600, 0],
       "ajustes": { "codigo": "const issues = $input.first().json.corpo\nif (!Array.isArray(issues) || !issues.length) return []\nconst linhas = issues.map((i) => `#${i.number} ${i.title}`)\nreturn [{ json: { total: issues.length, lista: linhas.join('\\n') } }]\n" } },
-    { "id": "no-4", "nome": "Message to the Maestro", "tipo": "orkester.recado", "versaoDoTipo": 1, "posicao": [900, 0],
+    { "id": "no-4", "nome": "Message to the coordinator", "tipo": "orkester.recado", "versaoDoTipo": 1, "posicao": [900, 0],
       "ajustes": { "para": "maestro", "texto": "There are {{ total }} open issues:\n{{ lista }}", "juntarEvento": false } }
   ],
   "ligacoes": [
@@ -1176,7 +1176,7 @@ add a **Manual** trigger linked to the same HTTP node and use **Rodar fluxo**.
 
 ### 6. Revisão summary at 18:00 (Query)
 
-Every day at 18:00, reads the open tasks in the **Revisão** column and sends the Maestro a list with who is on each.
+Every day at 18:00, reads the open tasks in the **Revisão** column and sends the coordinator a list with who is on each.
 The Query node emits one ficha per task; the Code node merges them into one item, because the Message node acts at most
 5 times. Since it has Code, only you turn it on, seeing that node. With no task in Revisão, the Query emits 0 items and
 nothing is sent.
@@ -1235,7 +1235,7 @@ nothing is sent.
     },
     {
       "id": "no-4",
-      "nome": "Message to the Maestro",
+      "nome": "Message to the coordinator",
       "tipo": "orkester.recado",
       "versaoDoTipo": 1,
       "posicao": [
@@ -1272,16 +1272,16 @@ nothing is sent.
 Replace `"Revisão"` with your column's name, if it differs. To test before turning it on, add a **Manual** trigger
 linked to the Query node and use **Rodar fluxo**.
 
-### 7. ClickUp tasks in a message to the Maestro (HTTP and API)
+### 7. ClickUp tasks in a message to the coordinator (HTTP and API)
 
-Every morning, reads the tasks of a ClickUp list and sends the Maestro one line per task, with its status. It does not
+Every morning, reads the tasks of a ClickUp list and sends the coordinator one line per task, with its status. It does not
 need the ClickUp MCP (which signs in through a login which Orkester does not support yet): the REST API takes the personal token.
 
 1. In ClickUp, generate your personal token (Settings › Apps). In Configurações › Conexões › APIs, save a
    **ClickUp** API, **Só lê**, type **Cabeçalho próprio** (custom header), header `Authorization`, domain
    `api.clickup.com`, with the token (the ClickUp API wants the bare token in that header, without "Bearer").
 2. Get the list number (it is in the list's address, in the browser).
-3. Build: **Relógio** (daily, 9:00) → **HTTP** → **Code** → **Message** to the Maestro. The HTTP settings:
+3. Build: **Relógio** (daily, 9:00) → **HTTP** → **Code** → **Message** to the coordinator. The HTTP settings:
 
 ```json
 {
@@ -1309,14 +1309,14 @@ node and use **Rodar fluxo**.
 
 ### 8. A Google spreadsheet via MCP (MCP tool)
 
-Reads a range of a Google spreadsheet through an MCP server's tool and sends the result to the Maestro. The Google
+Reads a range of a Google spreadsheet through an MCP server's tool and sends the result to the coordinator. The Google
 login stays with the MCP server: pick a spreadsheet server that runs on your PC (stdio) and handles its own login. The
 Orkester only keeps the command and, if the server asks for one, a key as a **Segredo** (Conexões › MCP › Segredos
 dos servidores).
 
 1. In Configurações › Conexões › MCP › **Servidores de fora**, register the server (or **Importar do Claude Code**, if
    it is already there). Click **Testar** (test): the app lists the tools and keeps each one's fingerprint.
-2. Build: **Manual** → **Ferramenta MCP** → **Message** to the Maestro. In the MCP node, pick the server and the read
+2. Build: **Manual** → **Ferramenta MCP** → **Message** to the coordinator. In the MCP node, pick the server and the read
    tool (the name changes from server to server; in this recipe, `ler_planilha`). The settings end up like this:
 
 ```json
@@ -1340,7 +1340,7 @@ approve the new version.
 - **The flow does not turn on.** The message says what is missing: a trigger, a card or column "a escolher" (to
   choose), or the confirmation of the sensitive nodes (an agent cannot turn on a sensitive flow).
 - **Rodar fluxo refuses.** It enters through the **Manual** trigger: add one. And it runs what is **saved**: save first.
-- **The message ended as "sem destino"** (no recipient). The agent is not open, is a shell, or there is no Maestro
+- **The message ended as "sem destino"** (no recipient). The agent is not open, is a shell, or there is no coordinator
   open in the space. The node does not turn red (it ran), but the message reached no one: the run shows as
   "sem destino".
 - **The flow turned itself off.** The list says why: it fired too often (over the hourly cap), one of its cards

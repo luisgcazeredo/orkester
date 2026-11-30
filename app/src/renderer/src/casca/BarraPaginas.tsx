@@ -40,8 +40,8 @@ export function BarraPaginas() {
       key={p.id}
       type="button"
       className={`barra-pagina ${p.id === ativa ? 'ativo' : ''} ${p.nativa ? '' : 'barra-pagina-extra'}`}
-      title={p.nativa ? p.titulo : `${p.titulo} (página extra)`}
-      aria-label={p.nativa ? p.titulo : `${p.titulo} (página extra)`}
+      title={p.nativa ? p.titulo : `${p.titulo} (página própria)`}
+      aria-label={p.nativa ? p.titulo : `${p.titulo} (página própria)`}
       aria-current={p.id === ativa ? 'page' : undefined}
       data-pagina-id={p.id}
       onClick={() => {

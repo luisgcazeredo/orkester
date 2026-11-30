@@ -96,8 +96,8 @@ function CartaoAgente({ ag, cor }: { ag: AgenteDoPanorama; cor: string }) {
           {Icone && <Icone size={13} style={{ color: COR_AGENTE[ag.agente] }} aria-hidden />}
           {MOTOR[ag.agente] ?? ag.agente}
         </Campo>
-        <Campo rotulo="Modelo · esforço" classe={modelo && !modelo.startsWith(TEXTO_PADRAO) ? 'agente-modelo' : 'agente-modelo suave'}>
-          {modelo || TEXTO_PADRAO}
+        <Campo rotulo="Modelo · esforço" classe={ag.agente !== 'shell' && modelo && !modelo.startsWith(TEXTO_PADRAO) ? 'agente-modelo' : 'agente-modelo suave'}>
+          {ag.agente === 'shell' ? 'não se aplica' : modelo || TEXTO_PADRAO}
         </Campo>
         <Campo rotulo="Caixa" classe={ag.fila ? 'agente-caixa com-recado' : 'agente-caixa suave'}>
           <Inbox size={13} aria-hidden />
@@ -138,7 +138,7 @@ function GrupoAgentes({ espaco, atual, agentes, total, filtrando, aberto, altern
           <span className="agentes-grupo-nome">{espaco.nome}</span>
           <span className="agentes-grupo-contagem">{agentes ? contagem(agentes, total, filtrando) : '…'}</span>
         </button>
-        <span className="suave pagina-grupo-nota">{atual ? 'aberto aqui' : 'só leitura: comande no quadro do espaço'}</span>
+        <span className="suave pagina-grupo-nota">{atual ? 'aberto aqui' : 'outro espaço: para mexer, abra-o no Quadro'}</span>
       </h3>
       {aberto && agentes && agentes.length > 0 && (
         <div className="agentes-grade">
@@ -167,7 +167,8 @@ function AbaAgora() {
   const [recolhidos, setRecolhidos] = useState<ReadonlySet<string>>(() => new Set())
   const filtrando = situacao !== 'todas' || motor !== 'todos'
   const passa = (a: AgenteDoPanorama): boolean => (situacao === 'todas' || a.situacao === situacao) && (motor === 'todos' || a.agente === motor)
-  const visiveis = espacos.filter((e) => espacoFiltro === 'todos' || e.id === espacoFiltro)
+  // o espaço aberto vai primeiro; os outros seguem na ordem de sempre
+  const visiveis = espacos.filter((e) => espacoFiltro === 'todos' || e.id === espacoFiltro).sort((a, b) => Number(b.id === atualId) - Number(a.id === atualId))
   const alternar = (id: string): void =>
     setRecolhidos((r) => {
       const n = new Set(r)
@@ -284,7 +285,7 @@ function AbaPartituras() {
     <section className="pagina-grupo">
       <p className="suave">
         Um time salvo: os agentes com as funções e os comandos deles, os recados e as cordas entre eles. Para guardar um, selecione os cartões no quadro e use{' '}
-        <b>Salvar como partitura…</b>. A pasta não é salva: cada cartão abre na pasta do espaço (ou na da função).
+        <b>Salvar como partitura…</b> no botão direito. A pasta não é salva: cada cartão abre na pasta do espaço (ou na da função).
       </p>
       {partituras.length > 0 && (
         <div className="partituras-grade">

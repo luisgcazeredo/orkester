@@ -207,7 +207,7 @@ export function BarraFerramentas() {
           )}
           {partituras.length > 0 && (
             <div className="menu-terminal-secao">
-              <span className="menu-terminal-titulo">Times</span>
+              <span className="menu-terminal-titulo">Times salvos (partituras)</span>
               <div className="menu-terminal-grade">
                 {partituras.map((p) => (
                   <button
@@ -252,7 +252,7 @@ export function BarraFerramentas() {
               abrirAgentes('partituras')
             }}
           >
-            Partituras…
+            Times salvos (partituras)…
           </button>
           </div>
         </div>

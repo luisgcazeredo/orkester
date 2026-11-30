@@ -397,8 +397,8 @@
   color: var(--terminal-texto);
   font-family: var(--fonte-mono);
   font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
+  white-space: pre; /* (U24) o comando é uma linha só, com rolagem lateral: não quebra no meio da palavra */
+  overflow-x: auto;
   user-select: text;
 }
 
@@ -917,4 +917,26 @@
 .credencial-escreve {
   color: var(--perigo);
   font-weight: 600;
+}
+
+/* (1.9.8b, U17) "Servidores de fora" ganha moldura: deixa de parecer um subtítulo da aba MCP. */
+.conexoes-moldura {
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  margin-top: var(--espaco-3);
+}
+
+/* (1.9.8b, U17) selo âmbar curto no cartão já cadastrado; a frase inteira fica na dica e no formulário. */
+.servidor-aviso-curto {
+  align-self: flex-start;
+  padding: 1px var(--espaco-2);
+  border-left-width: 0;
+  border: 1px solid var(--atencao);
+  border-radius: var(--raio-pilula);
+  font-size: 11.5px;
+}
+
+.servidor-aviso-curto svg {
+  margin-top: 0;
 }

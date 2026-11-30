@@ -378,6 +378,13 @@ export function Leitor() {
     void seguirLink(a as HTMLElement)
   }
 
+  // pasta de espaço mostra "Nome do espaço · pasta"; a fixada, só o nome da pasta
+  const rotuloDaRaiz = (r: { caminho: string; fixada: boolean }): string => {
+    const espaco = r.fixada ? undefined : espacos.find((e) => mesmaPasta(e.pasta, r.caminho))
+    const pasta = nomeDaPasta(r.caminho)
+    return espaco && espaco.nome.trim().toLowerCase() !== pasta.toLowerCase() ? `${espaco.nome} · ${pasta}` : pasta
+  }
+
   const nomeDoDoc = doc?.caminho ? doc.caminho.split(/[\\/]/).pop() : null
 
   return (
@@ -388,8 +395,7 @@ export function Leitor() {
             <div key={r.caminho} className={`leitor-raiz ${raizAtual && mesmaPasta(r.caminho, raizAtual) ? 'ativo' : ''}`} role="listitem">
               <button type="button" className="leitor-raiz-nome" data-raiz={r.caminho} data-fixada={r.fixada} title={r.caminho} onClick={() => escolherRaiz(r.caminho)}>
                 <Folder size={14} />
-                <span>{nomeDaPasta(r.caminho)}</span>
-                {!r.fixada && <em>espaço</em>}
+                <span>{rotuloDaRaiz(r)}</span>
               </button>
               {r.fixada && (
                 <button type="button" className="leitor-desafixar" title="Desafixar esta pasta" aria-label={`Desafixar ${nomeDaPasta(r.caminho)}`} onClick={() => void desafixar(r.caminho)}>
@@ -447,7 +453,7 @@ export function Leitor() {
                   aoAbrir={(caminho) => void abrir(raizAtual, caminhoAbsoluto(raizAtual, caminho))}
                 />
               )}
-          {cortado && <p className="leitor-vazio" data-cortado>A pasta é grande: mostrei só os primeiros arquivos.</p>}
+          {cortado && <p className="leitor-vazio" data-cortado>Pasta grande: mostrei só uma parte. Busque pelo nome (Ctrl+F) para achar o resto.</p>}
         </div>
       </aside>
 

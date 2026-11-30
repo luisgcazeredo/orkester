@@ -21,10 +21,12 @@ export function Moldura({ pagina, aoRecarregar, children }: { pagina: PaginaInst
       <header className="extra-cabecalho">
         <IconeDaPagina icone={pagina.icone} nome={pagina.nome} />
         <span className="extra-nome">{pagina.nome}</span>
-        <span className="suave extra-versao">versão {pagina.versao} · página extra</span>
-        <span className="extra-cordas suave" data-cordas-da-pagina>
-          {aqui.length ? `ligada a ${aqui.map((c) => c.cartaoNome).join(', ')}` : 'não ligada a nenhum agente deste espaço'}
-        </span>
+        <span className="suave extra-versao">versão {pagina.versao} · página própria</span>
+        {pagina.pedidas.includes('recado') && (
+          <span className="extra-cordas suave" data-cordas-da-pagina>
+            {aqui.length ? `ligada a ${aqui.map((c) => c.cartaoNome).join(', ')}` : 'não ligada a nenhum agente deste espaço'}
+          </span>
+        )}
         {usa.texto && (
           <span className={usa.perigo ? 'extra-usa suave escrita' : 'extra-usa suave'} title={usa.detalhe} data-usa-da-pagina>
             {usa.texto}

@@ -171,7 +171,7 @@ agente faz com as ferramentas dele.
    **sem executar nada** e mostra o diálogo de aceite: ícone, nome, versão, descrição, pasta de origem, quantos
    arquivos e quanto pesa, e cada permissão em português claro. Clique em **Adicionar e permitir**.
 4. **Pronto.** O ícone aparece na barra da esquerda. Clique nele: a página abre dentro de uma moldura do app com o
-   nome, a versão, **Ligar a agente…**, recarregar e o atalho para as permissões.
+   nome, a versão, **Escolher agentes…**, recarregar e o atalho para as permissões.
 5. **Mudou o código?** Edite a pasta original e use **Atualizar da pasta** (em Configurações › Conexões › Páginas, no cartão da página). Veja
    [Atualizar, desligar e remover](#atualizar-desligar-e-remover).
 
@@ -250,8 +250,8 @@ A página começa sem nada. O manifesto **pede**; você aceita no diálogo (tudo
 | `"recado": true` | ver os agentes que **você** ligou a ela, mandar recados a eles e receber as respostas. Os agentes podem agir com base no que leem | mandar recados aos agentes que você ligar a ela — eles podem trabalhar a partir disso |
 | `"rede": ["api.exemplo.com"]` | falar com esses hosts por `https` e `wss` (até 5) | falar com api.exemplo.com: o que ela mostra pode vir de lá e o que ela guarda pode ir para lá |
 | `"local": { "porta": 7788, "caminhos": ["/api/dados"] }` | fazer `GET`, só leitura, em `http://127.0.0.1:<porta>` nesses caminhos (1 a 5), pelo app. **Aparece em vermelho** | ler 127.0.0.1:7788/api/dados… deste PC, só leitura |
-| `"api": [{ "encaixe": "tarefas", "hosts": ["api.exemplo.com"], "escrita": true }]` | **só sugere.** Não concede nada: diz o nome que a página vai chamar e os hosts que ela espera, para o aceite pré-marcar a API certa. O que a página enxerga é o que **você** marca (veja [APIs e MCPs que a página enxerga](#apis-e-mcps-que-a-página-enxerga)) | a linha "a página chama de 'tarefas'" ao lado da API que atende |
-| `"mcp": [{ "encaixe": "planilhas", "ferramentas": ["ler_planilha"] }]` | **só sugere** o servidor e as ferramentas, para o aceite pré-marcar. O que vale é o que você marca | a linha "a página chama de 'planilhas'" ao lado do servidor, e as ferramentas sugeridas já marcadas |
+| `"api": [{ "encaixe": "tarefas", "hosts": ["api.exemplo.com"], "escrita": true }]` | **só sugere.** Não concede nada: diz o nome que a página vai chamar e os hosts que ela espera, para o aceite pré-marcar a API certa. O que a página enxerga é o que **você** marca (veja [APIs e MCPs que a página enxerga](#apis-e-mcps-que-a-página-enxerga)) | a linha "atende ao pedido "tarefas" da página" ao lado da API que atende |
+| `"mcp": [{ "encaixe": "planilhas", "ferramentas": ["ler_planilha"] }]` | **só sugere** o servidor e as ferramentas, para o aceite pré-marcar. O que vale é o que você marca | a linha "atende ao pedido "planilhas" da página" ao lado do servidor, e as ferramentas sugeridas já marcadas |
 
 
 Sempre, peça o que pedir: **1 MB de dados próprios**. Nunca: ler arquivos, abrir programas, câmera, microfone,
@@ -352,7 +352,7 @@ for (const a of r.agentes) console.log(a.nome, a.situacao, a.fila)
 | `id` | id do cartão (o mesmo que `recado` espera) |
 | `nome` | nome do cartão |
 | `motor` | `claude`, `codex` ou `shell` |
-| `funcao` | nome da função do agente, se tiver (ex.: `Maestro`) |
+| `funcao` | nome da função do agente, se tiver (ex.: `Revisor`) |
 | `situacao` | `livre`, `trabalhando`, `pergunta` (parado num menu ou pergunta) ou `encerrado` |
 | `fila` | quantos recados esperam na caixa de entrada dele |
 
@@ -366,7 +366,7 @@ página neste espaço** e que estão vivos. É a lista de destinos possíveis de
 
 ```js
 const ligados = await orkPagina.agentes()
-if (!ligados.length) mostrarAviso('Ligue um agente pelo botão "Ligar a agente…" no topo da página.')
+if (!ligados.length) mostrarAviso('Ligue um agente pelo botão "Escolher agentes…" no topo da página.')
 ```
 
 Ligar e desligar um agente na moldura não dispara evento: se a página precisa acompanhar, consulte de tempos em
@@ -489,7 +489,7 @@ parar()
 | `chamadas demais: espere um pouco` | passou de 20 por segundo; espace as chamadas |
 | `quadro.resumo: no máximo 2 por segundo` (e parecidas) | use o evento em vez de consultar em laço |
 | `chamadas demais esperando resposta: espere as anteriores` | mais de 8 em voo; espere com `await` |
-| `este agente não está ligado à página` | ligue pelo **Ligar a agente…** da moldura, neste espaço |
+| `este agente não está ligado à página` | ligue pelo **Escolher agentes…** da moldura, neste espaço |
 | `o agente não está rodando` | o cartão foi encerrado; abra-o de novo |
 | `recado só vai para agente Claude ou Codex` | terminal de shell não recebe recado |
 | `um recado por agente a cada 10 segundos` / `no máximo 30 recados por hora` | limite de taxa |
@@ -637,7 +637,7 @@ permite **e** você marcou "também escreve".
   só ler**, **marcar todas** e **desmarcar todas**. Uma ferramenta sugerida que o servidor não tem aparece sem caixa
   e fora da conta: "a página pede, mas o servidor não tem: fica de fora"; se ele ainda não listou nenhuma, use **Testar** em Conexões › MCP. O aceite espera a lista de
   ferramentas de cada servidor marcado ser lida.
-- **Sugestões do manifesto**: ao lado da API ou do servidor que atende, a linha "a página chama de 'eco'". Uma
+- **Sugestões do manifesto**: ao lado da API ou do servidor que atende, a linha "atende ao pedido "eco" da página". Uma
   candidata única (nome igual, API cujos domínios cobrem os hosts sugeridos, ou o único servidor marcado) já vem
   marcada, só para ler: "também escreve" nunca vem marcado, nem quando a sugestão pede escrita. Duas marcadas para a
   mesma sugestão:
@@ -711,9 +711,9 @@ const r = await orkPagina.local.ler('/api/metricas/cpu?ultimos=60')
 
 ## Falar com um agente
 
-1. **Ligue.** No cabeçalho da página, **Ligar a agente…** lista os agentes Claude e Codex rodando no espaço atual.
+1. **Ligue.** No cabeçalho da página, **Escolher agentes…** lista os agentes Claude e Codex rodando no espaço atual.
    Clique nos que a página pode alcançar (até 10 ligações por página, somando os espaços). Clicar de novo desliga.
-   Em Configurações › Conexões › Páginas, o cartão da página mostra **Ligada a** com cada ligação. A ligação é por cartão e por espaço.
+   Em Configurações › Conexões › Páginas, o cartão da página mostra **Agentes que recebem recados** com cada ligação. A ligação é por cartão e por espaço.
 2. **Mande.** `orkPagina.recado(agenteId, texto)`. O agente recebe, na vez dele:
 
    ```text
@@ -966,7 +966,7 @@ orkPagina.dados.ler('repo').then((repo) => { if (repo) { $('repo').value = repo;
 
 ### 4. Página que conversa com um agente (permissão `recado`)
 
-Botões com pedidos prontos e a conversa embaixo. Antes de usar, ligue um agente pelo **Ligar a agente…**.
+Botões com pedidos prontos e a conversa embaixo. Antes de usar, ligue um agente pelo **Escolher agentes…**.
 
 ```json
 { "formato": 1, "id": "pedidos-prontos", "nome": "Pedidos prontos", "versao": "1.0.0",
@@ -1008,7 +1008,7 @@ async function atualizarDestinos() {
     const atual = $('destino').value
     $('destino').replaceChildren(...ligados.map((a) => Object.assign(document.createElement('option'), { value: a.id, textContent: `${a.nome} (${a.situacao})` })))
     if (ligados.some((a) => a.id === atual)) $('destino').value = atual
-    $('aviso').textContent = ligados.length ? '' : 'Ligue um agente pelo botão "Ligar a agente…" no topo.'
+    $('aviso').textContent = ligados.length ? '' : 'Ligue um agente pelo botão "Escolher agentes…" no topo.'
   } catch (e) {
     $('aviso').textContent = e.message
   }
@@ -1197,7 +1197,7 @@ void mostrarOQueEnxerga()
 orkPagina.dados.ler('lista').then((v) => { if (v) { $('lista').value = v; void ler() } })
 ```
 
-No aceite, a API "ClickUp" já vem marcada, com "a página chama de 'clickup'" (os domínios dela cobrem o host
+No aceite, a API "ClickUp" já vem marcada, com "atende ao pedido "clickup" da página" (os domínios dela cobrem o host
 sugerido). Para criar tarefas também, a API precisa ser **Lê e escreve** em Conexões › APIs e você marca "também
 escreve" no aceite ou no cartão da página; aí use `metodo: 'POST'`. A moldura passa a mostrar o "usa:" em vermelho.
 
@@ -1252,8 +1252,8 @@ $('ler').addEventListener('click', async () => {
 iniciar().catch((e) => { $('situacao').textContent = e.message })
 ```
 
-No aceite, marque o servidor na seção **MCPs que esta página enxerga**: `ler_planilha` já vem marcada, e a linha "a
-página chama de 'planilhas'" liga o nome. Se o servidor mudar a ferramenta depois, ela some de `ferramentas()` até
+No aceite, marque o servidor na seção **MCPs que esta página enxerga**: `ler_planilha` já vem marcada, e a linha "atende ao
+pedido "planilhas" da página" liga o nome. Se o servidor mudar a ferramenta depois, ela some de `ferramentas()` até
 você rever em Conexões › MCP.
 
 ## Depurar
@@ -1320,7 +1320,7 @@ Tudo no cartão da página, em **Configurações** › **Conexões** › aba **P
 - **APIs e MCPs que esta página enxerga**: as mesmas duas seções do aceite, com **Guardar APIs e MCPs** e
   **Desfazer**. Marcar, desmarcar, ligar ou desligar "também escreve" e marcar ferramentas vale na próxima chamada, e
   a página aberta é recarregada. O cartão também mostra as sugestões do manifesto: marcar uma API ou um servidor aqui dá
-  o `atende` como no aceite ("a página chama de …"). Uma API que já estava marcada só ganha `atende` se você a
+  o `atende` como no aceite ("atende ao pedido … da página"). Uma API que já estava marcada só ganha `atende` se você a
   desmarcar e marcar de novo. Uma API ou um servidor apagado
   aparece como "sumiu", para desmarcar. Abaixo,
   **Registro de pedidos**.
@@ -1334,10 +1334,10 @@ nova do Orkester, fica intacto e todas as páginas ficam desligadas até você a
 
 ## Pedir a um agente para criar
 
-**Pelo +.** Clique no **+** → **Pedir a um agente para criar**, descreva a página e clique em **Pedir ao Maestro**.
-Vira uma demanda "Criar página: …" no Kanban do espaço, com as instruções de entrega (pasta, manifesto, este guia, e
-que o agente não instala nada), movida para **Com o Maestro**. Sem Maestro aberto no espaço, ela fica em Demandas, e
-você arrasta para **Com o Maestro** quando abrir um. Quando o agente disser o caminho da pasta, volte ao **+** →
+**Pelo +.** Clique no **+** → **Pedir a um agente para criar**, descreva a página e clique em **Pedir a um agente** e escolha qual agente aberto recebe (a mesma lista do **Entregar a…** do Kanban; o
+coordenador do espaço, se houver, vem primeiro). Vira uma demanda "Criar página: …" no Kanban do espaço, com as
+instruções de entrega (pasta, manifesto, este guia, e que o agente não instala nada), entregue ao agente escolhido.
+Sem agente aberto no espaço, ela fica em Demandas, e você usa **Entregar a…** na tarefa quando abrir um. Quando o agente disser o caminho da pasta, volte ao **+** →
 **Escolher pasta…**.
 
 **Direto num terminal.** Num cartão Claude ou Codex, peça algo assim:
@@ -1415,7 +1415,7 @@ Para quem quer saber o que acontece por baixo:
 2. **+** → **Resumo do espaço** (exemplo pronto) → **Adicionar e permitir**. O código dele está em
    [`app/exemplos/paginas/resumo-do-espaco/`](../app/exemplos/paginas/resumo-do-espaco/) no repositório: é um bom
    ponto de partida para copiar.
-3. Na moldura da página, **Ligar a agente…** → escolha um agente Claude ou Codex do espaço.
+3. Na moldura da página, **Escolher agentes…** → escolha um agente Claude ou Codex do espaço.
 4. Escreva um recado e envie; peça ao agente para responder com `ork pagina responder "Resumo do espaço" "…"`.
 
 **Eco de API** (1.9.7). Mostra o pedido pelo app sem precisar de conta nenhuma: usa o httpbin.org, um serviço público
@@ -1427,7 +1427,7 @@ para `httpbin.org`, com escrita.
    **Token (Bearer)**, um valor **inventado** (`eco-token-de-teste-123`: o httpbin só ecoa) e **Lê e escreve**. (Se
    pular este passo, o aceite oferece **Criar API** com `httpbin.org` já preenchido.)
 2. **+** → **Eco de API** → Adicionar. Na seção **APIs que esta página enxerga**, "Eco de teste" já vem marcada, com
-   "a página chama de 'eco'", só para ler. Marque **também escreve** (vermelho) e **Adicionar e permitir**.
+   "atende ao pedido "eco" da página", só para ler. Marque **também escreve** (vermelho) e **Adicionar e permitir**.
 3. Na página: ela mostra o que enxerga (`api.disponiveis()`); **Ler (GET)** mostra a consulta ecoada; **Escrever
    (POST)** mostra o texto que você mandou, devolvido; **Ver os cabeçalhos** mostra `Bearer •••` (o valor nunca
    volta); **Pedir o redirecionamento** devolve 302 e o app não segue para o outro site.

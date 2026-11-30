@@ -82,7 +82,7 @@ export function conferirUrlHttp(texto: unknown): URL | { erro: string } {
     return { erro: 'URL inválida' }
   }
   if (url.protocol !== 'https:') return { erro: 'servidor MCP por HTTP só com https:// (um servidor deste PC entra por stdio)' }
-  if (url.username || url.password) return { erro: 'usuário e senha não vão na URL: use uma credencial' }
+  if (url.username || url.password) return { erro: 'usuário e senha não vão na URL: use uma API' }
   const host = url.hostname.replace(/^\[|\]$/g, '')
   if (ipv4(host) !== null || ipv6(host) !== null) return { erro: 'o host precisa ser um nome, não um IP' }
   if (autoridadeLocal(url.href) !== null) return { erro: `${host} é desta máquina ou da rede local: servidor deste PC entra por stdio` }

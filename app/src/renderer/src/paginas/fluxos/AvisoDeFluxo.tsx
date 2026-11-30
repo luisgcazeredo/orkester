@@ -11,7 +11,7 @@ import '../../estilos/avisoDeFluxo.css'
 // (`aoMudar(espacoId, aviso, tipo)`). Só os do espaço desta janela. O aviso comum some sozinho em poucos segundos; o de
 // `tipo: 'erro'` (falha de fluxo ou fluxo desligado pelo motor) fica até ser fechado: quem decide é o tipo que o main
 // manda, nunca o texto (o nó Avisar do usuário pode dizer "falhou"). No máximo 3 à vista. Com o editor aberto a pilha sai do
-// canto de baixo e vai para baixo da barra do editor (ver o CSS), depois da barra de páginas, para não cobrir Salvar, "Voltar a editar" nem os ícones das páginas.
+// canto de baixo e vai para baixo da barra do editor (ver o CSS), depois da barra de páginas, para não cobrir Salvar, a aba Desenho nem os ícones das páginas.
 // Montado sempre (fica fora do pacote preguiçoso da página).
 
 interface Aviso {

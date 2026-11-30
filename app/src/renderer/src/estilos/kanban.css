@@ -432,7 +432,7 @@
   border-color: var(--destaque);
 }
 
-/* chips de "trabalhando" (e o do Maestro): a cor vai no ponto; o texto fica na cor do texto (lê nos 2 temas).
+/* chips de "trabalhando" (e o → X de quem recebeu): a cor vai no ponto; o texto fica na cor do texto (lê nos 2 temas).
    Fechado: o chip apaga; cartão apagado: o nome fica riscado. */
 .kanban-chips {
   display: flex;
@@ -505,7 +505,7 @@
   background: transparent;
 }
 
-/* cabeçalho da coluna de delegar: há Maestro (e como ele está) ou não */
+/* cabeçalho da coluna de delegar: o coordenador (e como ele está), a função fechada ou "sem coordenador" */
 .kanban-coluna-maestro {
   --cor-situacao: var(--texto-suave);
   flex-shrink: 0;
@@ -629,14 +629,47 @@
   font-size: 12px;
 }
 
-.kanban-delegar {
+/* 1.9.8b: "Entregar a… ▾" à esquerda da Coluna, a linha "Entregue a X · … · Retirar" e o "+ só marcar" discreto */
+.kanban-entregar {
   align-self: end;
+  justify-content: center;
   height: 30px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.kanban-entregar:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .kanban-delegada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--espaco-2);
   margin: 0;
   font-size: 12px;
+}
+
+.kanban-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--destaque);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.kanban-link:hover {
+  color: var(--texto);
+}
+
+.kanban-link:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 1px;
 }
 
 .kanban-trabalhando {
@@ -661,7 +694,19 @@
 }
 
 .kanban .kanban-por-agente {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
+  align-self: flex-start;
+  border-color: transparent;
+  background: transparent;
+  color: var(--texto-suave);
+  font-size: 12px;
+}
+
+.kanban .kanban-por-agente:hover,
+.kanban .kanban-por-agente:focus-visible {
+  color: var(--texto);
+  border-color: var(--borda);
 }
 
 .kanban-ir {
@@ -870,6 +915,21 @@
   cursor: default;
 }
 
+.kanban-pasta-icone {
+  flex-shrink: 0;
+  color: var(--texto-suave);
+}
+
+/* U10: as tarefas da pasta aberta, recuadas com uma borda à esquerda */
+.kanban-pasta-tarefas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin-left: 6px;
+  padding-left: var(--espaco-2);
+  border-left: 2px solid var(--borda);
+}
+
 .kanban-pasta-nome {
   flex: 1;
   min-width: 0;
@@ -930,4 +990,28 @@
 .kanban-coluna-topo:hover .kanban-coluna-mais,
 .kanban-coluna-mais:focus-visible {
   opacity: 1;
+}
+
+/* 1.9.8b: o diálogo "Coordenador do espaço" */
+.kanban-coordenador-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-1);
+  max-height: 260px;
+  margin: var(--espaco-2) 0;
+  overflow-y: auto;
+}
+
+.kanban-coordenador-opcao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  padding: 4px var(--espaco-1);
+  border-radius: var(--raio-pequeno);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.kanban-coordenador-opcao:hover {
+  background: color-mix(in srgb, var(--destaque) 8%, transparent);
 }

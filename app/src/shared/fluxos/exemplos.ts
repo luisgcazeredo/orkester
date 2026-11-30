@@ -23,7 +23,8 @@ const fluxo = (nome: string, nos: NoDoFluxo[]): FluxoExportado => ({
   ligacoes: [{ de: nos[0].id, saida: 0, para: nos[1].id }]
 })
 
-const MAESTRO: Referencia = { id: 'maestro', nome: 'Maestro' }
+/** Destino "a escolher": o exemplo não liga até o usuário escolher quem recebe. */
+const A_ESCOLHER: Referencia = { id: '', nome: 'a escolher' }
 const GATILHO: [number, number] = [0, 0]
 const ACAO: [number, number] = [320, 0]
 
@@ -36,21 +37,21 @@ export function exemplos(colunas: readonly Pick<Coluna, 'id' | 'nome' | 'final' 
   const entrada = colunas.find((c) => c.papel === 'entrada')
   const nomeDoFinal = (final?.nome ?? 'Pronto').slice(0, 40)
   return [
-    fluxo('Tarefa pronta avisa o Maestro', [
+    fluxo('Tarefa pronta avisa um agente', [
       no('gatilho', `Tarefa entrou em ${nomeDoFinal}`, 'gatilho.kanban', GATILHO, {
         paraColuna: final ? { id: final.id, nome: final.nome } : { id: '', nome: nomeDoFinal },
         por: 'qualquer'
       }),
-      no('recado', 'Recado ao Maestro', 'orkester.recado', ACAO, {
-        para: MAESTRO,
+      no('recado', 'Recado a um agente', 'orkester.recado', ACAO, {
+        para: A_ESCOLHER,
         texto: `A tarefa #{{ numero }} ({{ titulo }}) entrou em ${nomeDoFinal}. Revise se falta algo nela.`,
         juntarEvento: false
       })
     ]),
     fluxo('Agente parou numa pergunta', [
       no('gatilho', 'Parou numa pergunta', 'gatilho.parou', GATILHO, { como: ['pergunta'] }),
-      no('recado', 'Recado ao Maestro', 'orkester.recado', ACAO, {
-        para: MAESTRO,
+      no('recado', 'Recado a um agente', 'orkester.recado', ACAO, {
+        para: A_ESCOLHER,
         texto: '{{ agenteNome }} parou numa pergunta e está esperando resposta.',
         juntarEvento: false
       })

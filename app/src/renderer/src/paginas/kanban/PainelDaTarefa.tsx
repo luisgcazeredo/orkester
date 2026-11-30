@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as EventoDeMouse } from 'react'
-import { ArchiveRestore, Crosshair, Pencil, Send, Trash2, X } from 'lucide-react'
+import { ArchiveRestore, ChevronDown, Crosshair, Pencil, Send, Trash2, X } from 'lucide-react'
 import type { AgenteDoKanban, ArquivoDoKanban, OperacaoDoKanban, Quem, ResultadoDoKanban, Tarefa } from '../../../../shared/kanban'
 import { renderizarMarkdown } from '../../../../shared/markdown'
-import { pastaParaGravar, separarEtiquetas } from './etiquetas'
-import { TEXTO_DA_SITUACAO, chipDe, chipsDaTarefa, colunaDoPapel, etiquetasEmUso, type Chip } from './filtros'
+import { nomeNaTela, pastaParaGravar, separarEtiquetas, textoDoRodape } from './etiquetas'
+import { abrirMenu } from '../../ui/MenuContexto'
+import { SEM_AGENTE_PARA_ENTREGAR, TEXTO_DA_SITUACAO, chipDe, chipsDaTarefa, coordenadorNaEntrega, etiquetasEmUso, opcoesDeEntrega, textoDaEntrega, type Chip, type MaestroDaLeitura } from './filtros'
 import { ChipDeAgente } from './TarefaNoKanban'
 
-// Painel à direita com a tarefa inteira: título, coluna (a alternativa ao arrasto pelo teclado), "Delegar ao Maestro"
-// (em Demandas; a alternativa ao arrasto), a quem foi delegada, "Trabalhando nela" (um chip por agente, ✕ tira da
-// lista, "Ir ao cartão" vai ao do agente no quadro), etiquetas, descrição (prévia em Markdown + editar), comentários,
-// quem criou e quem mexeu por último e Apagar (vai para a lixeira). Esc fecha.
+// Painel à direita com a tarefa inteira: título, "Entregar a… ▾" (1.9.8b: o pedido completo a qualquer agente aberto,
+// o coordenador primeiro se houver; em todas as colunas menos a final) e a coluna (a alternativa ao arrasto pelo
+// teclado), a quem foi entregue (com Retirar), a descrição (o que quem recebe lê; prévia em Markdown + editar),
+// "Trabalhando nela" (um chip por agente, ✕ tira da lista, "Ir ao cartão" vai ao do agente no quadro; "+ só marcar na
+// lista" só avisa), comentários, etiquetas, pasta, quem criou (e quem mexeu por último, se foi outro ou em outra hora)
+// e Apagar (vai para a lixeira). Esc fecha.
 
 const dois = (n: number): string => String(n).padStart(2, '0')
 export function quando(ms: number): string {
   const d = new Date(ms)
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${dois(d.getHours())}:${dois(d.getMinutes())}`
 }
-const quem = (q: Quem): string => q.nome
+const quem = (q: Quem): string => nomeNaTela(q)
 
 /** Link da prévia: http(s) e mailto abrem no navegador (o principal revalida); o resto não vai a lugar nenhum. */
 function cliqueNaPrevia(e: EventoDeMouse<HTMLDivElement>): void {
@@ -37,9 +40,17 @@ interface Props {
   irAoCartao: (id: string) => void
   /** As pastas que já existem no kanban: as sugestões do campo Pasta (1.9.7). */
   pastas?: readonly string[]
+  /** O cartão vivo do coordenador do espaço (leitura): vem primeiro no "Entregar a…". */
+  maestro?: MaestroDaLeitura | null
+  /** As tarefas com o pedido da entrega ainda na caixa de quem recebe (leitura). */
+  naFila?: readonly number[]
+  /** A função de cada cartão (o Quadro sabe; a leitura do kanban não traz). */
+  funcaoDe?: (id: string) => string | undefined
+  /** Entregou (o aviso "#N entregue a X · Desfazer" é da página). */
+  aoEntregar?: (numero: number, nome: string) => void
 }
 
-export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplicar, fechar, irAoCartao, pastas = [] }: Props) {
+export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplicar, fechar, irAoCartao, pastas = [], maestro, naFila = [], funcaoDe, aoEntregar }: Props) {
   const [titulo, setTitulo] = useState(t.titulo)
   const [editandoDescricao, setEditandoDescricao] = useState(false)
   const [descricao, setDescricao] = useState(t.descricao)
@@ -117,9 +128,19 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
 
   const candidatos = agentes.filter((a) => a.agente !== 'shell' && !t.trabalhando.some((p) => p.id === a.id))
   const chips = chipsDaTarefa(t, agentes)
-  const entrada = colunaDoPapel(arquivo, 'entrada')
-  const delegar = colunaDoPapel(arquivo, 'delegar')
   const delegada = t.delegada ? chipDe(t.delegada, agentes) : null
+  // 1.9.8b "Entregar a…": em todas as colunas menos a final; quem já recebeu sai da lista (o botão vira "a outro…")
+  const naFinal = !!arquivo.colunas.find((c) => c.id === t.coluna)?.final
+  const opcoes = opcoesDeEntrega(agentes, coordenadorNaEntrega(maestro, arquivo), t.delegada?.id, funcaoDe)
+  const entregar = async (id: string, nome: string): Promise<void> => {
+    if (await pedir({ tipo: 'entregar', numero: t.numero, para: id })) aoEntregar?.(t.numero, nome)
+  }
+  const abrirEntrega = (x: number, y: number): void =>
+    abrirMenu(
+      x,
+      y,
+      opcoes.map((o) => ({ rotulo: o.rotulo, acao: () => void entregar(o.id, o.nome) }))
+    )
   const previa = useMemo(() => (t.descricao ? renderizarMarkdown(t.descricao) : ''), [t.descricao])
   const linhaDoChip = (c: Chip, soltar?: () => void) => (
     <li key={c.id} className="kanban-trabalhando-item" data-trabalhando={c.id}>
@@ -165,6 +186,22 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
         />
 
         <div className="kanban-painel-campos">
+          {podeEditar && !naFinal && (
+            <button
+              type="button"
+              className="kanban-botao primario kanban-entregar"
+              data-acao="entregar"
+              disabled={!opcoes.length}
+              aria-haspopup="menu"
+              title={opcoes.length ? 'Manda o pedido completo a um agente aberto' : delegada ? `Só ${delegada.nome} está aberto, e já recebeu. Abra outro agente no Quadro para entregar a outro.` : SEM_AGENTE_PARA_ENTREGAR}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                abrirEntrega(r.left, r.bottom + 4)
+              }}
+            >
+              <Send size={13} aria-hidden /> {t.delegada ? 'Entregar a outro…' : 'Entregar a…'} <ChevronDown size={13} aria-hidden />
+            </button>
+          )}
           <label>
             <span>Coluna</span>
             <select value={t.coluna} disabled={!podeEditar} data-campo="coluna" onChange={(e) => void pedir({ tipo: 'mover', numero: t.numero, coluna: e.target.value, posicao: 'fim' })}>
@@ -175,35 +212,84 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
               ))}
             </select>
           </label>
-          {podeEditar && delegar && entrada && t.coluna === entrada.id && (
-            <button type="button" className="kanban-botao primario kanban-delegar" data-acao="delegar" onClick={() => void pedir({ tipo: 'mover', numero: t.numero, coluna: delegar.id, posicao: 'fim' })}>
-              <Send size={13} aria-hidden /> Delegar ao Maestro
-            </button>
-          )}
         </div>
-        {delegada && t.delegada && (
-          <p className="suave kanban-delegada" data-delegada={delegada.id}>
-            Delegada a {delegada.nome} em {quando(t.delegada.em)}
-            {delegada.situacao === 'sem-cartao' ? ' (cartão não existe mais)' : ''}
+        {podeEditar && !naFinal && !opcoes.length && !t.delegada && (
+          <p className="suave kanban-dica" data-dica="sem-agente">
+            {SEM_AGENTE_PARA_ENTREGAR}
           </p>
         )}
+        {delegada && t.delegada && (
+          <p className="suave kanban-delegada" data-delegada={delegada.id}>
+            <span>
+              {textoDaEntrega(delegada.nome, quando(t.delegada.em), naFila.includes(t.numero))}
+              {delegada.situacao === 'sem-cartao' ? ' (cartão não existe mais)' : ''}
+            </span>
+            {podeEditar && !naFinal && (
+              <button
+                type="button"
+                className="kanban-link"
+                data-acao="retirar"
+                title="Tira a tarefa de quem recebeu e a devolve para onde estava"
+                onClick={() => void pedir({ tipo: 'entregar', numero: t.numero, para: 'ninguem' })}
+              >
+                Retirar
+              </button>
+            )}
+          </p>
+        )}
+
+        <section className="kanban-painel-secao">
+          <h4>
+            Descrição
+            {podeEditar && !editandoDescricao && (
+              <button type="button" className="kanban-icone" title="Editar a descrição" aria-label="Editar a descrição" data-acao="editar-descricao" onClick={() => setEditandoDescricao(true)}>
+                <Pencil size={13} />
+              </button>
+            )}
+          </h4>
+          {editandoDescricao ? (
+            <>
+              <textarea className="kanban-descricao-campo" autoFocus rows={8} value={descricao} aria-label="Descrição (Markdown)" onChange={(e) => setDescricao(e.target.value)} />
+              <div className="kanban-acoes">
+                <button
+                  type="button"
+                  className="kanban-botao primario"
+                  onClick={async () => {
+                    if (descricao === t.descricao || (await pedir({ tipo: 'editar', numero: t.numero, descricao }))) setEditandoDescricao(false)
+                  }}
+                >
+                  Salvar
+                </button>
+                <button type="button" className="kanban-botao" onClick={() => (setDescricao(t.descricao), setEditandoDescricao(false))}>
+                  Cancelar
+                </button>
+              </div>
+            </>
+          ) : previa ? (
+            // HTML do markdown-it com `html: false` e links sem href (shared/markdown.ts): o texto não é de confiança
+            <div className="kanban-descricao md-corpo" onClick={cliqueNaPrevia} dangerouslySetInnerHTML={{ __html: previa }} />
+          ) : (
+            <p className="suave kanban-dica">Sem descrição.</p>
+          )}
+        </section>
 
         <section className="kanban-painel-secao">
           <h4>Trabalhando nela ({chips.length})</h4>
           {chips.length > 0 ? (
             <ul className="kanban-trabalhando">{chips.map((c) => linhaDoChip(c, () => void pedir({ tipo: 'soltar', numero: t.numero, quem: c.id })))}</ul>
           ) : (
-            <p className="suave kanban-dica">Ninguém ainda. Quem pega roda `ork kanban pegar {t.numero}`.</p>
+            <p className="suave kanban-dica">{naFinal ? 'Ninguém.' : 'Ninguém ainda. Use "Entregar a…" acima, ou um agente pega sozinho.'}</p>
           )}
           {podeEditar && candidatos.length > 0 && (
             <select
               className="kanban-por-agente"
               value=""
               data-campo="por-agente"
-              aria-label="Pôr um agente na lista"
+              aria-label="Só marcar um agente na lista (avisa, sem pedido)"
+              title="Entregar manda o pedido completo; marcar manda só um aviso"
               onChange={(e) => e.target.value && void pedir({ tipo: 'atribuir', numero: t.numero, responsavel: e.target.value })}
             >
-              <option value="">+ pôr um agente (avisa a caixa dele)</option>
+              <option value="">+ só marcar na lista (avisa, sem pedido)</option>
               {candidatos.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.nome}
@@ -214,31 +300,38 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
           )}
         </section>
 
-        <section className="kanban-painel-secao kanban-painel-pasta">
-          <h4>Pasta</h4>
-          <input
-            className="kanban-pasta-campo"
-            list={`kanban-pastas-${t.numero}`}
-            value={pasta}
-            maxLength={40}
-            disabled={!podeEditar}
-            placeholder="sem pasta (escolha ou digite + Enter)"
-            aria-label="Pasta"
-            data-campo="pasta"
-            onChange={(e) => setPasta(e.target.value)}
-            onBlur={salvarPasta}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
-              e.preventDefault()
-              salvarPasta()
-              ;(e.target as HTMLInputElement).blur()
-            }}
-          />
-          <datalist id={`kanban-pastas-${t.numero}`}>
-            {pastas.map((p) => (
-              <option key={p} value={p} />
+        <section className="kanban-painel-secao">
+          <h4>Comentários ({t.comentarios.length})</h4>
+          <ol className="kanban-comentarios">
+            {t.comentarios.map((c, i) => (
+              <li key={`${c.em}-${i}`} className="kanban-comentario">
+                <span className="kanban-comentario-quem">
+                  {quem(c.por)} <span className="suave">· {quando(c.em)}</span>
+                </span>
+                <p>{c.texto}</p>
+              </li>
             ))}
-          </datalist>
+          </ol>
+          {podeEditar && (
+            <>
+              <textarea
+                className="kanban-comentario-campo"
+                rows={3}
+                value={comentario}
+                placeholder="Comentar (Ctrl+Enter envia)"
+                aria-label="Novo comentário"
+                onChange={(e) => setComentario(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void comentar()
+                }}
+              />
+              <div className="kanban-acoes">
+                <button type="button" className="kanban-botao primario" data-acao="comentar" disabled={!comentario.trim()} onClick={() => void comentar()}>
+                  Comentar
+                </button>
+              </div>
+            </>
+          )}
         </section>
 
         <section className="kanban-painel-secao">
@@ -288,73 +381,31 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
           )}
         </section>
 
-        <section className="kanban-painel-secao">
-          <h4>
-            Descrição
-            {podeEditar && !editandoDescricao && (
-              <button type="button" className="kanban-icone" title="Editar a descrição" aria-label="Editar a descrição" data-acao="editar-descricao" onClick={() => setEditandoDescricao(true)}>
-                <Pencil size={13} />
-              </button>
-            )}
-          </h4>
-          {editandoDescricao ? (
-            <>
-              <textarea className="kanban-descricao-campo" autoFocus rows={8} value={descricao} aria-label="Descrição (Markdown)" onChange={(e) => setDescricao(e.target.value)} />
-              <div className="kanban-acoes">
-                <button
-                  type="button"
-                  className="kanban-botao primario"
-                  onClick={async () => {
-                    if (descricao === t.descricao || (await pedir({ tipo: 'editar', numero: t.numero, descricao }))) setEditandoDescricao(false)
-                  }}
-                >
-                  Salvar
-                </button>
-                <button type="button" className="kanban-botao" onClick={() => (setDescricao(t.descricao), setEditandoDescricao(false))}>
-                  Cancelar
-                </button>
-              </div>
-            </>
-          ) : previa ? (
-            // HTML do markdown-it com `html: false` e links sem href (shared/markdown.ts): o texto não é de confiança
-            <div className="kanban-descricao md-corpo" onClick={cliqueNaPrevia} dangerouslySetInnerHTML={{ __html: previa }} />
-          ) : (
-            <p className="suave kanban-dica">Sem descrição.</p>
-          )}
-        </section>
-
-        <section className="kanban-painel-secao">
-          <h4>Comentários ({t.comentarios.length})</h4>
-          <ol className="kanban-comentarios">
-            {t.comentarios.map((c, i) => (
-              <li key={`${c.em}-${i}`} className="kanban-comentario">
-                <span className="kanban-comentario-quem">
-                  {quem(c.por)} <span className="suave">· {quando(c.em)}</span>
-                </span>
-                <p>{c.texto}</p>
-              </li>
+        <section className="kanban-painel-secao kanban-painel-pasta">
+          <h4>Pasta</h4>
+          <input
+            className="kanban-pasta-campo"
+            list={`kanban-pastas-${t.numero}`}
+            value={pasta}
+            maxLength={40}
+            disabled={!podeEditar}
+            placeholder="sem pasta (escolha ou digite + Enter)"
+            aria-label="Pasta"
+            data-campo="pasta"
+            onChange={(e) => setPasta(e.target.value)}
+            onBlur={salvarPasta}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              salvarPasta()
+              ;(e.target as HTMLInputElement).blur()
+            }}
+          />
+          <datalist id={`kanban-pastas-${t.numero}`}>
+            {pastas.map((p) => (
+              <option key={p} value={p} />
             ))}
-          </ol>
-          {podeEditar && (
-            <>
-              <textarea
-                className="kanban-comentario-campo"
-                rows={3}
-                value={comentario}
-                placeholder="Comentar (Ctrl+Enter envia)"
-                aria-label="Novo comentário"
-                onChange={(e) => setComentario(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void comentar()
-                }}
-              />
-              <div className="kanban-acoes">
-                <button type="button" className="kanban-botao primario" data-acao="comentar" disabled={!comentario.trim()} onClick={() => void comentar()}>
-                  Comentar
-                </button>
-              </div>
-            </>
-          )}
+          </datalist>
         </section>
 
         {erro && (
@@ -363,10 +414,7 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
           </p>
         )}
 
-        <p className="suave kanban-meta">
-          Criada por {quem(t.criadaPor)} em {quando(t.criadaEm)} · atualizada por {quem(t.atualizadaPor)} em {quando(t.atualizadaEm)}
-          {t.concluidaEm ? ` · concluída em ${quando(t.concluidaEm)}` : ''}
-        </p>
+        <p className="suave kanban-meta">{textoDoRodape(t, quando)}</p>
         {podeEditar && (
           <div className="kanban-acoes">
             <button

@@ -241,9 +241,7 @@ export function Fluxos() {
       <header className="pagina-cabecalho">
         <h2>Fluxos</h2>
         <p className="suave">
-          Um fluxo liga um <b>gatilho</b> (uma tarefa que muda de coluna, uma entrega, um agente que parou, a hora ou o botão Rodar fluxo) a uma sequência de
-          ações: um recado, uma tarefa nova, um aviso, um Código, um pedido HTTP, uma ferramenta MCP ou um comando no shell. Código, HTTP, MCP e comando só ligam depois da sua
-          confirmação. Cada espaço tem os seus fluxos, e cada um tem teto por hora e nunca dispara de novo numa cadeia que ele mesmo começou.
+          Um fluxo dispara sozinho quando algo acontece (uma tarefa muda de coluna, um agente para, a hora chega) e faz ações em fila. Código, HTTP, MCP e comando só ligam com a sua confirmação.
         </p>
         <div className="fluxo-barra" data-fluxos-barra>
           <span className="suave">Espaço:</span>
@@ -317,7 +315,7 @@ export function Fluxos() {
                 {buscando ? 'Resultado da busca' : vista.tipo === 'todos' ? 'Todos os fluxos' : vista.tipo === 'raiz' ? 'Sem pasta' : (pastas.find((p) => p.id === vista.id)?.nome ?? 'Pasta')}
                 <span className="suave pagina-grupo-nota">{visiveis.length === 1 ? '1 fluxo' : `${visiveis.length} fluxos`}</span>
               </h3>
-              <Lista fluxos={visiveis} pastas={pastas} comPasta={buscando || vista.tipo === 'todos' || (vista.tipo === 'pasta' && subpastasDe(pastas, vista.id).length > 0)} editavel={editavel} vazio={vazio} acoes={acoesDaLista} />
+              <Lista fluxos={visiveis} pastas={pastas} editavel={editavel} vazio={vazio} acoes={acoesDaLista} />
             </section>
           </div>
         )}

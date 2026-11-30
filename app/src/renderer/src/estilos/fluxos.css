@@ -266,10 +266,6 @@
   cursor: grab;
 }
 
-.fluxo-linha.desligado .fluxo-dados {
-  opacity: 0.7;
-}
-
 .fluxo-dados {
   display: flex;
   flex-direction: column;

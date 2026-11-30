@@ -363,7 +363,7 @@ const CATALOGO_: { [T in TipoDeNo]: DefinicaoDoNo<T> } = {
   'orkester.recado': {
     tipo: 'orkester.recado',
     rotulo: 'Recado',
-    descricao: 'Manda um recado a um agente do espaço (ou ao Maestro). Até 5 itens; junte antes no Código.',
+    descricao: 'Manda um recado a um agente do espaço (ou ao coordenador, se o espaço tiver um). Até 5 itens; junte antes no Código.',
     categoria: 'orkester',
     saidas: [''],
     sensivel: false,
@@ -372,12 +372,12 @@ const CATALOGO_: { [T in TipoDeNo]: DefinicaoDoNo<T> } = {
       { campo: 'para', de: 'cartao' },
       { campo: 'entregaPara', de: 'cartao' }
     ],
-    padrao: () => ({ para: { id: 'maestro', nome: 'Maestro' }, texto: '', juntarEvento: false }),
+    padrao: () => ({ para: { id: '', nome: '' }, texto: '', juntarEvento: false }),
     validar: (b) => {
       const x = objeto(b)
       if (!x) return 'ajustes ausentes'
       const para = referencia(x.para, 'cartao', true)
-      if (!para) return 'diga para quem (um agente do espaço ou o Maestro)'
+      if (!para) return 'diga para quem (um agente do espaço ou o coordenador)'
       const entregaPara = x.entregaPara === undefined ? undefined : referencia(x.entregaPara, 'cartao', true)
       if (entregaPara === null) return '"entregar para" não é um cartão'
       const texto = textoComExpressao(x.texto, 'o texto', MAX_TEXTO)
@@ -698,7 +698,15 @@ export function faltaDoNo(no: Pick<NoDoFluxo, 'tipo' | 'ajustes'>, espaco?: Part
     return `escolha o servidor MCP no nó (o "${(r as AjustesPorTipo['fora.mcp']).servidor.nome}" não está ligado a um cadastro)`
   }
   const p = pendenciasDoNo(no)
-  if (p.length) return `escolha ${p.map((c) => `"${c}"`).join(', ')} (o nome não bateu com nada deste espaço)`
+  if (p.length) {
+    // sem nome (nó novo, ou o "a escolher" que a tela grava), não houve nome que "não bateu": só falta escolher
+    const semNome = p.every((c) => {
+      const n = ((no.ajustes as Record<string, { nome?: string } | undefined>)[c]?.nome ?? '').trim().toLocaleLowerCase('pt-BR')
+      return !n || n === 'a escolher'
+    })
+    if (semNome) return `escolha ${p.map((c) => `"${c}"`).join(', ')}${p.includes('para') ? ' (quem recebe o recado)' : ''}`
+    return `escolha ${p.map((c) => `"${c}"`).join(', ')} (o nome não bateu com nada deste espaço)`
+  }
   const s = espaco ? referenciasSumidas(no, espaco)[0] : undefined
   if (s) return s.de === 'coluna' ? `a coluna "${s.nome}" saiu do kanban` : `o cartão "${s.nome}" não está mais no quadro`
   return null

@@ -30,6 +30,7 @@ import {
   type ResumoEspaco
 } from '../shared/modelo'
 import { CANAIS_DADOS } from '../shared/api'
+import { funcaoDoCoordenador } from '../shared/kanban'
 import { leitorValido, pastaFixavelReal, raizesDeLeitura } from '../shared/leitor'
 import { juntarPreferencias, type PreferenciasParciais } from '../shared/preferencias'
 import { TEMA_PADRAO, destaqueValido, temaValido } from '../shared/temas'
@@ -228,6 +229,46 @@ export function gravarRotinaSalva(id: string, rotina: Rotina): boolean {
   return true
 }
 
+const coordenadorEmCache = new Map<string, { mtime: number; campo: unknown }>()
+
+/** O campo `coordenador` como está no disco (`undefined` = o espaço não tem o campo), guardado pelo horário do arquivo. */
+function campoDoCoordenador(id: string): { existe: boolean; campo: unknown } {
+  if (!ID_VALIDO.test(String(id))) return { existe: false, campo: undefined }
+  const caminho = join(pastaDoEspaco(id), 'espaco.json')
+  let mtime = 0
+  try {
+    mtime = statSync(caminho).mtimeMs
+  } catch {
+    return { existe: false, campo: undefined }
+  }
+  const guardado = coordenadorEmCache.get(id)
+  if (guardado && guardado.mtime === mtime) return { existe: true, campo: guardado.campo }
+  const bruto = lerJson<Record<string, unknown> | null>(caminho, null)
+  const campo = bruto && typeof bruto === 'object' ? bruto.coordenador : undefined
+  coordenadorEmCache.set(id, { mtime, campo })
+  return { existe: true, campo }
+}
+
+/**
+ * A função do coordenador do espaço (1.9.8b), lida do disco: sem o campo = "Maestro" (espaço de antes); `null` =
+ * nenhum. Espaço que não existe: nenhum. O kanban, a caixa (recado para cartão fechado) e os Fluxos leem daqui.
+ */
+export function coordenadorDoEspaco(id: string): string | null {
+  const { existe, campo } = campoDoCoordenador(id)
+  return existe ? funcaoDoCoordenador({ coordenador: campo }) : null
+}
+
+/** Grava o coordenador do espaço (só este campo, no arquivo como está). false = o espaço não existe. */
+export function gravarCoordenador(id: string, funcao: string | null): boolean {
+  if (!ID_VALIDO.test(String(id)) || !lerManifesto().includes(id)) return false
+  const caminho = join(pastaDoEspaco(id), 'espaco.json')
+  const bruto = existsSync(caminho) ? lerJson<Record<string, unknown> | null>(caminho, null) : null
+  if (!bruto || typeof bruto !== 'object') return false
+  gravarJson(caminho, { ...bruto, coordenador: funcao })
+  coordenadorEmCache.delete(id)
+  return true
+}
+
 /** O espaço como está em disco (os andares usam isto para achar ramo e pasta sem confiar na janela). */
 export function lerEspacoSalvo(id: string): Espaco | null {
   return ID_VALIDO.test(String(id)) ? lerEspaco(id) : null
@@ -257,7 +298,9 @@ function novoEspaco(nome: string, pasta: string): Espaco {
     cordas: [],
     desenhos: [],
     andares: [],
-    andarAtivo: null
+    andarAtivo: null,
+    // 1.9.8b: espaço novo nasce sem coordenador (o kanban dele, sem a coluna de delegar); quem quiser escolhe no ⋯
+    coordenador: null
   }
 }
 
@@ -269,31 +312,16 @@ function criarEspaco(nome: string, pasta: string): Espaco {
   return espaco
 }
 
-/** Primeira vez: um espaço com um post-it explicando o básico. */
+/**
+ * Primeira vez: um espaço vazio, "Meu espaço". Sem post-it (1.9.8b): o quadro vazio ensina o primeiro passo, e um
+ * post-it o deixaria de ser vazio. Espaços que já têm o post-it "Bem-vindo" ficam como estão.
+ */
 function garantirInicio(): void {
   if (AUTOTESTE) rmSync(RAIZ, { recursive: true, force: true })
   migrarPastaAntiga()
   mkdirSync(PASTA_ESPACOS, { recursive: true })
   if (lerManifesto().length > 0) return
-  const espaco = criarEspaco('Workspace', homedir())
-  const arquivo = `${randomUUID()}.md`
-  espaco.nos.push({
-    tipo: 'postit',
-    id: randomUUID(),
-    x: 80,
-    y: 80,
-    largura: 280,
-    altura: 200,
-    z: 1,
-    criadoEm: espaco.criadoEm,
-    arquivo,
-    cor: 'amarelo'
-  })
-  gravar(
-    join(pastaDoEspaco(espaco.id), 'notas', arquivo),
-    '# Bem-vindo\n- [x] abrir o Orkester\n- [ ] pôr um terminal no quadro\n- [ ] ligar dois agentes'
-  )
-  gravarJson(join(pastaDoEspaco(espaco.id), 'espaco.json'), espaco)
+  criarEspaco('Meu espaço', homedir())
 }
 
 function todosOsEspacos(): Espaco[] {
@@ -607,8 +635,12 @@ export function registrarDados(): void {
         if (!existsSync(caminho) || readFileSync(caminho, 'utf8') !== texto) gravar(caminho, texto)
       }
     }
+    // o coordenador é do principal (`gravarCoordenador`): vale o do disco, nunca a cópia (talvez velha) da janela
+    const { coordenador: _daJanela, ...semCoordenador } = espaco
+    const noDisco = campoDoCoordenador(espaco.id)
+    const gravado: Espaco = noDisco.campo === undefined ? semCoordenador : { ...semCoordenador, coordenador: noDisco.campo as string | null }
     // o quadro é gravado antes da limpeza: se algo cair no meio, sobra uma nota órfã, nunca um post-it sem texto
-    gravarJson(join(pasta, 'espaco.json'), espaco)
+    gravarJson(join(pasta, 'espaco.json'), gravado)
     const emUso = new Set(planos(espaco).flatMap((p) => p.nos.flatMap((n) => (n.tipo === 'postit' ? [n.arquivo] : []))))
     for (const arquivo of readdirSync(pastaNotas)) {
       if (NOTA_VALIDA.test(arquivo) && !emUso.has(arquivo)) rmSync(join(pastaNotas, arquivo))

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
+import { MAX_NOME_DA_CREDENCIAL } from '../../../../shared/fluxos/credenciais'
 import type { CredencialVisivel, TipoDeCredencial } from '../../../../shared/fluxos/credenciais'
 import {
   dominiosDoFormulario, faltaParaCriar, FORMULARIO_VAZIO, mascaraDoValor, NOTA_DO_MCP_NA_ESCRITA, oQueE, semDominio, TIPOS, TIPOS_DE_CABECALHO, valorDoFormulario,
@@ -84,18 +85,60 @@ export interface PropsDoFormDeCredencial {
   nomeInicial?: string
 }
 
+type CampoDoErro = 'nome' | 'cabecalho' | 'dominios' | 'valor'
+
+/** Em que campo mostrar o que `faltaParaCriar` achou (na mesma ordem das checagens dele). */
+function campoDaFalta(f: Formulario): CampoDoErro {
+  if (!f.nome.trim() || f.nome.trim().length > MAX_NOME_DA_CREDENCIAL) return 'nome'
+  if (f.tipo === 'cabecalho' && !f.cabecalho.trim()) return 'cabecalho'
+  if ('erro' in dominiosDoFormulario(f)) return 'dominios'
+  return 'valor'
+}
+
 export function FormDeCredencial({ dominiosIniciais = '', aoCriar, aoCancelar, embutido = false, tipos = TIPOS_DE_CABECALHO, nomeInicial = '' }: PropsDoFormDeCredencial) {
   const vazio: Formulario = { ...FORMULARIO_VAZIO, nome: nomeInicial, tipo: tipos[0] ?? 'bearer', dominios: dominiosIniciais }
   const [f, setF] = useState<Formulario>(vazio)
-  const [erro, setErro] = useState('')
+  const [erro, setErroTexto] = useState('')
+  /** Em que campo o erro aparece (embaixo dele); null = embaixo, junto dos botões (erro que veio do main). */
+  const [campoDoErro, setCampoDoErro] = useState<CampoDoErro | null>(null)
   const [salvando, setSalvando] = useState(false)
-  const mudar = (p: Partial<Formulario>): void => setF((x) => ({ ...x, ...p }))
+  const formRef = useRef<HTMLFormElement>(null)
+  const mudar = (p: Partial<Formulario>): void => {
+    setF((x) => ({ ...x, ...p }))
+    // mexer no campo do erro apaga o erro dele (não espera o próximo envio)
+    if (campoDoErro && (campoDoErro === 'valor' ? 'valor' in p || 'usuario' in p || 'senha' in p || 'tipo' in p : campoDoErro in p)) setErro('')
+  }
+  const setErro = (texto: string, campo: CampoDoErro | null = null): void => {
+    setErroTexto(texto)
+    setCampoDoErro(campo)
+  }
+  // o erro de um campo rola até ele e leva o foco (o formulário pode ser mais alto que a janela)
+  useEffect(() => {
+    if (!erro || !campoDoErro) return
+    const alvo = formRef.current?.querySelector<HTMLElement>(`[data-campo="${campoDoErro}"] input, [data-campo="${campoDoErro}"] textarea`)
+    alvo?.scrollIntoView({ block: 'nearest' })
+    alvo?.focus()
+  }, [erro, campoDoErro])
+  const semNome = !f.nome.trim()
+  const semValor = f.tipo === 'basic' ? !f.usuario.trim() || !f.senha : !f.valor.trim()
+  const faltaPara = semNome ? 'dê um nome' + (semDominio(f.tipo) ? ' ao segredo' : ' à API') : semValor ? 'preencha o valor' : ''
+  const erroSob = (campo: CampoDoErro) =>
+    erro &&
+    campoDoErro === campo && (
+      <p className="conexoes-erro credencial-erro" role="alert" data-erro-do-campo={campo}>
+        {erro}
+      </p>
+    )
 
   async function guardar(): Promise<void> {
     const falta = faltaParaCriar(f)
-    if (falta) return setErro(`Falta: ${falta}.`)
+    if (falta) {
+      // o erro de domínio não é "falta": 'domínio "x": ajuda' vira 'Domínio "x" não serve: ajuda'
+      const dom = /^domínio ("[^"]*"): (.*)$/s.exec(falta)
+      return setErro(dom ? `Domínio ${dom[1]} não serve: ${dom[2]}` : `Falta: ${falta}.`, campoDaFalta(f))
+    }
     const dominios = dominiosDoFormulario(f)
-    if ('erro' in dominios) return setErro(dominios.erro)
+    if ('erro' in dominios) return setErro(dominios.erro, 'dominios')
     setErro('')
     setSalvando(true)
     try {
@@ -121,6 +164,7 @@ export function FormDeCredencial({ dominiosIniciais = '', aoCriar, aoCancelar, e
   const ajuda = TIPOS.find((t) => t.id === f.tipo)?.ajuda
   return (
     <form
+      ref={formRef}
       className="credencial-form"
       data-credencial-form
       onSubmit={(e) => {
@@ -128,7 +172,7 @@ export function FormDeCredencial({ dominiosIniciais = '', aoCriar, aoCancelar, e
         void guardar()
       }}
     >
-      <label className="credencial-campo">
+      <label className="credencial-campo" data-campo="nome">
         <span>Nome</span>
         <input
           aria-label={semDominio(f.tipo) ? 'Nome do segredo' : 'Nome da API'}
@@ -137,6 +181,7 @@ export function FormDeCredencial({ dominiosIniciais = '', aoCriar, aoCancelar, e
           value={f.nome}
           onChange={(e) => mudar({ nome: e.target.value })}
         />
+        {erroSob('nome')}
       </label>
       <label className="credencial-campo">
         <span>Tipo</span>
@@ -144,26 +189,29 @@ export function FormDeCredencial({ dominiosIniciais = '', aoCriar, aoCancelar, e
         {ajuda && <span className="suave credencial-ajuda">{ajuda}</span>}
       </label>
       {f.tipo === 'cabecalho' && (
-        <label className="credencial-campo">
+        <label className="credencial-campo" data-campo="cabecalho">
           <span>Nome do cabeçalho</span>
           <input aria-label="Nome do cabeçalho" placeholder="X-Api-Key" value={f.cabecalho} onChange={(e) => mudar({ cabecalho: e.target.value })} />
+          {erroSob('cabecalho')}
         </label>
       )}
       {!semDominio(f.tipo) && (
-      <label className="credencial-campo">
+      <label className="credencial-campo" data-campo="dominios">
         <span>Domínios onde ela pode ir</span>
         <textarea aria-label="Domínios" rows={2} spellCheck={false} placeholder={'api.exemplo.com\n*.exemplo.org'} value={f.dominios} onChange={(e) => mudar({ dominios: e.target.value })} />
         <span className="suave credencial-ajuda">
           Um por linha. <code>*.exemplo.org</code> vale para os subdomínios. Só vai por <b>https</b>, e para qualquer outro endereço o Orkester recusa levá-la.
         </span>
+        {erroSob('dominios')}
       </label>
       )}
-      <div className="credencial-campo">
+      <div className="credencial-campo" data-campo="valor">
         <span>{f.tipo === 'basic' ? 'Usuário e senha' : 'Valor'}</span>
         <CamposDoValor tipo={f.tipo} f={f} mudar={mudar} />
+        {erroSob('valor')}
       </div>
       {!semDominio(f.tipo) && <EscolhaDaEscrita soLeitura={f.soLeitura} mudar={(soLeitura) => mudar({ soLeitura })} />}
-      {erro && (
+      {erro && !campoDoErro && (
         <p className="conexoes-erro credencial-erro" role="alert">
           {erro}
         </p>
@@ -174,7 +222,7 @@ export function FormDeCredencial({ dominiosIniciais = '', aoCriar, aoCancelar, e
             {embutido ? 'Não criar' : 'Cancelar'}
           </button>
         )}
-        <button className="primario" type="submit" disabled={salvando}>
+        <button className="primario" type="submit" disabled={salvando || !!faltaPara} title={faltaPara ? `Falta: ${faltaPara}` : undefined}>
           <Lock size={13} /> {semDominio(f.tipo) ? 'Guardar o segredo' : 'Guardar a API'}
         </button>
       </div>

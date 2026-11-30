@@ -642,7 +642,7 @@ function PaginaInstaladaNaLista({
         </div>
 
         <div className="conexoes-pagina-bloco">
-          <span className="conexoes-pagina-rotulo">Ligada a</span>
+          <span className="conexoes-pagina-rotulo">Agentes que recebem recados</span>
           {p.cordas.map((c) => (
             <div key={`${c.espacoId}/${c.cartaoId}`} className="conexoes-pagina-item" data-corda={`${c.espacoId}/${c.cartaoId}`}>
               <span>
@@ -809,7 +809,9 @@ export function Conexoes() {
     <div className="conexoes" data-pagina-geral="conexoes">
       <header className="conexoes-cabecalho">
         <h2>Conexões</h2>
-        <p className="suave">O que liga o Orkester ao que está fora dele.</p>
+        <p className="suave" data-linha-do-topo>
+          <b>Chaves</b> e <b>MCP do Orkester</b>: programas de fora usam o Orkester. <b>APIs</b>, <b>Servidores de fora</b> e <b>Portais</b>: o Orkester usa o que é de fora.
+        </p>
         <div className="conexoes-abas" role="tablist" aria-label="Seções de Conexões">
           {abas.map((a) => (
             <button

@@ -102,7 +102,7 @@ function Corpo({ p }: { p: PropostaDePagina }) {
           </div>
         </div>
         <p className="suave extra-aceite-origem">
-          Pasta: <code>{p.origem}</code> · {p.arquivos} arquivo(s), {tamanho(p.bytes)}
+          Pasta: <code>{p.origem}</code> · {p.arquivos} {p.arquivos === 1 ? 'arquivo' : 'arquivos'}, {tamanho(p.bytes)}
         </p>
         {cab.aviso && <p className={`extra-aceite-aviso ${p.mudouFora ? 'perigo' : ''}`}>{cab.aviso}</p>}
 

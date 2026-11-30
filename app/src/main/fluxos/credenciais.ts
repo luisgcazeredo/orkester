@@ -50,13 +50,13 @@ export interface DependenciasDasCredenciais {
 }
 
 /** (1.9.7) A credencial ligada a um encaixe de página foi apagada. */
-export const CREDENCIAL_LIGADA_SUMIU = 'a credencial ligada a este encaixe não existe mais: ligue outra em Configurações › Conexões › Páginas'
+export const CREDENCIAL_LIGADA_SUMIU = 'a API escolhida para esta página não existe mais: escolha outra em Configurações › Conexões › Páginas'
 
 /** (1.9.7) A credencial citada por um servidor MCP de fora foi apagada. */
-export const CREDENCIAL_DO_SERVIDOR_SUMIU = 'uma credencial deste servidor não existe mais: escolha outra em Configurações › Conexões › MCP'
+export const CREDENCIAL_DO_SERVIDOR_SUMIU = 'uma API ou segredo deste servidor não existe mais: escolha outro em Configurações › Conexões › MCP'
 
 const SEM_CIFRA =
-  'o cofre do sistema não está disponível para cifrar credenciais; sem ele o Orkester não grava o valor (nunca em texto puro)'
+  'o cofre do sistema não está disponível para cifrar APIs e segredos; sem ele o Orkester não grava o valor (nunca em texto puro)'
 
 export function criarCofreDeCredenciais(dep: DependenciasDasCredenciais) {
   const arquivo = join(dep.pasta, 'credenciais.json')
@@ -89,11 +89,11 @@ export function criarCofreDeCredenciais(dep: DependenciasDasCredenciais) {
 
   /** Abre o valor cifrado. O erro nunca cita o valor. */
   function decifrar(credencial: CredencialGuardada): { valor: string } | { erro: string } {
-    if (!cifraDisponivel()) return { erro: `credencial ${credencial.nome}: ${SEM_CIFRA}` }
+    if (!cifraDisponivel()) return { erro: `API ${credencial.nome}: ${SEM_CIFRA}` }
     try {
       return { valor: dep.cifra.decryptString(Buffer.from(credencial.cifrado, 'base64')) }
     } catch {
-      return { erro: `credencial ${credencial.nome}: não consegui abrir o valor neste computador; troque o valor em Conexões` }
+      return { erro: `API ${credencial.nome}: não consegui abrir o valor neste computador; troque o valor em Conexões` }
     }
   }
 
@@ -124,7 +124,7 @@ export function criarCofreDeCredenciais(dep: DependenciasDasCredenciais) {
       dep.gravarJsonAtomico(arquivo, feito.arquivo, lido.ruim)
       return { ok: true, credencial: visivel(feito.credencial) }
     } catch (e) {
-      return { erro: `não consegui gravar a credencial (${e instanceof Error ? e.name : 'erro'})` }
+      return { erro: `não consegui gravar (${e instanceof Error ? e.name : 'erro'})` }
     }
   }
 
@@ -178,7 +178,7 @@ export function criarCofreDeCredenciais(dep: DependenciasDasCredenciais) {
      */
     quemUsa(id: unknown): ResultadoDoApagar {
       const c = typeof id === 'string' ? ler().arquivo.itens.find((x) => x.id === id) : undefined
-      if (!c) return { erro: 'essa credencial não existe mais' }
+      if (!c) return { erro: 'essa API (ou segredo) não existe mais' }
       try {
         return { ok: true, usadaEm: dep.usadaEm?.(c.nome, c.id) ?? [] }
       } catch {
@@ -214,7 +214,7 @@ export function criarCofreDeCredenciais(dep: DependenciasDasCredenciais) {
       const credencial = ler().arquivo.itens.find((c) => c.id === id)
       if (!credencial) return CREDENCIAL_LIGADA_SUMIU
       const fora = hosts.filter((h) => !hostPermitido(h, credencial.dominios))
-      if (!hosts.length || fora.length) return `a credencial ${credencial.nome} não cobre ${fora.join(', ') || 'nenhum host'} (domínios dela: ${credencial.dominios.join(', ')})`
+      if (!hosts.length || fora.length) return `a API ${credencial.nome} não cobre ${fora.join(', ') || 'nenhum host'} (domínios dela: ${credencial.dominios.join(', ')})`
       return null
     },
 
@@ -225,7 +225,7 @@ export function criarCofreDeCredenciais(dep: DependenciasDasCredenciais) {
     segredoPorId(id: string): { valor: string } | { erro: string } {
       const credencial = ler().arquivo.itens.find((c) => c.id === id)
       if (!credencial) return { erro: CREDENCIAL_DO_SERVIDOR_SUMIU }
-      if (credencial.tipo !== 'segredo') return { erro: `credencial ${credencial.nome}: só uma do tipo segredo vai para variável de ambiente` }
+      if (credencial.tipo !== 'segredo') return { erro: `${credencial.nome}: só um segredo de servidor vai para variável de ambiente` }
       return decifrar(credencial)
     },
 

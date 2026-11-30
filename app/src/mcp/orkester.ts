@@ -345,6 +345,15 @@ servidor.registerTool(
 )
 
 servidor.registerTool(
+  'kanban_entregar',
+  {
+    ...metaDaFerramenta('kanban_entregar'),
+    inputSchema: { numero, para: z.string().describe('Nome do agente que recebe, ou "ninguem" (retira).'), espaco: espacoDoKanban }
+  },
+  ({ numero: n, para, espaco: ondeEspaco }) => rodarKanban(['entregar', String(n), para], comEspaco({}, ondeEspaco))
+)
+
+servidor.registerTool(
   'kanban_soltar',
   {
     ...metaDaFerramenta('kanban_soltar'),

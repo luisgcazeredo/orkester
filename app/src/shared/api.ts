@@ -571,6 +571,12 @@ export interface ApiKanban {
    * do usuário; o resultado traz `antes` para o Desfazer.
    */
   aplicar(espacoId: string, operacao: import('./kanban').OperacaoDoKanban): Promise<import('./kanban').ResultadoDoKanban>
+  /**
+   * O coordenador do espaço (1.9.8b, ⋯ do Kanban › Coordenador do espaço…): o nome de uma função, ou `null` = nenhum.
+   * Grava no espaço e, se o kanban não tem a coluna de delegar e cabe uma, cria `→ <Função>` depois de Demandas (nunca
+   * duas). Tirar o coordenador não apaga a coluna. Só no espaço da própria janela.
+   */
+  coordenador(espacoId: string, funcao: string | null): Promise<{ ok: true; texto: string } | { ok: false; erro: string }>
 }
 
 // ---------------------------------------------------------------- páginas "+" (1.9.5)
@@ -931,7 +937,8 @@ export const CANAIS_TEMAS = {
 /** Kanban do espaço. */
 export const CANAIS_KANBAN = {
   ler: 'kanban:ler',
-  aplicar: 'kanban:aplicar'
+  aplicar: 'kanban:aplicar',
+  coordenador: 'espacos:coordenador'
 } as const
 
 /**

@@ -291,7 +291,7 @@ export function criarImportador(dep: DependenciasDaImportacao): Importador {
         nomesDeServidor.push(nome)
         criados.push(nome)
         if (nome !== c.pedido.nome) avisos.push(`${c.pedido.nome} já existia: o importado ficou como "${nome}"`)
-        if (c.publico.precisaLogin) avisos.push(`${nome}: precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial`)
+        if (c.publico.precisaLogin) avisos.push(`${nome}: precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com uma API`)
       }
       return { ok: true, criados, avisos }
     }

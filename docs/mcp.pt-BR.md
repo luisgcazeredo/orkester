@@ -95,10 +95,11 @@ com vários abertos, ela recusa e diz quais são.
 | `importar_catalogo` | `pasta`, `espaco?` | Transforma as fichas `.md` de uma pasta em funções — o mesmo formato do `ork catalogo importar`, descrito em [`ork.pt-BR.md`](ork.pt-BR.md). Atualiza pelo nome em vez de duplicar; nunca apaga. |
 | `kanban` | `numero?`, `coluna?`, `responsavel?`, `etiqueta?`, `espaco?` | As tarefas por coluna, com número, etiquetas e quem trabalha em cada uma. Com `numero`, a tarefa inteira. |
 | `kanban_criar` | `titulo`, `descricao?`, `coluna?`, `responsavel?`, `etiquetas?`, `pasta?`, `espaco?` | Cria uma tarefa e devolve o número (#N). Sem `coluna`, o usuário cria em Demandas e um agente em Fazendo. Com `pasta` (até 40 letras), ela já nasce numa pasta da coluna. |
-| `kanban_mover` | `numero`, `coluna`, `posicao?` (`topo` · `fim` · N), `espaco?` | Leva a tarefa para outra coluna. Para Com o Maestro é delegar (só o usuário); a coluna final é do usuário e do Maestro. |
+| `kanban_mover` | `numero`, `coluna`, `posicao?` (`topo` · `fim` · N), `espaco?` | Leva a tarefa para outra coluna. Para a coluna de delegar é entregar ao coordenador (só o usuário); a coluna final é do usuário e do coordenador. |
 | `kanban_editar` | `numero`, `titulo?`, `descricao?`, `etiquetas?`, `pasta?`, `espaco?` | Troca título, descrição, etiquetas (`+a,-b` põe e tira) ou pasta (`""` tira a tarefa da pasta). |
 | `kanban_atribuir` | `numero`, `responsavel`, `espaco?` | Põe um agente na lista de quem trabalha na tarefa e o avisa na caixa de entrada (`ninguem` esvazia). |
 | `kanban_soltar` | `numero`, `quem?`, `espaco?` | Tira um agente da lista. |
+| `kanban_entregar` | `numero`, `para`, `espaco?` | Só o usuário: entrega a tarefa a um agente (`ninguem` a devolve; de Demandas vai para Fazendo, ou para a coluna do coordenador quando entregue a ele). Mesmas regras de `ork kanban entregar`. |
 | `kanban_comentar` | `numero`, `texto`, `espaco?` | Comenta na tarefa. |
 | `kanban_apagar` | `numero`, `confirmar: true`, `espaco?` | Manda a tarefa para a lixeira (a página Kanban recupera). |
 | `fluxo_ver` | `nome?`, `json?`, `espaco?` | Sem `nome`, os fluxos do espaço: ligado ou não, gatilhos e a última execução. Com `nome`, um fluxo inteiro; com `json: true`, o JSON que `fluxo_criar` e `fluxo_editar` recebem. Credencial aparece só pelo nome. |

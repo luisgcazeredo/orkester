@@ -135,8 +135,8 @@ function CartaoDoServidor({
           <pre className="servidor-comando" data-comando-do-servidor>
             {comandoInteiro(s.comando, s.args)}
           </pre>
-          <p className="servidor-aviso" role="note" data-aviso-stdio>
-            <ShieldAlert size={13} aria-hidden /> {AVISO_DO_STDIO}
+          <p className="servidor-aviso servidor-aviso-curto" role="note" data-aviso-stdio title={AVISO_DO_STDIO}>
+            <ShieldAlert size={13} aria-hidden /> roda no seu PC
           </p>
           {s.pasta && (
             <p className="suave conexoes-detalhe">
@@ -247,7 +247,7 @@ function CartaoDoServidor({
           )}
           {painel.ferramentas && (
             <>
-              {painel.tipo === 'testar' && <p className="suave conexoes-detalhe">{painel.ferramentas.length} ferramenta(s). Nada foi chamado: só listadas.</p>}
+              {painel.tipo === 'testar' && <p className="suave conexoes-detalhe">{painel.ferramentas.length} {painel.ferramentas.length === 1 ? 'ferramenta' : 'ferramentas'}. Nada foi chamado: só listadas.</p>}
               {painel.tipo === 'rever' && (
                 <p className="suave conexoes-detalhe">Leia o que cada uma diz agora. Aceitar libera só estas, nos fluxos e nas páginas.</p>
               )}
@@ -258,7 +258,7 @@ function CartaoDoServidor({
                     Cancelar
                   </button>
                   <button type="button" className="primario" onClick={() => void aceitarMudadas()} data-aceitar-mudadas={s.id}>
-                    Aceitar as {painel.ferramentas.length} ferramenta(s)
+                    {painel.ferramentas.length === 1 ? 'Aceitar a ferramenta' : `Aceitar as ${painel.ferramentas.length} ferramentas`}
                   </button>
                 </div>
               )}
@@ -707,7 +707,7 @@ export function ServidoresDeFora() {
   }
 
   return (
-    <section className="conexoes-secao" data-conexoes-secao="mcp-fora">
+    <section className="conexoes-secao conexoes-moldura" data-conexoes-secao="mcp-fora">
       <div className="conexoes-secao-topo">
         <h3 className="conexoes-secao-titulo">
           <Plug size={16} /> Servidores de fora
