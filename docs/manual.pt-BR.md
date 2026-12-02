@@ -2,7 +2,7 @@
 
 [English](manual.md) · Português
 
-[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
+[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026, e com a 1.9.9 (Trocar a pasta do espaço e a pergunta da 1ª abertura, fluxos por função, Conexões em dois grupos, as sobras da 1.9.8) em 01/12/2026, conferido contra o código por busca. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
 
 Este manual é para quem nunca viu o Orkester. Ele explica cada página, botão, menu e atalho, na ordem em que você
 vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando dos agentes em
@@ -53,9 +53,14 @@ Sem eles, os cartões de PowerShell funcionam igual.
 
 1. **Instale e abra.** O instalador não é assinado: o Windows mostra "O Windows protegeu o computador". Clique em
    **Mais informações → Executar assim mesmo**.
-2. **Crie um espaço de trabalho.** Na lista da esquerda, botão **Novo espaço de trabalho**. Dê um nome e escolha a
-   **Pasta do projeto (onde os terminais abrem)** com **Escolher pasta…** → **Criar**. Um espaço é um quadro ligado
-   a uma pasta.
+2. **Diga onde fica o seu projeto.** Na primeira abertura o Orkester já cria o espaço **Meu espaço**, com a sua pasta
+   pessoal, e pergunta **Onde fica o seu projeto?**. **Escolher pasta…** abre o seletor de pastas do Windows;
+   **Usar a minha pasta: …** (com o caminho) mantém a pasta pessoal. As duas respostas encerram a pergunta, que não
+   volta (se o seletor é cancelado ou a troca é recusada por andares, a pergunta continua aberta); **Esc** ou um clique fora só a adia até você reabrir o app. Um espaço é um quadro ligado a uma pasta: os
+   terminais abrem nela e os Arquivos começam por ela. Mudou de ideia? **Trocar a pasta…**, no menu do espaço
+   ([Espaços e janelas](#espaços-e-janelas)). Para mais um projeto, **Novo espaço de trabalho** na lista da
+   esquerda: dê um nome e escolha a **Pasta do projeto (onde os terminais abrem)** com **Escolher pasta…** →
+   **Criar**.
 3. **Abra um agente.** Na barra de ferramentas do topo, clique em **Terminal** e escolha **Claude Code**, **Codex**
    ou **PowerShell**. O cartão nasce no centro da tela, já rodando na pasta do espaço.
 4. **Fale com ele.** Clique no cartão para selecioná-lo sozinho: o teclado passa a ir para o terminal. Escreva
@@ -111,8 +116,8 @@ Clicar de novo numa ferramenta ativa volta para Selecionar, e depois de criar um
 - **Agentes**: um botão por preset (de fábrica: Claude Code, Codex, PowerShell). Cria o terminal no centro da tela.
 - **Funções**: um botão por função (papel salvo com prompt). O agente nasce com o nome da função e recebe o prompt
   dela como primeiro pedido. Com mais de 8 funções aparece "Filtrar funções…" (Enter abre a primeira).
-- **Times**: as partituras (times salvos). Clicar sobe o time inteiro.
-- No pé: **Editar presets…**, **Editar funções…** e **Partituras…** (abrem a página Agentes na aba certa).
+- **Times salvos (partituras)**: as partituras. Clicar sobe o time inteiro.
+- No pé: **Editar presets…**, **Editar funções…** e **Times salvos (partituras)…** (abrem a página Agentes na aba certa).
 
 **Barra de desenho** (com Desenhar ligado): **Lápis**, **Retângulo**, **Seta**, **Borracha** (E: passe por cima
 dos traços para apagar) e as cores. Clicar num traço com Selecionar o seleciona; arrastar o move.
@@ -246,6 +251,14 @@ andar ganha " 2", " 3"…). Uma função digita o prompt dela como primeiro pedi
 Claude ganha um id de conversa ao nascer, e o Codex tem a dele descoberta depois: ao reabrir o app, a conversa é
 retomada.
 
+**Agente que abre parado numa pergunta** (por exemplo, "confia nesta pasta?"). O primeiro pedido não se perde nem é
+digitado em cima da pergunta: fica guardado, espera a resposta e só então é digitado, com ninguém escrevendo no
+cartão. Se passam **10 min** sem resposta, o cartão é fechado ou o agente é trocado, o pedido **não** é digitado e
+quem abriu o cartão (ou quem assumiu o papel dele por `ork passar`) recebe o aviso "…o primeiro pedido NÃO foi
+enviado". Se foi quem abriu que fechou o cartão de propósito, não há aviso. Num cartão aberto pela interface (botão,
+função, **Entregar a…**) não há quem avisar: o cartão ganha o selo **⚠ pedido?** com "o primeiro pedido NÃO foi
+digitado".
+
 ### Cabeçalho
 
 Da esquerda para a direita:
@@ -264,7 +277,9 @@ Da esquerda para a direita:
   vermelho), clique nele para liberar. Um pedido longo sai sozinho: mesmo quando o texto não cabe no campo de entrada
   (o Claude mostra "↑ N more"), o app acha o campo e aperta o Enter, então não precisa destravar à mão. Se você
   apertar o Enter antes, o recado é fechado como **incerto** uns 2 s depois, com "saiu do campo sem o Enter do app
-  (Enter à mão?)", e quem pediu recebe um aviso curto em vez do alarme "NÃO foi enviado".
+  (Enter à mão, ou apagado)", e quem pediu recebe um aviso curto em vez do alarme "NÃO foi enviado". O contrário
+  também é cuidado: se o campo do Claude está rolado e o fim do pedido não aparece ("↓ N more"), o app não cola o
+  próximo recado por cima nem aperta Enter a mais.
 
 O cabeçalho não mostra a situação (livre, trabalhando…). Ela aparece no painel **Contexto dos terminais** (canto
 inferior direito) e na página **Agentes**.
@@ -294,7 +309,7 @@ Arrastar um arquivo do Windows para o quadro não funciona; use o clipe, **Anexa
 
 ### Menu do cartão de agente
 
-**Renomear…**, **Código que ele escreve** ▸, **Trocar o agente** ▸ (outro preset no mesmo lugar, com o mesmo nome,
+**Renomear…**, **Visor do código** ▸, **Trocar o agente** ▸ (outro preset no mesmo lugar, com o mesmo nome,
 cordas e árvore; a função é entregue de novo), **Rotinas…** (abre Rotinas com este cartão escolhido), **Ver tarefas
 dele** (Kanban filtrado; não aparece em shell), **Salvar como partitura…**, **Anexar ao prompt** ▸ (Arquivo…,
 Pasta…), e os itens comuns.
@@ -386,7 +401,7 @@ função). Cartões de código, de pasta e portais não entram.
 
 - **Salvar**: selecione os cartões → botão direito → **Salvar como partitura…** → "Nome do time". O mesmo nome
   substitui a anterior.
-- **Subir**: botão **Terminal** → seção **Times**, ou página Agentes → aba **Partituras** → **Subir**. O time sobe
+- **Subir**: botão **Terminal** → seção **Times salvos (partituras)**, ou página Agentes → aba **Partituras** → **Subir**. O time sobe
   no centro da tela do andar à mostra; se o lugar está ocupado, desce até achar espaço. Ctrl+Z desfaz.
 - **Renomear e apagar**: página Agentes, aba Partituras. Apagar não mexe nos cartões que já subiram.
 - Valem para todos os espaços. Até 50 partituras, 40 cartões cada. Um agente sobe um time com
@@ -405,7 +420,7 @@ canaleta). Uma linha fina liga o agente ao visor.
 bloquinho com o nome e "N arquivos"; clique duplo abre). Sem git, ou arquivo novo, mostra o arquivo inteiro e diz
 por quê.
 
-**Menu "Código que ele escreve"** (no menu do agente e no ícone de código do rodapé): ligar/desligar **Mostrar no
+**Menu "Visor do código"** (no menu do agente e no ícone de código do rodapé): ligar/desligar **Mostrar no
 visor sozinho o que ele gravar**; **Mostrar o último arquivo mexido no visor**; **Árvores** ▸; recolher, abrir,
 juntar ao lado do agente ou **Fechar o visor e parar de abrir**; **Mostrar as linhas até os visores**.
 
@@ -431,15 +446,20 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
   nome do que vai ser feito. Com git, a caixa "Ramo isolado com git" cria `andar/<nome>` a partir do ramo atual,
   numa pasta em `~/.orkester/andares/`. Sem git, o andar é só um quadro novo na mesma pasta.
 - **Entrar**: a pílula **Andares** (canto inferior direito) abre a vista 3D com uma pílula por andar ("3 commits ·
-  2 alterados" ou "em dia", atualizado a cada 5 s). Clique entra; botão direito abre o menu. Também pelo menu do
+  2 alterados" ou "em dia", atualizado a cada 5 s, também com a janela minimizada). Clique entra; botão direito abre o menu. Também pelo menu do
   fundo, pela paleta e pela lista de espaços. Fora do térreo, o indicador no canto superior esquerdo volta ao térreo.
 - **Menu do andar**: **Ir para este andar**, **Renomear…**, **Status** ▸ (Trabalhando, Travado (precisa de você),
   Em revisão, Pronto, Sem status; aparece como um ponto colorido), **Mostrar pasta do andar no Explorer**, **Juntar
   ao principal…** (só com git) e **Apagar andar…**.
 - **Juntar ao principal**: faz um merge `--no-ff` do ramo do andar no ramo do térreo, tira o andar do quadro e
   apaga a pasta dele (opção de apagar o ramo também). É recusado se o térreo está sem ramo (HEAD solto) ou se o
-  andar ou o principal têm mudanças fora de commit.
-- **Apagar andar**: avisa da perda do que estiver fora de commit; apagar o ramo é opcional (os commits somem).
+  andar ou o principal têm mudanças fora de commit. **Também é recusado com terminal aberto no andar**: a pasta
+  fica presa e o Windows não deixa apagá-la. Feche os terminais do andar e repita; a confirmação diz quantos há.
+- **Apagar andar**: com terminal aberto no andar, também recusa ("Nada foi apagado"): feche os terminais dele e repita. Avisa da perda do que estiver fora de commit; apagar o ramo é opcional (os commits somem).
+  Se um **Juntar** terminou o merge mas a pasta do andar sobrou (estava presa), o andar fica como uma pasta solta:
+  **Apagar andar…** a remove (repetir o **Juntar** também termina, se o ramo já está no principal). Uma pasta
+  que sobrou com arquivos seus dentro só é apagada com a sua confirmação; se ela não confere com o andar, o app diz
+  para você mexer nela à mão.
 
 ## Espaços e janelas
 
@@ -449,29 +469,98 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
   espaço mostra quantos terminais tem e um ícone quando está aberto em outra janela ("clique para ir até ela").
   Clique abre; clique duplo renomeia; os andares aparecem embaixo de cada espaço.
 - **Menu do espaço**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar pasta no Explorer,
-  Novo andar…, **Apagar espaço…** (o quadro, os post-its e os andares saem do app; a pasta do projeto e os ramos do
-  git não são tocados; feche a janela dele antes).
+  **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (o quadro, os post-its e os andares saem do app; a pasta do
+  projeto e os ramos do git não são tocados; feche a janela dele antes).
+- **Trocar a pasta…** (1.9.9): muda a pasta do projeto do espaço, no menu dele (vale para o espaço aberto aqui, para o
+  fechado e para o aberto em outra janela). Abre o seletor de pastas do Windows e, escolhida a pasta, vale daqui em diante: os cartões novos abrem nela e
+  os Arquivos, o Leitor, o visor do código e as rotinas novas passam a usá-la. A troca fica gravada: sobrevive a mexer
+  no quadro e a fechar e reabrir o app. Casos:
+  - **Nenhum terminal aberto:** troca na hora, sem perguntar.
+  - **Com terminais abertos:** o app pergunta `Trocar a pasta de "Nome"?` e diz `Os N terminais abertos continuam em
+    <pasta antiga>. Os novos abrem em <pasta nova>.` (`O terminal aberto continua…` quando é um só). **Trocar a
+    pasta** confirma; **Cancelar** não muda nada. Só contam os cartões de terminal do Térreo que seguiam a pasta do
+    espaço; um terminal que já tinha pasta própria não muda. Esses terminais ficam presos à pasta antiga, também
+    depois de reabrir o app, mesmo que você troque a pasta do espaço de novo.
+  - **Espaço com andares** (além do Térreo): o app recusa, com `Este espaço tem andares (ramos da pasta antiga).
+    Pouse ou apague os andares antes de trocar a pasta.` Os andares são ramos do git da pasta antiga: use **Juntar ao
+    principal…** ou **Apagar andar…** antes. A recusa vem antes do seletor.
+  - Escolher a mesma pasta que já está não faz nada. Limite conhecido: **Ctrl+Z** no quadro depois da troca pode
+    soltar os cartões da pasta antiga; ao reabrir o app, eles abrem na pasta nova (os terminais vivos não mudam).
+- **Pasta ampla ou de rede: só com a sua permissão** (1.9.9). Você pode usar o `C:\` inteiro, `C:\Users` ou uma
+  pasta de rede, mas o Orkester não enxerga uma pasta dessas sem você dizer que sim. Vale para **pasta ampla** (a
+  raiz de um disco, a pasta de todos os usuários ou qualquer pasta acima da sua pasta de usuário) e para **pasta de
+  rede** (`\\servidor\x`). A pergunta é uma janela do Windows que nada na tela consegue pular, com **Usar esta
+  pasta** e **Cancelar** (o Cancelar é o padrão). Ela aparece ao:
+  - **criar um espaço** e ao **trocar a pasta do espaço** (pelo seletor ou por `ork janela --novo "Nome" --pasta P`);
+  - **adicionar uma pasta ao Leitor** (**Adicionar pasta…** ou arrastar uma pasta; no Leitor só a pasta ampla, a de
+    rede segue recusada);
+  - pôr no quadro um **cartão de pasta** (árvore de uma pasta) ou um **terminal com pasta própria**.
+
+  O texto diz o que muda: "Essa pasta é o disco C: inteiro. O quadro do Orkester e o visor de código vão poder ler e
+  abrir qualquer arquivo dentro dela. Usar mesmo assim?" (no Leitor: "O Leitor vai poder ler os arquivos .md de tudo
+  o que estiver dentro dela."); para a rede: "Essa pasta está na rede (\\servidor\x). O Orkester vai se conectar a
+  esse computador para ler o que está nela. Usar mesmo assim?". A resposta vale **por pasta e por uso** (Leitor ×
+  quadro) **até você fechar o app**: o sim para o quadro não abre a pasta para o Leitor, nem o contrário.
+  **Cancelar** não muda nada: o seletor volta sem pasta, o espaço não é criado e o `ork janela --novo` falha dizendo
+  que você não confirmou. Um **cartão** de pasta ou de terminal cuja pasta você recusou **sai da tela**, e uma linha
+  avisa: `Cartão não gravado: a pasta C:\ é ampla e você não confirmou.` (ou `…está na rede e você não confirmou.`;
+  com vários, "(e mais N)"). Cartões de rede gravados antes da 1.9.9 não são revistos agora.
+- **A primeira abertura** pergunta onde fica o projeto: veja [Primeiros passos](#primeiros-passos), passo 2.
 - **Janelas**: cada espaço abre numa janela só; pedir um espaço já aberto traz a janela dele para a frente. Ao
   reabrir o app, as janelas da última sessão voltam (até 6), onde estavam.
 - Os terminais continuam vivos ao trocar de espaço.
 
 ## Página Leitor de Markdown
 
-[//]: # "paginas/leitor/*, main/leitor.ts, main/leitorCaminhos.ts, shared/leitor.ts, shared/markdown.ts"
+[//]: # "paginas/leitor/* (Leitor.tsx, recentes.ts, atalhos.ts, pedido.ts), main/leitor.ts, main/leitorCaminhos.ts, main/abrirCom.ts, build/abrir-com.nsh, shared/leitor.ts, shared/markdown.ts. Tela nova da 1.9.9 conferida no código em 01/12/2026; o Abrir com do Windows só se vê com o app instalado"
 
-Lê arquivos `.md` formatados, sem editar nada.
+Lê arquivos `.md` formatados, sem editar nada. Abre um arquivo de qualquer lugar do disco, não só de pastas.
 
-- **À esquerda**: as pastas de todos os espaços (etiqueta *espaço*) e as que você fixou; **Fixar pasta…** acrescenta
-  uma (o ícone de desafixar tira); a busca **"Buscar por nome (Ctrl+F)"** (cada palavra precisa estar no caminho, sem
-  ligar para acento); a árvore (pastas primeiro).
-- **À direita**: o arquivo formatado, com **Voltar (Alt+←)**, até 50 arquivos de histórico. Recarrega sozinho
-  quando o arquivo muda no disco, sem perder a rolagem.
+- **No alto da lateral**, dois botões: **Abrir arquivo…** (**Ctrl+O**) abre o seletor do Windows, só para `.md` e
+  `.markdown`; **Adicionar pasta…** (antes era "Fixar pasta…") põe uma pasta na lista. Abaixo, a busca
+  **"Buscar por nome (Ctrl+F)"**: cada palavra precisa estar no caminho, sem ligar para acento; ela procura na pasta
+  escolhida e também nos Recentes.
+- **Arrastar e soltar**, em qualquer ponto da página: um `.md` abre; uma pasta entra em **Suas pastas**; qualquer outra
+  coisa avisa "O Leitor abre só arquivos .md." Soltou vários, abrem os `.md` e o aviso diz quantos ficaram de fora.
+- **Recentes**: os 15 últimos arquivos abertos, de onde vierem (lista, **Abrir arquivo…**, arrastar, **Abrir no
+  Leitor** do visor, **Abrir com** do Windows). Cada linha mostra o nome e a pasta, em tom suave. O **×** tira o
+  arquivo da lista; **Limpar** esvazia tudo. Arquivo que sumiu do disco aparece como "não existe mais", e o × continua
+  lá. Abrir um recente dá acesso a esse arquivo só, não aos vizinhos dele.
+- **Pastas**, em duas seções: **Dos espaços** (a pasta de cada espaço, sozinha) e **Suas pastas** (as que você
+  adicionou, até 20; o × tira da lista e a pasta continua no disco). Clicar numa pasta mostra a árvore dela (pastas
+  primeiro). Sem nenhum espaço aberto o Leitor funciona igual, com arquivos, Recentes e **Suas pastas**. Lista vazia:
+  "Abra um arquivo ou adicione uma pasta."
+- **À direita**: o arquivo formatado, com o nome e a pasta no título, **Voltar (Alt+←)** (até 50 arquivos de
+  histórico) e o botão **⋯**. Recarrega sozinho quando o arquivo muda no disco, sem perder a rolagem. Sem nada
+  aberto, a tela diz "Abra um arquivo .md (Ctrl+O), arraste um para cá ou escolha um na lista." e repete os dois
+  botões.
+- **⋯ do arquivo**: **Copiar caminho**, **Mostrar na pasta** (abre o Explorer com o arquivo marcado) e, se o arquivo
+  está solto (não está em nenhuma pasta da lista), **Adicionar a pasta dele…**, que abre o seletor já nela.
 - **Links**: `http(s)` e `mailto` abrem no navegador do sistema; link relativo para outro `.md` abre no Leitor. Imagens
-  aparecem só como o texto alternativo, e HTML dentro do arquivo aparece como texto.
-- **Atalhos**: **Ctrl+F** busca, **Esc** fecha o aviso e depois limpa a busca, **Alt+←** volta.
+  aparecem só como o texto alternativo, e HTML dentro do arquivo aparece como texto. Num arquivo solto, o link para
+  outro arquivo **pergunta antes**: aparece "Esse link vai para fora do que você abriu." com o botão **Adicionar a
+  pasta "X"…**; você confirma no seletor e só então ele abre. Nada abre por conta própria.
+- **Abrir com o Orkester (Windows)**: depois de instalar, o botão direito num `.md` ou `.markdown` mostra o Orkester em
+  **Abrir com**. O arquivo abre no Leitor, com o app fechado, aberto ou só na bandeja; com várias janelas, vai para a
+  que você usou por último. O instalador **não troca** o programa padrão: o que abre seus `.md` hoje (VS Code,
+  Obsidian, Bloco de Notas) continua abrindo. Para o Orkester virar o padrão, marque "Sempre usar este aplicativo" no
+  Windows. Desinstalar tira o item. Só vale no app instalado (não no modo de desenvolvimento).
+- **Atalhos**: **Ctrl+O** abre arquivo, **Ctrl+F** busca, **Esc** fecha o aviso e depois limpa a busca, **Alt+←**
+  volta. Só valem com a página em tela.
 - **Limites**: arquivo de até 400 KB; árvore de até 3000 arquivos e 10 níveis; ignora `node_modules`, `.git`,
-  `dist`, `out`, `build` e pastas começadas por ponto; até 20 pastas fixadas. Não aceita pasta de rede, raiz do
-  disco nem a pasta do usuário inteira (uma subpasta vale).
+  `dist`, `out`, `build` e pastas começadas por ponto; até 20 pastas adicionadas e 15 recentes.
+- **Pasta ampla pede a sua permissão**: a **raiz do disco** (`C:\`), o que fica **acima da sua pasta de usuário**
+  (`C:\Users`) e qualquer pasta acima dela não são recusados, mas o Orkester **pergunta** antes, numa janela do
+  Windows (**Usar esta pasta** ou **Cancelar**; o Cancelar é o padrão), porque a árvore pode varrer o disco todo ou a
+  casa dos outros usuários. Cancelou: a pasta não entra, sem mensagem de erro. A resposta vale para o Leitor até você
+  fechar o app e não abre a pasta para o quadro (veja [Espaços e janelas](#espaços-e-janelas)). A sua pasta de
+  usuário inteira **vale** sem pergunta.
+- **O que continua recusado**: **pasta de rede**, porque a leitura fica lenta e o Leitor não percebe quando algo
+  muda lá (`Pasta de rede não entra na lista. Abra o arquivo direto (Abrir arquivo…).`). Um **arquivo** de rede abre
+  normalmente por **Abrir arquivo…**.
+- **Quem decide o que o Leitor lê é você**: o que está nas pastas dos espaços, o que passou pelo seletor, o que você
+  arrastou ou abriu pelo **Abrir com**. Pastas e recentes só entram por esses caminhos, e o visor de código não enxerga
+  as pastas do Leitor. Agentes e páginas "+" não ganham acesso por aqui.
 - Do quadro, o botão **Abrir no Leitor** do visor de código abre um `.md` aqui.
 
 ## Página Rotinas
@@ -484,9 +573,10 @@ numa pergunta, encerrado, ou você está escrevendo nele, a rotina **pula a vez*
 - As rotinas aparecem agrupadas por espaço. Cada uma mostra o cartão, a frequência ("a cada 30 min", "todo dia às
   09:00", "toda terça às 09:00"), a próxima vez, o último resultado ("rodou", "pulou: o terminal estava ocupado"…)
   e quantas vezes rodou.
-- Botões: **Digitar agora (testar)**, **Pausar / Voltar a rodar**, **Apagar rotina** (só no espaço desta janela).
+- Botões: **Digitar agora (testar)**, **Pausar / Voltar a rodar**, **Apagar rotina** (só no espaço desta janela). A
+  lista se atualiza **na hora** depois de criar, apagar ou testar uma rotina: não precisa sair da página.
 - **Nova rotina no espaço aberto**: nome, o cartão (terminais do andar à mostra), o texto a digitar, e a
-  frequência: **a cada…** (1 a 10080 minutos), **todo dia às…** ou **toda semana…** (dia e hora) → **Criar rotina**.
+  frequência: **a cada…** (1 a 10080 minutos; fora disso o app recusa com "a cada N minutos vai de 1 a 10080 minutos (uma semana); para mais, use semanal" e o formulário mantém o que você digitou), **todo dia às…** ou **toda semana…** (dia e hora) → **Criar rotina**.
   Do menu do cartão, **Rotinas…** já chega com ele escolhido.
 - **Só correm com o espaço aberto numa janela.** As de outros espaços aparecem aqui; pausar, ligar e testar valem
   para elas, criar e apagar não.
@@ -531,7 +621,7 @@ As tarefas do espaço desta janela, em colunas. "Tarefa" é do Kanban; "cartão"
 
 **Colunas de fábrica** (espaço novo, sem coordenador): **Demandas** → **Fazendo** → **Revisão** → **Feito**. Com
 coordenador, vem uma coluna de delegar depois de Demandas (**Com o Maestro** em espaços de antes da 1.9.8b, senão
-**→ Função**). Demandas, a coluna de delegar e Revisão podem ser renomeadas mas não apagadas.
+**→ <nome da função>**, por exemplo **→ Revisor**). Demandas e Revisão podem ser renomeadas mas não apagadas. A coluna de delegar não se apaga enquanto há coordenador. Sem coordenador, ela fica sem uso e se apaga pelo **⋯ › Apagar coluna…** (só vazia); ao escolher um coordenador de novo, ela volta.
 
 **Topo**: a lista de espaços (trocar ali troca o espaço da janela); **+ Demanda**; **⋯** com **Nova coluna…**,
 **Renomear coluna**, **Apagar coluna** (só vazia; se algum fluxo usa a coluna, o app pede confirmação antes, com a
@@ -651,7 +741,7 @@ Código, HTTP, credenciais, limites e receitas) está em [`fluxos.pt-BR.md`](flu
 - **Andar e dar zoom**: a roda do mouse anda; **Ctrl+roda** dá zoom no ponteiro; arrastar o fundo também anda;
   **Shift+arrastar** no fundo seleciona uma área. **1** mostra tudo.
 - **Pôr um nó**: **+ Nó**, **Tab**, **N** ou clique duplo no vazio abrem a busca de nós ("Buscar nó (gatilho, recado,
-  Se…)"), com os grupos **Gatilhos**, **Orkester**, **Lógica** e **Fora do Orkester**.
+  Se…)"), com os grupos **Gatilhos**, **Orkester**, **Lógica**, **Dados e Código** e **Rede**.
 - **Ligar**: arraste da bolinha de saída de um nó até outro nó. Soltar no vazio abre a busca para o próximo nó ("Que
   nó vem depois?"), já ligado. O **Se** tem duas saídas, verdadeiro e falso. Gatilho não recebe ligação: vinda de uma
   saída (ou com um nó selecionado), a busca mostra os gatilhos no fim, num grupo à parte com a nota "gatilho entra
@@ -669,7 +759,7 @@ Código, HTTP, credenciais, limites e receitas) está em [`fluxos.pt-BR.md`](flu
 - Um nó com algo faltando mostra o aviso **Falta: …**, e o **Salvar** recusa o fluxo dizendo o motivo.
 - Fluxo de um espaço aberto em outra janela abre com o selo "outro espaço: só olhar".
 
-**Os 14 nós** (os ajustes de cada um estão no [guia](fluxos.pt-BR.md#os-nós)):
+**Os 15 nós** (os ajustes de cada um estão no [guia](fluxos.pt-BR.md#os-nós)):
 
 | Grupo | Nó | O que faz |
 |---|---|---|
@@ -678,16 +768,16 @@ Código, HTTP, credenciais, limites e receitas) está em [`fluxos.pt-BR.md`](flu
 | | **Agente parou** | um agente ficou livre, parou numa pergunta ou encerrou |
 | | **Relógio** | a cada N minutos (mínimo 2), todo dia ou toda semana |
 | | **Manual** | o botão **Rodar fluxo** |
-| Orkester | **Recado** | manda um recado a um agente (ou ao coordenador, se o espaço tiver um), pela caixa de entrada |
+| Orkester | **Recado** | manda um recado a um agente, pela caixa de entrada: o **coordenador** do espaço (se houver um) ou **o agente com a função…** que você escolher (veja o [guia](fluxos.pt-BR.md#quem-recebe-um-agente-ou-uma-função)) |
 | | **Tarefa** | cria uma tarefa no Kanban (na coluna de delegar, entrega) |
 | | **Comando no shell** | digita um comando fixo num cartão shell do espaço. **Sensível** |
 | | **Avisar** | um aviso para você, no canto da janela ou numa notificação do Windows |
 | | **Consultar o Orkester** | lê tarefas, colunas, agentes, cartões, andares, o espaço, fluxos ou execuções **deste espaço**, uma ficha por item. Só leitura |
 | Lógica | **Se** | separa os itens em verdadeiro e falso, por condições |
 | | **Definir campos** | põe ou troca campos nos itens |
-| Fora do Orkester | **Código** | JavaScript isolado, sem disco e sem rede, 5 segundos. **Sensível** |
+| Fora do Orkester | **Código** | JavaScript isolado, sem disco e sem rede, 5 segundos de execução. **Sensível** |
 | | **HTTP** | chama uma API na internet, com a chave de uma API de Conexões › APIs se precisar (o campo **API** lista só as que cobrem o host da URL; **Criar API** abre o formulário já com o host). Com uma API "só lê", um método de escrita é avisado na tela e recusado antes de sair. **Sensível** |
-| | **Ferramenta MCP** | chama uma ferramenta de um servidor de Conexões › MCP › Servidores de fora: escolha o servidor e a ferramenta, e os campos saem do esquema dela (1.9.7). Ferramenta que mudou fica bloqueada até você rever. **Sensível** |
+| | **Ferramenta MCP** | chama uma ferramenta de um servidor de Conexões › MCPs › Servidores de fora: escolha o servidor e a ferramenta, e os campos saem do esquema dela (1.9.7). Ferramenta que mudou fica bloqueada até você rever. **Sensível** |
 
 **Ligar**. Pelo interruptor da lista ou do editor. Precisa de pelo menos um gatilho e de nenhum cartão ou coluna "a
 escolher". Fluxo com nó **sensível** (Código, HTTP, Ferramenta MCP ou Comando no shell) abre antes uma confirmação com
@@ -707,7 +797,7 @@ rede toda liberada abrem sem endereços e desligados. Mais no [guia](fluxos.pt-B
 
 **Rodar fluxo**. Roda uma vez, agora, o que está **salvo**, entrando pelo gatilho **Manual** (sem um, o botão avisa
 que falta). Funciona com o fluxo desligado. Com nó sensível ainda não aprovado, abre a confirmação com esses nós e o
-botão **Aprovar e rodar uma vez**: roda agora e aprova os nós, mas **não liga** o fluxo. A execução abre sozinha no
+botão **Aprovar e rodar uma vez**: roda agora e aprova os nós, mas **não liga** o fluxo. Enquanto nenhum nó sensível mudar, o próximo **Rodar fluxo** roda direto, sem nova confirmação (num fluxo desligado com endereço da rede local permitido, a confirmação volta a cada Rodar). A execução abre sozinha no
 desenho.
 
 **Execuções** (a aba no alto do editor). As 50 últimas do fluxo, a mais nova primeiro: o resultado (**ok**, **erro**,
@@ -739,7 +829,7 @@ seções: **Geral**, **Aparência**, **Conexões** e **Atalhos**. A paleta (Ctrl
 ### Geral
 
 - **Sobre**: a versão do Orkester e as do Electron e do Chromium.
-- **Onde ficam os dados**: a **Pasta de dados** e o **Registro (log)** (um `.jsonl` por dia com comandos do `ork`,
+- **Onde ficam os dados**: a **Pasta de dados** e o **Registro (log)** (um `.jsonl` por dia com estes comandos do `ork`: abrir, pedir, entregar, fechar, limpar, passar, sair e teclas; mais as entregas da caixa (`caixa-*`) e os envios de rotina,
   recados, entregas e rotinas), cada um com **Abrir pasta**.
 - **Quadro**: **Linhas entre o agente e os visores dele** (a mesma opção "Mostrar as linhas até os
   visores").
@@ -770,41 +860,37 @@ Até 50 temas e 30 plugins; arquivo `.css` de até 64 KB.
 
 ### Conexões
 
-[//]: # "paginas/conexoes/Conexoes.tsx, paginas/conexoes/Credenciais.tsx, shared/chaves.ts, shared/ferramentasMcp.ts, shared/fluxos/credenciais.ts, main/portais.ts"
+[//]: # "paginas/conexoes/Conexoes.tsx, paginas/conexoes/Credenciais.tsx, paginas/conexoes/ServidoresDeFora.tsx, shared/chaves.ts, shared/ferramentasMcp.ts, shared/fluxos/credenciais.ts, main/portais.ts"
 
-O que liga o Orkester ao que está fora dele, em cinco abas: **Chaves**, **MCP**, **Páginas**, **APIs** (era
-**Credenciais** até a 1.9.6) e **Portais**.
+O que liga o Orkester ao que está fora dele. Desde a 1.9.9 as seis abas ficam em **dois grupos**, com o nome do grupo
+em cima de cada fileira:
+
+| Grupo | Abas | Pergunta que o grupo responde |
+|---|---|---|
+| **Quem usa o Orkester** | **Chaves** · **MCP do Orkester** · **Páginas** | quem de fora entra no Orkester e com que chave |
+| **O que o Orkester usa** | **APIs** · **MCPs** · **Portais** | o que o Orkester chama ou abre lá fora, com o seu login |
+
+Voltar a Conexões abre a última aba que você usou (até fechar o app). A primeira vez abre em **Chaves**. Até a 1.9.8
+havia uma aba só chamada **MCP**, com as duas coisas dentro; agora o servidor do Orkester está em **MCP do Orkester** e
+os servidores de outros em **MCPs**.
+
+#### Quem usa o Orkester
 
 **Chaves**: para um programa de fora (o seu Claude, o Codex) mexer no quadro como você. Dê um nome ("Claude
 Desktop", "notebook") → **Gerar chave**. A chave aparece **uma vez** ("Copie agora"), com o bloco de configuração
-pronto em abas (**Claude Code**, **Claude Desktop**, **.mcp.json**, **Codex**) e **Copiar**; **Já copiei** fecha.
+pronto em três abas (**Claude Code**, **Claude Desktop / .mcp.json**, **Codex**) e **Copiar**; **Já copiei** fecha.
 Em **Suas chaves**, cada uma mostra se está em uso, o começo dela, a data e o último uso, e **Revogar** (na hora,
 sem volta). Até 20 chaves.
 
-**MCP**, em duas partes:
-
-- **Ligar programas ao Orkester**: o passo a passo para ligar o seu programa (tenha uma chave, escolha onde colar,
-  troque `COLE_AQUI_SUA_CHAVE` pela chave) e **Baixar a lista (.md)** das ferramentas.
-- **Servidores de fora** (1.9.7): os servidores MCP que o Orkester usa no nó **Ferramenta MCP** dos fluxos e nas
-  páginas "+" em que você marcar o servidor. **Adicionar servidor** (stdio: o comando, os argumentos, a pasta e as
-  variáveis, cada uma em texto ou num **Segredo**, com **Criar segredo** ali mesmo; ou http: a URL e um cabeçalho de
-  uma API de **APIs**, só https), **Importar do Claude Code** e **Importar de um arquivo…** (lê os `mcpServers`; o que é
-  segredo vira credencial cifrada; você marca quais entram; um servidor com chave nos argumentos ou na URL não é
-  oferecido, e o aviso diz onde ela está para você movê-la para uma variável de ambiente ou um cabeçalho). Cada cartão mostra a situação, o comando inteiro com o
-  aviso "roda no seu PC com os seus poderes", e os botões **Testar** (lista as ferramentas: "diz que só lê" ou, em
-  vermelho, "pode mudar coisas"), **Rever ferramentas mudadas** (aparece quando uma ferramenta mudou: ela fica
-  bloqueada até você aceitar), **Editar**, **Pausar / Religar** e **Remover**. Um servidor HTTP que entra por login
-  (o do ClickUp) fica com o selo **Precisa de login (ainda não suportado)**.
-- **Segredos dos servidores** (1.9.7): o valor de uma variável de ambiente que um servidor stdio lê. Não tem domínio
-  e nunca vai em cabeçalho nem em pedido HTTP. **Guardar o valor de uma variável de ambiente** abre o formulário; cada
-  segredo tem o mesmo cartão das APIs (**Trocar o valor**, **Editar**, **Apagar**, que pergunta `Apagar o segredo
-  "Nome"?` e lista os servidores que o usam); o botão do formulário é **Guardar o segredo**. O servidor cita o segredo pelo id,
-  então renomear não o quebra. Mesmo cofre e mesmo arquivo das APIs; até a 1.9.6 ele aparecia na aba Credenciais.
-
-Detalhes em [`mcp.pt-BR.md`](mcp.pt-BR.md) (as duas partes).
+**MCP do Orkester**: o servidor MCP **do** Orkester, só ele (os servidores de outros ficam em **MCPs**). A parte
+**Ligar programas ao Orkester** dá o passo a passo para ligar o seu programa (tenha uma chave, escolha onde colar,
+troque `COLE_AQUI_SUA_CHAVE` pela chave) e, em **Ferramentas**, o botão **Baixar a lista (.md)** de tudo o que o MCP
+sabe fazer. Detalhes em [`mcp.pt-BR.md`](mcp.pt-BR.md).
 
 **Páginas**: a chave geral **Ligar páginas próprias (experimental)**, **Adicionar página…** e um cartão por página
 instalada (veja [Páginas próprias](#páginas-próprias-)).
+
+#### O que o Orkester usa
 
 **APIs** (era **Credenciais** até a 1.9.6): a chave de cada API que as [páginas "+"](#páginas-próprias-), o nó
 **HTTP** dos [fluxos](#página-fluxos) e o cabeçalho de um servidor MCP http usam sem que o valor apareça. Páginas e
@@ -823,10 +909,32 @@ antigo. **Apagar** pergunta antes, `Apagar a API "Nome"?`: o valor some e não d
 quem usa ("Nada usa agora." ou os fluxos, páginas e servidores, que não são mexidos: o próximo pedido deles dá erro),
 com **Apagar assim mesmo** quando algo usa. Sem conseguir conferir quem usa, não apaga. Dá também para criar uma API sem
 vir aqui: o botão **Criar API** está no aceite de uma página e no nó HTTP, já com o domínio preenchido. Os segredos dos
-servidores MCP (variáveis de ambiente) ficam na aba **MCP**.
+servidores MCP (variáveis de ambiente) ficam na aba **MCPs**, em **Segredos dos servidores**, não aqui.
 Valem em todos os espaços, só vão por https e só para os domínios marcados, e ficam cifradas pelo cofre do Windows;
 sem o cofre, a aba fica **Só leitura** e não guarda nada. O valor nunca volta para a tela, nem para o `ork`, o MCP ou
 o nó Código. Até 100 (APIs e segredos somados). Detalhes no [guia dos fluxos](fluxos.pt-BR.md#credenciais).
+
+**MCPs**, em duas partes:
+
+- **Servidores de fora** (1.9.7): os servidores MCP que o Orkester usa no nó **Ferramenta MCP** dos fluxos e nas
+  páginas "+" em que você marcar o servidor. **Adicionar servidor** (stdio: o comando, os argumentos, a pasta e as
+  variáveis, cada uma em texto ou num **Segredo**, com **Criar segredo** ali mesmo; ou http: a URL e um cabeçalho de
+  uma API de **APIs**, só https), **Importar do Claude Code** e **Importar de um arquivo…** (lê os `mcpServers`; o que é
+  segredo vira credencial cifrada; você marca quais entram; um servidor com chave nos argumentos ou na URL não é
+  oferecido, e o aviso diz onde ela está para você movê-la para uma variável de ambiente ou um cabeçalho). Cada cartão mostra a situação, o comando inteiro com o
+  selo `roda no seu PC` (ao passar o mouse, a dica diz a frase inteira: "Roda no seu PC com os seus poderes: …"), e os botões **Testar** (lista as ferramentas: "diz que só lê" ou, em
+  vermelho, "pode mudar coisas"), **Rever ferramentas mudadas** (aparece quando uma ferramenta mudou: ela fica
+  bloqueada até você aceitar), **Editar**, **Pausar / Religar** e **Remover**. Um servidor HTTP que entra por login
+  (o do ClickUp) fica com o selo **Precisa de login (ainda não suportado)**.
+- **Segredos dos servidores** (1.9.7; desde a 1.9.9 dentro da aba **MCPs**, abaixo dos servidores): o valor de uma
+  variável de ambiente que um servidor stdio lê. Não tem domínio e nunca vai em cabeçalho nem em pedido HTTP.
+  **Guardar um segredo** abre o formulário; cada segredo tem o mesmo cartão das APIs (**Trocar o valor**, **Editar**,
+  **Apagar**, que pergunta `Apagar o segredo "Nome"?` e lista os servidores que o usam); o botão do formulário é
+  **Guardar o segredo**. O servidor cita o segredo pelo id, então renomear não o quebra. Mesmo cofre e mesmo arquivo
+  das APIs; a aba **APIs** não lista segredos (até a 1.9.6 eles apareciam na aba Credenciais).
+
+Detalhes em [`mcp.pt-BR.md`](mcp.pt-BR.md#servidores-de-fora). Os avisos do app que mandam você para cá (o servidor
+pausado, a ferramenta que mudou, o servidor que precisa de login) dizem **Conexões › MCPs**.
 
 **Portais**: o login guardado do navegador dos cartões de portal ("Login guardado" ou "Sem login", em quantos sites)
 e **Limpar login**. O valor dos cookies nunca aparece.
@@ -855,7 +963,7 @@ completo**.
 - **APIs e MCPs que a página enxerga (1.9.7)**: quem decide é você, não o manifesto. O aceite tem
   duas seções: **APIs que esta página enxerga** (todas as suas APIs de Conexões › APIs, uma caixa cada; marcada, aparece
   **também escreve**, só se o teto da API deixa, em vermelho quando marcada; **Criar API** com o domínio já
-  preenchido) e **MCPs que esta página enxerga** (os servidores de Conexões › MCP, menos os que precisam de login; marcar um abre as ferramentas dele,
+  preenchido) e **MCPs que esta página enxerga** (os servidores de Conexões › MCPs, menos os que precisam de login; marcar um abre as ferramentas dele,
   cada uma com caixa e o rótulo "diz que só lê" ou, em vermelho, "pode mudar coisas", com **marcar as que dizem só
   ler** e **marcar todas**). O manifesto da página só **sugere**: a API ou o servidor que atende vem marcado, com "atende ao
   pedido "…" da página". Uma página com `rede` ou `local` não enxerga API nem MCP (as seções aparecem desligadas).
@@ -905,7 +1013,7 @@ Como um time costuma trabalhar:
   quem pediu com `[ork · aviso do Orkester]`.
 - Um agente só alcança quem está ligado a ele (corda ou banda) ou quem ele abriu.
 
-A referência completa, com os cerca de trinta verbos, está em [`ork.pt-BR.md`](ork.pt-BR.md).
+A referência completa, com os 37 verbos, está em [`ork.pt-BR.md`](ork.pt-BR.md).
 
 ## Ligar o seu Claude de fora (MCP)
 
@@ -914,7 +1022,7 @@ Codex), gere uma chave em Configurações › Conexões › **Chaves** e cole o 
 agentes, subir partituras, trocar modelos, mexer no Kanban e nos fluxos, como se fosse você (um fluxo com Código,
 HTTP, Ferramenta MCP ou comando, só você liga, pela página). O Orkester precisa estar aberto.
 Tudo em [`mcp.pt-BR.md`](mcp.pt-BR.md). O caminho contrário (o Orkester usar um servidor MCP de outro) está em
-[Conexões](#conexões), aba MCP, parte **Servidores de fora**.
+[Conexões](#conexões), aba **MCPs**, parte **Servidores de fora**.
 
 ## Onde ficam os dados
 
@@ -930,17 +1038,17 @@ Numa pasta só: `%USERPROFILE%\.orkester` (ou a pasta da variável `ORK_DADOS`, 
 | Kanban | `espacos/<id>/kanban.json` |
 | fluxos do espaço (um `.json` por fluxo, e `indice.json` com as pastas e a ordem) | `espacos/<id>/fluxos/` |
 | execuções dos fluxos (as 50 últimas de cada um) | `espacos/<id>/fluxos/execucoes/` |
-| APIs e segredos dos servidores MCP (de Conexões › APIs e › MCP; cada valor cifrado pelo cofre do Windows) | `credenciais.json` |
+| APIs e segredos dos servidores MCP (de Conexões › APIs e › MCPs; cada valor cifrado pelo cofre do Windows) | `credenciais.json` |
 | servidores MCP de fora (só os ids das credenciais, nenhum valor) | `mcp-servidores.json` |
 | chave do selo que aprova os nós sensíveis (cifrada) | `fluxos-selo.json` |
-| presets, funções, partituras, base e destaque do tema, pastas fixadas do Leitor | `preferencias.json` |
+| presets, funções, partituras, base e destaque do tema, pastas e recentes do Leitor | `preferencias.json` |
 | seus temas e plugins de CSS | `temas.json` |
 | chaves do MCP (só a impressão digital) | `chaves.json` |
 | janelas da última sessão | `janelas.json` |
 | pastas dos andares | `andares/` |
 | perfil do navegador dos portais | `navegador/` |
 | páginas próprias e os dados delas | `paginas/`, `paginas.json`, `paginas-dados/` |
-| registro: comandos do `ork`, recados, entregas e rotinas | `registro/AAAA-MM-DD.jsonl` |
+| registro: `ork` abrir, pedir, entregar, fechar, limpar, passar, sair, teclas; entregas da caixa (`caixa-*`); envios de rotina | `registro/AAAA-MM-DD.jsonl` |
 | lista de modelos sua (opcional) | `modelos.json` |
 
 Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado antes de gravar de novo.
@@ -956,8 +1064,8 @@ Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado 
   nele.
 - **"⚠ pedido?" no cabeçalho.** O primeiro pedido pode não ter saído. Leia a tela antes de repetir. Se o texto diz que
   ele está escrito no campo e entrou na caixa de entrada, não repita: o app aperta o Enter quando for seguro.
-- **"Saiu à mão" numa entrega.** O pedido saiu do campo sem o Enter do app, provavelmente porque alguém apertou o Enter
-  à mão. Leia a tela com `ork ver` para ver se foi.
+- **"Saiu à mão" numa entrega.** O pedido saiu do campo sem o Enter do app: provavelmente alguém apertou o Enter
+  à mão, ou apagou o texto. Leia a tela com `ork ver` para ver se foi.
 - **Um agente não consegue falar com outro.** Falta a corda (ou a banda). Desenhe uma, ou abra o segundo pelo
   `ork abrir` do primeiro.
 - **`ork` responde que não está no app.** Ele só roda num terminal do Orkester (`ORK_PIPE` existe). No Git Bash,
@@ -973,10 +1081,14 @@ Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado 
 - **Não consigo soltar na coluna de delegar.** Abra um agente Claude ou Codex com a função do coordenador no espaço, ou use **Entregar a…** na tarefa.
 - **O espaço não abre nesta janela.** Ele já está aberto em outra; o app leva você até ela.
 - **"Juntar ao principal" recusado.** Faça commit (ou descarte) das mudanças no andar e no térreo, e confira que o
-  térreo está num ramo.
+  térreo está num ramo. Se a mensagem fala de terminal aberto no andar, feche os terminais dele e repita. Se o
+  Juntar terminou mas a pasta do andar sobrou, use **Apagar andar…** nela.
 - **Site do portal pede passkey ou extensão.** Use **Abrir esta aba na janela do Chrome**, entre, e traga de volta.
-- **O Leitor não aceita a pasta.** Não vale pasta de rede, a raiz do disco nem a pasta do usuário inteira; fixe uma
-  subpasta.
+- **O Leitor não aceita a pasta.** Pasta de rede não entra (para um arquivo de rede, use **Abrir arquivo…**). A raiz
+  do disco (`C:\`) e o que fica acima da sua pasta de usuário (`C:\Users`) entram **se você confirmar** a pergunta do
+  Windows; se cancelou, adicione de novo e responda **Usar esta pasta**.
+- **"Cartão não gravado: a pasta … é ampla" (ou "está na rede").** Você cancelou a pergunta de uma pasta ampla ou de
+  rede e o cartão saiu do quadro. Crie o cartão de novo e responda **Usar esta pasta**, ou escolha outra pasta.
 - **Página própria não carrega.** A moldura diz o motivo e oferece **Rever**, **Religar** ou **Recarregar**. Veja
   [`paginas.pt-BR.md`](paginas.pt-BR.md#depurar).
 - **O terminal mostra "fora da tela".** É de propósito: o processo continua; volte a tela até ele.

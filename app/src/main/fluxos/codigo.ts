@@ -10,8 +10,10 @@
 //   inline) e `entrada.json`, e recebe `POST saida`. Toda resposta leva a CSP (um Worker herdaria a do script dele);
 // - o invólucro troca fetch, XMLHttpRequest, WebSocket, RTCPeerConnection, require… por funções que lançam um erro claro
 //   (a trava de verdade é a CSP + o webRequest; isto é só para a mensagem);
-// - limites: 5 s (depois `forcefullyCrashRenderer` + `destroy`), memória do processo lida em `app.getAppMetrics()` a
-//   cada 200 ms (acima de 256 MB, derruba), saída conferida no main (JSON, lista, até 1000 itens e 5 MB), entrada até
+// - limites: 5 s para abrir (janela + página, até a 1ª entrega do `codigo.js`) e, daí, 5 s para o código rodar
+//   (1.9.9: contam do `codigo.js`, o 1º momento em que código do usuário pode rodar — os argumentos de `rodar(...)`
+//   já são código dele, avaliados antes do `entrada.json`; depois o processo morre pelo pid + `destroy`; ver
+//   `derrubarRenderer`), memória do processo lida em `app.getAppMetrics()` a cada 200 ms (acima de 256 MB, derruba), saída conferida no main (JSON, lista, até 1000 itens e 5 MB), entrada até
 //   5 MB, no máximo 2 Códigos ao mesmo tempo.
 //
 // API para o usuário: `$input.all()/first()/last()`, `itens`, `$('Nome').all()/first()/last()` (só nós que rodaram no
@@ -38,7 +40,14 @@ export const ESQUEMA_PRIVILEGIADO_DO_CODIGO: CustomScheme = {
   scheme: ESQUEMA_DO_CODIGO,
   privileges: { standard: true, secure: true, supportFetchAPI: true }
 }
+/**
+ * O tempo do código do usuário: conta da 1ª entrega do `codigo.js`, uma vez só. Não do `entrada.json`: o arquivo pode
+ * fechar a função e rodar o que quiser nos argumentos de `rodar(...)`, antes de o invólucro pedir a entrada (achado 2
+ * da revisão 1.9.9: assim ganhava o prazo de abertura inteiro a mais, ~10 s no total).
+ */
 export const PRAZO_DO_CODIGO = 5000
+/** O tempo para abrir: da janela nova até o `codigo.js` (subir o renderer custou até ~2,6 s com a máquina cheia). */
+export const PRAZO_DE_ABERTURA = 5000
 export const MEMORIA_MAXIMA_MB = 256
 export const INTERVALO_DA_MEMORIA = 200
 export const MAX_ENTRADA = MAX_BYTES_DA_LISTA
@@ -151,6 +160,9 @@ export interface ExecucaoDoCodigo {
   /** Chamado uma vez com o texto do `POST saida` (ou null, se passou do teto). */
   aoReceber: (texto: string | null) => void
   recebeu?: true
+  /** Chamado na 1ª entrega do `codigo.js` (daí o código do usuário pode rodar): o prazo do código passa a contar. Uma vez só. */
+  aoComecar?: () => void
+  comecou?: true
 }
 
 export function criarExecucao(codigo: string, entrada: string, aoReceber: ExecucaoDoCodigo['aoReceber']): ExecucaoDoCodigo {
@@ -225,6 +237,11 @@ export async function servirCodigo(pedido: Request, execucoes: ReadonlyMap<strin
   if (pedido.method !== 'GET') return new Response(null, { status: 405, headers: cabecalhos('text/plain') })
   const arquivo = exec.arquivos.get(url.pathname)
   if (!arquivo) return new Response('não', { status: 404, headers: cabecalhos('text/plain') })
+  // uma vez só: pedir de novo (um iframe da própria execução pode) não renova o prazo
+  if (url.pathname === '/codigo.js' && !exec.comecou) {
+    exec.comecou = true
+    exec.aoComecar?.()
+  }
   return new Response(arquivo.corpo, { status: 200, headers: cabecalhos(arquivo.tipo) })
 }
 
@@ -255,9 +272,46 @@ export interface DependenciasDoCodigo {
   BrowserWindow: new (opcoes: BrowserWindowConstructorOptions) => JanelaDoElectron
   session: { fromPartition: (particao: string) => Session }
   app: Pick<App, 'getAppMetrics'>
-  /** Padrão `PRAZO_DO_CODIGO` e `MEMORIA_MAXIMA_MB`; a prova encurta. */
+  /** Padrão `PRAZO_DO_CODIGO`, `PRAZO_DE_ABERTURA` e `MEMORIA_MAXIMA_MB`; a prova encurta. */
   prazoMs?: number
+  prazoDeAberturaMs?: number
   memoriaMaximaMb?: number
+  /** Mata o processo pelo pid. Padrão `process.kill` (no Windows, TerminateProcess, sem esperar); a prova troca. */
+  matarProcesso?: (pid: number) => void
+  /** Todos os webContents vivos (o `webContents` do Electron), para não matar pelo pid um processo compartilhado. */
+  webContents: { getAllWebContents: () => WebContents[] }
+}
+
+type ConteudoQueCai = Pick<WebContents, 'isDestroyed' | 'isCrashed' | 'getOSProcessId' | 'forcefullyCrashRenderer'>
+
+/** Outro webContents vivo no mesmo processo? (Então matar pelo pid derrubaria os dois.) */
+export const processoCompartilhado = (
+  eu: unknown,
+  pid: number,
+  todos: readonly Pick<WebContents, 'isDestroyed' | 'getOSProcessId'>[]
+): boolean => todos.some((w) => w !== eu && !w.isDestroyed() && w.getOSProcessId() === pid)
+
+/**
+ * Derruba o renderer do Código SEM travar o main (1.9.9). `forcefullyCrashRenderer()` não serve como caminho normal: no
+ * Windows o Electron gera, antes, um dump do processo preso — síncrono, ~1,3 a 2 s com o main parado (medido em
+ * 01/12/2026), o que levava o prazo de 5 s a ~6,2-6,7 s e congelava o app inteiro a cada Código derrubado. Matar pelo
+ * pid leva ~3 ms. O `forcefullyCrashRenderer` fica de reserva: pid ainda 0, morte que falha, ou processo que OUTRO
+ * webContents também usa (o Código tem partição própria e uma origem por execução, e cada página "+" a dela: o Chromium
+ * não junta partições nem sites diferentes num processo; mesma página aberta duas vezes pode dividir — aí não se mata
+ * pelo pid, e o caminho antigo vale). Quem chama faz o `destroy()` quando for o caso.
+ */
+export function derrubarRenderer(conteudo: ConteudoQueCai, matar: (pid: number) => void, compartilhado: (pid: number) => boolean): void {
+  if (conteudo.isDestroyed() || conteudo.isCrashed()) return
+  const pid = conteudo.getOSProcessId()
+  if (pid > 0 && !compartilhado(pid)) {
+    try {
+      matar(pid)
+      return
+    } catch {
+      // cai para o caminho do Electron
+    }
+  }
+  conteudo.forcefullyCrashRenderer()
 }
 
 export const OPCOES_DA_JANELA: BrowserWindowConstructorOptions = {
@@ -365,7 +419,9 @@ export interface MotorDoCodigo {
 /** Cria o motor do nó Código. Chamar depois do `ready` (a sessão é preparada no primeiro uso). */
 export function criarAcaoCodigo(dep: DependenciasDoCodigo): MotorDoCodigo {
   const prazoMs = dep.prazoMs ?? PRAZO_DO_CODIGO
+  const prazoDeAberturaMs = dep.prazoDeAberturaMs ?? PRAZO_DE_ABERTURA
   const memoriaKb = (dep.memoriaMaximaMb ?? MEMORIA_MAXIMA_MB) * 1024
+  const matarProcesso = dep.matarProcesso ?? ((pid: number): void => void process.kill(pid))
   const execucoes = new Map<string, ExecucaoDoCodigo>()
   let sessao: Session | null = null
   /** Tudo o que a sessão guarda: armazenamento (cookies, localStorage, IndexedDB, cache storage, service workers…), cache HTTP e cache de código. */
@@ -417,7 +473,10 @@ export function criarAcaoCodigo(dep: DependenciasDoCodigo): MotorDoCodigo {
         if (j && !j.isDestroyed()) {
           try {
             // laço infinito: o renderer não responde a nada, então o processo é derrubado antes de fechar a janela
-            if (derrubar && !j.webContents.isDestroyed()) j.webContents.forcefullyCrashRenderer()
+            if (derrubar) {
+              const c = j.webContents
+              derrubarRenderer(c, matarProcesso, (pid) => processoCompartilhado(c, pid, dep.webContents.getAllWebContents()))
+            }
           } catch {
             // já caiu
           }
@@ -429,10 +488,16 @@ export function criarAcaoCodigo(dep: DependenciasDoCodigo): MotorDoCodigo {
       const aoAbortar = (): void => terminar({ erro: 'a execução acabou antes do Código' }, true)
 
       const exec = criarExecucao(codigo, entrada, (texto) => terminar(lerSaida(texto), false))
+      // dois prazos: abrir (janela + página) e, da 1ª entrega do codigo.js em diante, rodar; a mensagem diz qual
+      exec.aoComecar = () => {
+        if (acabou) return
+        clearTimeout(timer)
+        timer = setTimeout(() => terminar({ erro: `o Código passou de ${prazoMs / 1000} s e foi parado` }, true), prazoMs)
+      }
       execucoes.set(execId, exec)
       if (sinal.aborted) return aoAbortar()
       sinal.addEventListener('abort', aoAbortar, { once: true })
-      timer = setTimeout(() => terminar({ erro: `o Código passou de ${prazoMs / 1000} s e foi parado` }, true), prazoMs)
+      timer = setTimeout(() => terminar({ erro: `o Código não abriu em ${prazoDeAberturaMs / 1000} s e foi parado` }, true), prazoDeAberturaMs)
 
       try {
         janela = new dep.BrowserWindow(OPCOES_DA_JANELA)

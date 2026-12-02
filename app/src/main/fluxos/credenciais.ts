@@ -53,7 +53,7 @@ export interface DependenciasDasCredenciais {
 export const CREDENCIAL_LIGADA_SUMIU = 'a API escolhida para esta página não existe mais: escolha outra em Configurações › Conexões › Páginas'
 
 /** (1.9.7) A credencial citada por um servidor MCP de fora foi apagada. */
-export const CREDENCIAL_DO_SERVIDOR_SUMIU = 'uma API ou segredo deste servidor não existe mais: escolha outro em Configurações › Conexões › MCP'
+export const CREDENCIAL_DO_SERVIDOR_SUMIU = 'uma API ou segredo deste servidor não existe mais: escolha outro em Configurações › Conexões › MCPs'
 
 const SEM_CIFRA =
   'o cofre do sistema não está disponível para cifrar APIs e segredos; sem ele o Orkester não grava o valor (nunca em texto puro)'

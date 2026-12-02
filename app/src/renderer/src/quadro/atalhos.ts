@@ -26,6 +26,12 @@ export interface Contexto {
   terminalComTeclado: boolean
   /** No meio de um arrasto ou desenho. */
   emGesto: boolean
+  /**
+   * Há um gesto de ponteiro de verdade (cartão arrastando, desenho, retângulo, ligação), e não só a classe `em-gesto`
+   * (Space segurado, que pode ficar presa). A captura do Esc exige isto, para nunca engolir o Esc do terminal à toa.
+   * Ausente = igual a `emGesto`.
+   */
+  gestoDePonteiro?: boolean
   /** Uma camada do quadro é dona do teclado: Vista dos andares e Menu do Terminal abertos; Explorador, Mini mapa e Lateral com o foco dentro. */
   camadaAberta: boolean
 }
@@ -66,9 +72,18 @@ const FERRAMENTAS: Record<string, FerramentaAtalho> = { v: 'selecionar', n: 'pos
 const com = (acao: Acao): Decisao => ({ acao, prevenir: true })
 const sem = (acao: Acao): Decisao => ({ acao, prevenir: false })
 
+/**
+ * Esc no meio de um arrasto/desenho é do gesto, venha o foco de onde vier (o campo do terminal, um post-it). Só um menu ou
+ * uma janela de confirmação aberta tomam a tecla. Vale na fase de captura (App.tsx) para o xterm não engolir o Esc antes.
+ */
+export function escEhDoGesto(e: Pick<TeclaEv, 'key'>, c: Contexto): boolean {
+  return c.pagina === 'quadro' && (c.gestoDePonteiro ?? c.emGesto) && e.key === 'Escape' && !c.menuAberto && !c.dialogoAberto
+}
+
 /** `null`: a tecla não é atalho agora (o evento segue como está). A ordem das regras é a que o App tinha. */
 export function decidir(e: TeclaEv, c: Contexto): Decisao | null {
   if (c.pagina !== 'quadro') return null
+  if (escEhDoGesto(e, c)) return sem({ tipo: 'cancelarGesto' })
   // escrevendo num post-it, texto ou campo, com um menu ou uma janela de confirmação aberta: o teclado é deles
   if (c.digitando || c.menuAberto || c.dialogoAberto) return null
   // rede de segurança: se o foco escapou do terminal ativo, devolve e deixa a tecla para ele, em vez de

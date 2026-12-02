@@ -1,4 +1,4 @@
-// Fluxos: o selo da aprovação dos nós sensíveis (Código, HTTP e comando; plano §3, "Regra de sensível").
+// Fluxos: o selo da aprovação dos nós sensíveis (Código, HTTP, Ferramenta MCP e comando; plano §3, "Regra de sensível").
 //
 // Ao ligar (ou rodar) um fluxo sensível, o usuário vê cada nó sensível inteiro; o main guarda em `aprovado.nos` o hash
 // de `assinaturaDoNo` de cada um e, em `aprovado.selo`, um HMAC disso com uma chave que só o app tem. O motor não roda
@@ -62,7 +62,7 @@ export function seloComChave(chave: () => Buffer | null): Selo {
     disponivel: () => chave() !== null,
     aprovar(espaco, fluxo, agora) {
       const k = chave()
-      if (!k) throw new Error('o cofre do sistema não está disponível: fluxo com Código, HTTP ou comando não pode ser aprovado')
+      if (!k) throw new Error('o cofre do sistema não está disponível: fluxo com Código, HTTP, Ferramenta MCP ou comando não pode ser aprovado')
       const nos = Object.fromEntries(nosSensiveis(fluxo).map((n) => [n.id, hashDoNo(n)]))
       const em = agora.toISOString()
       return { em, nos, selo: assinar(k, espaco, fluxo.id, em, nos, locaisDoFluxo(fluxo)) }

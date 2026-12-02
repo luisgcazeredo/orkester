@@ -428,7 +428,7 @@ const SAIU_A_MAO_MS = 2000
 const ENTER_A_MAO_VALE_MS = 10_000
 
 /** A linha de quando o recado saiu do campo sem o Enter do app (1.9.8): nunca "NÃO foi enviado". */
-export const LINHA_SAIU_A_MAO = 'saiu do campo sem o Enter do app (Enter à mão?)'
+export const LINHA_SAIU_A_MAO = 'saiu do campo sem o Enter do app (Enter à mão, ou apagado)'
 const LINHA_SAIU_DEPOIS_DO_ENTER = 'saiu do campo depois do Enter do app (demorou a sair)'
 
 /** A resposta do `ork abrir --pedido` quando o pedido ficou no campo (1.9.8): ele entrou na fila do cartão novo. */

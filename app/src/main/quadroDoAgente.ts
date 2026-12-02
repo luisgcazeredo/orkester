@@ -9,7 +9,7 @@ export const esperar = (ms: number): Promise<void> => new Promise((r) => setTime
 // ---------- pedidos que mexem no quadro: vão para a janela dona do espaço ----------
 
 export const respostas = new Map<string, Pendente>()
-/** Janelas que já instalaram o atendente do renderer. */
+/** Janelas cujo renderer anunciou `pronta`: já carregou o espaço e instalou o atendente (ver `abrirJanelaPronta`). */
 export const janelasProntas = new Set<number>()
 
 export function janelaDoEspaco(espacoId: string) {
@@ -18,15 +18,21 @@ export function janelaDoEspaco(espacoId: string) {
   return janela && !janela.isDestroyed() ? janela : undefined
 }
 
-/** Uma janela reservada ainda está carregando: pedido antes do atendente se perderia no IPC. */
+/**
+ * Uma janela reservada ainda está carregando: espera ela anunciar `pronta` (carregou o espaço). Se a janela aberta por
+ * este pedido já anunciou e não é dona do espaço, o espaço não carregou: recusa na hora, sem esperar o prazo.
+ */
 export async function abrirJanelaPronta(espacoId: string): Promise<{ jaEstavaAberta: boolean }> {
   const jaEstavaAberta = !!janelaDoEspaco(espacoId)
-  if (!abrirJanela(espacoId)) throw new Error('não consegui abrir uma janela para este espaço')
+  const aberta = abrirJanela(espacoId)
+  if (!aberta) throw new Error('não consegui abrir uma janela para este espaço')
+  const idAberta = aberta.webContents.id
   for (const limite = Date.now() + 10_000; Date.now() < limite; await esperar(50)) {
     const janela = janelaDoEspaco(espacoId)
     if (janela && janelasProntas.has(janela.id)) return { jaEstavaAberta }
+    if (!jaEstavaAberta && janelasProntas.has(idAberta) && janela?.id !== idAberta) throw new Error(`não consegui carregar o espaço ${espacoId}`)
   }
-  throw new Error('a janela do espaço abriu, mas não ficou pronta para atender em 10 s; tente de novo')
+  throw new Error('a janela do espaço não ficou pronta em 10 s (ainda carregando o espaço); nada foi feito; tente de novo')
 }
 
 /** Quanto a janela tem para responder: abrir e trocar de modelo esperam o agente subir, o resto é imediato. */

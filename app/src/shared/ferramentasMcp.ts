@@ -13,7 +13,7 @@ export const FERRAMENTAS_MCP = {
   espacos: {
     titulo: 'Listar espaços',
     descricao:
-      'Os espaços do Orkester, com quantos cartões cada um tem e se está aberto numa janela.'
+      'Os espaços do Orkester, com quantos terminais (agentes e shells abertos) cada um tem e se está aberto numa janela.'
   },
   quadro: {
     titulo: 'Ler o quadro',
@@ -113,17 +113,17 @@ export const FERRAMENTAS_MCP = {
   fluxo_criar: {
     titulo: 'Criar um fluxo',
     descricao:
-      'Cria um fluxo a partir do JSON (o formato do fluxo_ver com `json`; cartões e colunas podem ir só pelo nome). Ele nasce desligado. Com Código, HTTP ou comando, só o usuário o liga, pela página Fluxos.'
+      'Cria um fluxo a partir do JSON (o formato do fluxo_ver com `json`; cartões e colunas podem ir só pelo nome). Onde o nó fala com um agente (recado, entregar para, Consultar agente ou responsável), `{"id":"funcao","nome":"Revisor"}` é o agente com essa função aberto na hora. Ele nasce desligado. Com Código, HTTP, Ferramenta MCP ou comando, só o usuário o liga, pela página Fluxos.'
   },
   fluxo_editar: {
     titulo: 'Editar um fluxo',
     descricao:
-      'Troca o nome, os nós e as ligações de um fluxo pelo JSON mandado. Um fluxo com Código, HTTP ou comando editado por aqui fica desligado até o usuário religar pela página.'
+      'Troca o nome, os nós e as ligações de um fluxo pelo JSON mandado (o formato do fluxo_criar; `{"id":"funcao","nome":"…"}` = o agente com essa função). Um fluxo com Código, HTTP, Ferramenta MCP ou comando editado por aqui fica desligado até o usuário religar pela página.'
   },
   fluxo_ligar: {
     titulo: 'Ligar um fluxo',
     descricao:
-      'Liga um fluxo para ele disparar sozinho. Recusa o que tem Código, HTTP ou comando (só o usuário liga, pela página Fluxos, vendo esses nós) e o que ainda tem cartão ou coluna a escolher.'
+      'Liga um fluxo para ele disparar sozinho. Recusa o que tem Código, HTTP, Ferramenta MCP ou comando (só o usuário liga, pela página Fluxos, vendo esses nós) e o que ainda tem cartão, coluna ou servidor MCP a escolher.'
   },
   fluxo_desligar: {
     titulo: 'Desligar um fluxo',
@@ -133,7 +133,7 @@ export const FERRAMENTAS_MCP = {
   fluxo_rodar: {
     titulo: 'Rodar um fluxo agora',
     descricao:
-      'Roda o fluxo uma vez pelo gatilho Manual dele e devolve o que cada nó fez. Sem gatilho Manual, recusa; com Código, HTTP ou comando ainda não aprovado pelo usuário, também.'
+      'Roda o fluxo uma vez pelo gatilho Manual dele e devolve o que cada nó fez. Sem gatilho Manual, recusa; com Código, HTTP, Ferramenta MCP ou comando ainda não aprovado pelo usuário, também.'
   },
   fluxo_execucoes: {
     titulo: 'Últimas execuções de um fluxo',

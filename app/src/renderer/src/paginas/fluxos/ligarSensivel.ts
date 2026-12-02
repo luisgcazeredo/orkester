@@ -22,7 +22,7 @@ export interface BlocoDoNo {
   perigo?: string
 }
 
-/** Os servidores MCP do cadastro (Conexões › MCP): o que a confirmação usa para conferir o nome do nó pelo id. `null` = não deu para ler. */
+/** Os servidores MCP do cadastro (Conexões › MCPs): o que a confirmação usa para conferir o nome do nó pelo id. `null` = não deu para ler. */
 export type CadastroDeServidores = readonly { id: string; nome: string }[] | null
 
 export interface NoParaConfirmar {
@@ -71,7 +71,7 @@ function blocoDoServidor(servidor: Record<string, unknown>, cadastro: CadastroDe
   if (!id) return { rotulo: 'Servidor', texto: '(escolha o servidor)', perigo: 'O nó ainda não aponta para um servidor do cadastro.' }
   if (!cadastro) return { rotulo: 'Servidor', texto: `${gravado || '(sem nome)'} · id ${id}`, perigo: 'Não consegui ler o cadastro: o nome acima é o que está gravado no nó, e quem manda é o id.' }
   const do_cadastro = cadastro.find((s) => s.id === id)
-  if (!do_cadastro) return { rotulo: 'Servidor', texto: `(não existe no cadastro) · id ${id}`, perigo: `O id deste nó não existe em Conexões › MCP${gravado ? ` (o nó diz “${gravado}”)` : ''}. Ele vai dar erro ao rodar.` }
+  if (!do_cadastro) return { rotulo: 'Servidor', texto: `(não existe no cadastro) · id ${id}`, perigo: `O id deste nó não existe em Conexões › MCPs${gravado ? ` (o nó diz “${gravado}”)` : ''}. Ele vai dar erro ao rodar.` }
   // (1.9.7) o id é ruído para quem lê: só aparece quando o nome do nó e o do cadastro divergem (o caso que já fica vermelho)
   const bate = semCaixa(gravado) === semCaixa(do_cadastro.nome)
   const bloco: BlocoDoNo = { rotulo: 'Servidor', texto: bate ? do_cadastro.nome : `${do_cadastro.nome} · id ${id}` }

@@ -55,6 +55,14 @@ export function aplicarDisparo(rotina: Rotina, resultado: ResultadoDaRotina, em:
   }
 }
 
+/**
+ * O botão "Digitar agora (testar)": conta como execução (grava o último resultado e soma em `vezes` se digitou),
+ * mas não empurra a hora: a próxima vez do relógio segue a mesma.
+ */
+export function aplicarTeste(rotina: Rotina, resultado: ResultadoDaRotina, em: Date): Rotina {
+  return { ...aplicarDisparo(rotina, resultado, em), proxima: rotina.proxima }
+}
+
 /** "a cada 30 min", "todo dia às 09:00", "toda terça às 09:00". */
 export function descricaoDe(quando: QuandoDaRotina): string {
   if (quando.tipo === 'cada') {
@@ -99,6 +107,9 @@ export function novaRotina(
   if (!nome) return 'dê um nome à rotina'
   if (!texto) return 'escreva o que a rotina deve digitar'
   if (!dados.terminal) return 'diga em qual cartão ela digita'
+  // RO-04: fora da faixa recusa com o motivo (antes trazia para dentro em silêncio e a tela só limpava)
+  if (dados.quando.tipo === 'cada' && !(Number.isFinite(dados.quando.minutos) && dados.quando.minutos >= MIN_MINUTOS && dados.quando.minutos <= MAX_MINUTOS))
+    return `"a cada N minutos" vai de ${MIN_MINUTOS} a ${MAX_MINUTOS} minutos (uma semana); para mais, use semanal`
   const quando: QuandoDaRotina =
     dados.quando.tipo === 'cada' ? { tipo: 'cada', minutos: minutosValidos(dados.quando.minutos) } : dados.quando
   return {

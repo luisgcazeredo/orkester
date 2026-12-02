@@ -62,7 +62,12 @@ function principal(): void {
     return falhar(`não consegui ler o pedido: ${erro instanceof Error ? erro.message : erro}`, 1)
   }
   try {
-    validarChamada(comando, posicionais, opcoes)
+    // Este cliente sempre manda crachá (fora de um terminal do app morre na l.50). Quem o usa "como usuário" é a
+    // bancada, que troca o crachá pela chave no cano: o `--espaco` nascia AQUI ("opção desconhecida") antes de chegar
+    // ao servidor. Por isso sai só desta validação local; o servidor valida de novo: com crachá de agente ele recusa
+    // o `--espaco` ("opção desconhecida"), com chave ele o tira antes de validar e o usa (verbosDoUsuario.ts).
+    const { espaco: _espaco, ...paraValidar } = opcoes
+    validarChamada(comando, posicionais, paraValidar)
   } catch (erro) {
     return falhar(erro instanceof Error ? erro.message : String(erro), 1)
   }

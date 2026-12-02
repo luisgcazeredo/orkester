@@ -4,7 +4,7 @@
 //
 // O motor dispara em todo espaço com fluxo ligado, com ou sem janela. Espaço que não foi aberto desde que o app subiu
 // não tem sessão: o recado dá `sem-destino` e o avisar vira notificação do sistema.
-import { app, BrowserWindow, ipcMain, Notification, safeStorage, session } from 'electron'
+import { app, BrowserWindow, ipcMain, Notification, safeStorage, session, webContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,18 +12,18 @@ import { CANAIS_FLUXOS } from '../../shared/api'
 import { nomeNoCabecalho, semMarcasDoOrkester, type NomesDaFrase } from '../../shared/automacoes'
 import type { AcoesDoFluxo } from '../../shared/fluxos/executor'
 import type { FluxoGravado } from '../../shared/fluxos/formato'
-import { valorNoRecado } from '../../shared/fluxos/nos'
+import { REF_COORDENADOR, valorNoRecado } from '../../shared/fluxos/nos'
 import { fichaDeAgente, fichaDeEspaco, fichaDeFluxo, fichaDeTarefa, resumoDoItem, type FichaDeAgente, type FichaDeTarefa } from '../../shared/fluxos/fichas'
 import { textoDoResultado } from '../../shared/rotinas'
 import { gravarJsonAtomico, idsDosEspacos, lerEspacoSalvo, PASTA_DADOS, rotinasSalvas } from '../dados'
-import { agenteDoFluxo } from './alcance'
+import { agenteDoFluxo, CARTAO_QUE_SUMIU, recadoForaDoAlcance } from './alcance'
 import { alcanceDaSessao, autorDaTarefaDoFluxo } from '../alcanceDoCartao'
 import { autoriaDoFluxo } from './autoria'
 import { EnvioCancelado } from '../envio'
 import { caixa, dispararNoTerminal, ligadosA, situacao } from '../espera'
 import { tirarEventos } from '../eventosDeAutomacao'
 import { donoDe } from '../janelas'
-import { aoSairemColunas, aplicarNoKanban, colunasDoKanban, maestroDo, tarefasDoKanban } from '../kanban'
+import { aoSairemColunas, aplicarNoKanban, colunasDoKanban, tarefasDoKanban } from '../kanban'
 import { criarMotor, type FontesDasFichas } from '../motorDeAutomacoes'
 import { sessaoPorId, sessoesDoEspaco } from '../terminais'
 import { avisarLigadosMudaram, contarLigadosCom } from '../bandeja'
@@ -38,6 +38,8 @@ import { registrarIpcDosFluxos } from './ipc'
 import { criarSelo } from './selo'
 import { criarServicoDeFluxos } from './servico'
 import { foraDoAlcance } from './verbos'
+import { acharAgenteNoEspaco, acharEntregaNoEspaco, resolverAgente } from './resolver'
+import { linhaDaEntrega } from './agente'
 
 /**
  * Digitar não espera para sempre: passado isto (ou abortado o sinal que o motor manda, com o prazo da trava global),
@@ -61,8 +63,8 @@ function nomesDoEspaco(espacoId: string): NomesDaFrase & { agentes: Record<strin
   return { agentes, colunas }
 }
 
-/** `maestro` → o Maestro vivo do espaço agora; um id → ele mesmo. */
-const resolverDestino = (espacoId: string, d: string): string | undefined => (d === 'maestro' ? maestroDo(espacoId)?.id : d)
+/** O coordenador do espaço (a coluna de delegar e o Consultar). */
+const COORDENADOR = { id: REF_COORDENADOR, nome: '' }
 
 // "criado pelo usuário", "criado por <agente>": ver autoria.ts
 
@@ -123,7 +125,8 @@ const fontesDaConsulta: FontesDaConsulta = {
     return { fluxos: l.fluxos, pastas: l.indice.pastas, ultimas: l.ultimas }
   },
   execucoes: (espacoId, fluxoId, limite) => disco.execucoes(espacoId, fluxoId, limite),
-  maestro: (espacoId) => maestroDo(espacoId)?.id,
+  maestro: (espacoId) => resolverAgente(espacoId, COORDENADOR),
+  agente: acharAgenteNoEspaco,
   autoria: autoriaDoFluxo,
   // a mesma regra de ./verbos (um módulo só): o Consultar "vários" de fluxo de agente confere o alcance a cada disparo
   alcanceDe: (espacoId, agente) => alcanceDaSessao(sessaoPorId(agente), espacoId, ligadosA)
@@ -153,7 +156,7 @@ function avisarUsuario(espacoId: string, texto: string, tipo?: 'erro'): 'janela'
 // o "O que aconteceu" do recado: `resumoDoItem` (shared/fluxos/fichas.ts), só os campos simples, sem as fichas
 
 /** O nó Código (S4). O main/index.ts usa o `guardar` no web-contents-created. */
-export const motorDoCodigo = criarAcaoCodigo({ BrowserWindow, session, app })
+export const motorDoCodigo = criarAcaoCodigo({ BrowserWindow, session, app, webContents })
 
 function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): Partial<AcoesDoFluxo> {
   const nomeDoFluxo = nomeNoCabecalho(fluxo.nome)
@@ -169,19 +172,25 @@ function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): 
     consultar: (a) => consultar(fontesDaConsulta, espacoId, fluxo, a),
     recado(a, item) {
       const semDestino = (porque: string): Record<string, unknown> => ({ para: '', paraNome: a.para.nome, resultado: `sem-destino: ${porque}` })
-      const alvoId = resolverDestino(espacoId, a.para.id)
-      if (!alvoId) return semDestino('não há coordenador aberto neste espaço')
+      const achado = acharAgenteNoEspaco(espacoId, a.para)
+      if (!('id' in achado)) return semDestino(achado.sem)
+      const alvoId = achado.id
       const alvo = sessaoPorId(alvoId)
       if (!alvo || alvo.espacoId !== espacoId || alvo.fim) return semDestino('o cartão de destino não está aberto no espaço')
       if (alvo.espec.agente === 'shell') return semDestino(`"${alvo.espec.nome}" é um shell: recado só vai a Claude ou Codex`)
       if (!alvo.processo) return semDestino(`"${alvo.espec.nome}" está encerrado`)
-      const entregaId = resolverDestino(espacoId, a.entregaPara?.id ?? 'maestro')
+      // `entregaPara` ausente = o coordenador; num espaço sem coordenador, ninguém: o recado sai, sem pendência
+      const achouEntrega = acharEntregaNoEspaco(espacoId, a.entregaPara)
+      const entregaId = 'id' in achouEntrega ? achouEntrega.id : undefined
       const entrega = entregaId && entregaId !== alvoId ? sessaoPorId(entregaId) : undefined
+      // fluxo de agente: o alcance de novo, com os cartões resolvidos AGORA (D1; o veredito do disparo pode estar velho)
+      const fora = recadoForaDoAlcance(fluxo, { para: alvoId, entrega: entregaId }, { alcanceDe: (ag) => fontesDaConsulta.alcanceDe(espacoId, ag), nome: (id) => nomesDoEspaco(espacoId).agentes[id] })
+      if (fora) return semDestino(fora)
       // o texto já vem resolvido (os valores do item passaram por `valorNoRecado`); nada imita uma marca do Orkester
       const partes = [semMarcasDoOrkester(a.texto)]
       if (a.juntarEvento) partes.push(`O que aconteceu:${valorNoRecado(`${resumoDoItem(item)}\n`)}`)
-      if (entrega && !entrega.fim) partes.push(`Se for trabalho, ao terminar entregue com \`ork entregar\` (vai para "${nomeNoCabecalho(entrega.espec.nome)}").`)
-      else if (entregaId !== alvoId) partes.push('Se for trabalho, deixe o resultado na sua tela: quem deveria receber a entrega não está aberto agora.')
+      const linha = linhaDaEntrega(achouEntrega, alvoId, () => (entrega && !entrega.fim ? entrega.espec.nome : undefined))
+      if (linha) partes.push(linha)
       const r = caixa.enfileirar({ tipo: 'fluxo', de: null, deNome: nomeDoFluxo, autoria: autoriaDoFluxo(fluxo), para: alvoId, texto: partes.join('\n\n') })
       if (entrega) {
         void r.fim.then((fim) => {
@@ -234,8 +243,8 @@ function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): 
         const movida = aplicarNoKanban(espacoId, { tipo: 'mover', numero: criada.numero, coluna: coluna!.id }, por)
         if (!movida.ok) throw new Error(`#${criada.numero} criada, mas não delegada: ${movida.erro}`)
       }
-      // delegada: o Maestro foi alcançado (o motor guarda a cadeia nele, anti-laço, como no recado)
-      const para = delegar ? (resolverDestino(espacoId, 'maestro') ?? '') : ''
+      // delegada: o coordenador foi alcançado (o motor guarda a cadeia nele, anti-laço, como no recado)
+      const para = delegar ? (resolverAgente(espacoId, COORDENADOR) ?? '') : ''
       const tarefa = criada.numero !== undefined ? fichaDaTarefaNoEspaco(espacoId, criada.numero) : null
       return { numero: criada.numero ?? null, titulo: a.titulo, coluna: coluna?.id ?? '', tarefa, ...(para ? { para } : {}) }
     }
@@ -327,13 +336,13 @@ motor = criarMotor({
     const s = sessaoPorId(id)
     return s && !s.fim ? situacao(s) : null
   },
-  nome: (id) => sessaoPorId(id)?.espec.nome ?? 'cartão que sumiu',
+  nome: (id) => sessaoPorId(id)?.espec.nome ?? CARTAO_QUE_SUMIU,
   acoes: (espacoId, fluxo, ctx) => acoesDoFluxo(espacoId, fluxo, ctx.cadeia),
   desligar: servicoDeFluxos.desligar,
   registrar: servicoDeFluxos.registrar,
   nomes: nomesDoEspaco,
   tirarEventos,
-  destino: resolverDestino,
+  destino: (espacoId, para, nome = '') => resolverAgente(espacoId, { id: para, nome }),
   foraDoAlcance,
   fichas: { tarefa: fichaDaTarefaNoEspaco, agente: fichaDoAgenteNoEspaco, contexto: contextoDoFluxo },
   conferirSelo: (espacoId, fluxo) => selo.conferir(espacoId, fluxo)

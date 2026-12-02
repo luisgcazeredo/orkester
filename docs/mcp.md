@@ -23,7 +23,7 @@ Two rules apply to everything below:
 
 ## Connecting a client
 
-1. In Orkester, click the gear at the foot of the page bar on the left and go to **Configurações › Conexões** (settings › connections), **Chaves** (keys) tab; or search **Conexões (Configurações)** in the command palette (Ctrl+K).
+1. In Orkester, click the gear at the foot of the page bar on the left and go to **Configurações › Conexões** (settings › connections), **Chaves** (keys) tab (in the **Quem usa o Orkester** group; the next tab, **MCP do Orkester**, has the step by step and the list of tools); or search **Conexões (Configurações)** in the command palette (Ctrl+K).
 2. Name the key after whoever will use it — "Claude Code", "laptop" — and click **Generate key**.
 3. Pick your client's tab, click **Copy**, paste. Start a **new** session of the client: tools are loaded when
    a session starts.
@@ -83,7 +83,7 @@ a window; with several open, it refuses and lists them.
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `espacos` | — | Lists the workspaces, with their card count and whether each is open in a window. |
+| `espacos` | — | Lists the workspaces, with how many terminals each has (all floors) and whether each is open in a window. |
 | `quadro` | `espaco?` | Reads the visible floor: numbered cards, with position and state. |
 | `funcoes` | `espaco?` | Lists the saved roles that `abrir_cartao` uses by name. |
 | `ver_cartao` | `cartao`, `linhas?` (1–2000, default 50), `espaco?` | Reads an agent's screen right now, and whether it is idle, working or waiting on a question. `cartao` is the card's name or its beginning. |
@@ -103,16 +103,16 @@ a window; with several open, it refuses and lists them.
 | `kanban_comentar` | `numero`, `texto`, `espaco?` | Comments on the task. |
 | `kanban_apagar` | `numero`, `confirmar: true`, `espaco?` | Sends the task to the bin (the Kanban page restores it). |
 | `fluxo_ver` | `nome?`, `json?`, `espaco?` | Without `nome`, the space's flows: on or off, triggers and the last run. With `nome`, one whole flow; with `json: true`, the JSON that `fluxo_criar` and `fluxo_editar` take. A credential shows only by name. |
-| `fluxo_criar` | `fluxo`, `pasta?`, `espaco?` | Creates a flow from the JSON (object or text; cards and columns can go by name only). Born off. `pasta` is a folder that already exists on the Fluxos page. |
-| `fluxo_editar` | `nome`, `fluxo`, `espaco?` | Replaces the name, nodes and links with the JSON sent. |
-| `fluxo_ligar` | `nome`, `espaco?` | Turns the flow on. Refuses one with a sensitive node (Code, HTTP, MCP tool or a command), and one that still has a card, column or server to choose. |
+| `fluxo_criar` | `fluxo`, `pasta?`, `espaco?` | Creates a flow from the JSON (object or text; cards and columns can go by name only; where the node talks to an agent, `{"id":"funcao","nome":"Revisor"}` is the agent with that role, open at the time of the firing). Born off. `pasta` is a folder that already exists on the Fluxos page. |
+| `fluxo_editar` | `nome`, `fluxo`, `espaco?` | Replaces the name, nodes and links with the JSON sent (the `fluxo_criar` format, including `{"id":"funcao","nome":"…"}`). |
+| `fluxo_ligar` | `nome`, `espaco?` | Turns the flow on. Refuses one with a sensitive node (Code, HTTP, MCP tool or a command), and one that still has a card, column or MCP server to choose. |
 | `fluxo_desligar` | `nome`, `espaco?` | Turns the flow off; nothing else changes in it. |
 | `fluxo_rodar` | `nome`, `espaco?` | Runs it once, now, through the Manual trigger, and returns what each node did. Refuses without a Manual trigger, or with a sensitive node (Code, HTTP, MCP tool or a command) not yet approved. |
 | `fluxo_execucoes` | `nome`, `n?` (1–50, default 10), `espaco?` | The last runs, with the result, the time and the node that failed. |
 | `fluxo_apagar` | `nome`, `confirmar: true`, `espaco?` | Deletes the flow and its runs, for good. |
 
 The kanban acts **as the caller**: from an Orkester terminal, as that agent (the same rules as `ork kanban`, its own
-space only, its name in the history — do not send `espaco`); from outside, as you. Organizing in bulk (applying
+space only, its name in the history — do not send `espaco`); from outside, as you (in the history it shows as "MCP · <key name>", not "Usuário"). Organizing in bulk (applying
 folders to many tasks at once) has no tool: it is only through the column's ⋯ menu on the Kanban page, which has Undo.
 
 Flows also act as the caller, with the rules of `ork fluxo` ([`ork.md`](ork.md#flows)). With one difference: **a flow
@@ -131,7 +131,7 @@ whose text says why — the client sees it and can correct itself.
 | `o Orkester não está aberto nesta máquina` | The app is closed (or is a version older than 1.3). Open it. |
 | `falta a chave` | `ORK_CHAVE` is missing from the server's configuration. |
 | `chave inválida ou revogada` | Wrong key, or revoked in Configurações › Conexões. Generate another. |
-| `o Orkester fechou desde a última vez` | The app was closed after the client connected. Reopen it; no restart of the client needed. |
+| `o Orkester fechou desde a última vez` | It shows only when the cano file of an app that crashed without closing is left behind (the address no longer answers). The client reads the app's address on every call: after reopening the app, the first call already works, with no client restart. With the app fully closed, the message is "o Orkester não está aberto nesta máquina". |
 | `o Orkester não respondeu em 30 s` | The app is open but stuck. |
 
 The messages are in Portuguese, like the rest of the interface.
@@ -160,17 +160,18 @@ Source: [`app/src/mcp/orkester.ts`](../app/src/mcp/orkester.ts) (the server),
 
 Since 1.9.7 Orkester is also an MCP **client**: you register other people's servers (n8n-mcp, a spreadsheet one, one of
 your own) and use their tools in the flows' [Ferramenta MCP](fluxos.md#ferramenta-mcp--foramcp) node and in the "+"
-pages you tick the server for ([what the page sees](#what-the-page-sees)). It lives in Configurações › Conexões › **MCP** tab, in the **Servidores de
-fora** (external servers) part (the top part, **Ligar programas ao Orkester**, connect programs to Orkester, is the one
-with the keys, as before).
+pages you tick the server for ([what the page sees](#what-the-page-sees)). It lives in Configurações › Conexões › **MCPs** tab, in the **Servidores de
+fora** (external servers) part, with the **Segredos dos servidores** right below. Since 1.9.9 this is a tab of its own, in
+the **O que o Orkester usa** group: Orkester's **own** MCP server (**Ligar programas ao Orkester**, the step by step for the
+keys) stayed in the neighbouring tab, **MCP do Orkester**, in the **Quem usa o Orkester** group.
 
 ### Registering
 
 **Adicionar servidor** (add server) opens the form. There are two kinds:
 
 - **stdio (a program on your PC):** the command, the arguments, the folder (optional) and the environment variables.
-  The command shows **in full** on the card, with the warning "roda no seu PC com os seus poderes" (runs on your PC
-  with your powers): only register what you trust. Each variable is visible text or a **Segredo** (secret; encrypted,
+  The command shows **in full** on the card, with the badge `roda no seu PC` (runs on your PC; the hover tip says the
+  full sentence, "Roda no seu PC com os seus poderes: …"): only register what you trust. Each variable is visible text or a **Segredo** (secret; encrypted,
   no domain; **Criar segredo** right there; see [Server secrets](#server-secrets)). The server gets only the minimal environment plus what you
   declared: Orkester's variables (`ORK_PIPE`, `ORK_CHAVE`…) never reach it, and declaring an `ORK_*` is refused.
 - **http (a server on the internet):** the URL and the headers. **https** only, and the host must be a name (not an
@@ -203,17 +204,21 @@ There is no `ork` verb or MCP tool to change them: only the app window.
   other arguments come in as they are, visible. The detector (1.9.8) tells a key from a path or a setting: a value
   that starts with `./`, `../`, `~/`, `C:\` or `\\server`, a short `.name` (`.env`), a name with a known file
   extension (`my-keys.json`, `folder\key.pem`) and an absolute `/a/b` path of two or more parts, none of them shaped
-  like a token, are paths and are not alarms; a count after `--max-…`/`…-tokens` and a short field name after an
-  option ending in `-key` that is not a secret one (`--sort-key title`) are not alarms either. `--key`, `--api-key`,
+  like a token, are paths and are not alarms; a count of up to 8 digits after `--max-…`/`…-tokens` (`--max-tokens 4096`; `--api-tokens 1234567890123456`, 16 digits, is an alarm) and a short field name
+  (up to 15 letters) after an option ending in `-key` that is not a secret one (`--sort-key title`; with 16 letters or more,
+  like `--openai-key abcdefghijklmnop`, it is an alarm even with no digits) are not alarms either. `--key`, `--api-key`,
   `--secret-key`, `--private-key`, `--access-key` and the like still alarm for any value, and a base64 key that starts
-  with `/` or has a `\` inside is now caught.
+  with `/` or has a `\` inside is now caught. **Known limit of the detector:** a 40-character AWS secret that starts with `/`
+  and has 2 short pieces, given to `--api-key`, passes as a path (4 in 20,000 in the tests), and so does one that ends in
+  a file extension (`….json`): do not count on it as the only protection, and move the key to an environment variable
+  when you register.
 - An HTTP server with no header (ClickUp's, for example, which signs in through a login) gets the **Precisa de login
   (ainda não suportado)** badge (needs login, not supported yet): MCP OAuth login does not exist in the app yet. Editing it
   and adding a header from an API removes the badge.
 
 ### Test, fingerprint and Review
 
-- **Testar** (test) starts the server and lists the tools, without calling any. Each one shows "diz que só lê (palavra
+- **Testar** (test) starts the server and lists the tools, without calling any. With the server already on, it re-reads the list for real: a description that changed falls into the review block. Each one shows "diz que só lê (palavra
   do servidor)" (says it only reads, the server's word) when the server annotates it as read-only; with no annotation,
   it shows in red, "pode mudar coisas" (may change things).
 - The app keeps a **fingerprint** of each tool (name, description, schema and annotations). The first list is
@@ -249,7 +254,7 @@ There is no `ork` verb or MCP tool to change them: only the app window.
 ### Server secrets
 
 Since 1.9.7, secrets (the value of an environment variable a stdio server reads, like the n8n-mcp key) live in
-Conexões › MCP, in the **Segredos dos servidores** (server secrets) part, no longer in the list of APIs (a secret is not
+Conexões › MCPs, in the **Segredos dos servidores** (server secrets) part, no longer in the list of APIs (a secret is not
 an API).
 
 - **Guardar o valor de uma variável de ambiente** (save the value of an environment variable) opens the form: name and
@@ -272,14 +277,14 @@ A "+" page uses an external server only if **you** tick it, at acceptance or on 
   ticked except the suggested ones; there are **marcar as que dizem só ler** (tick the ones that say they only read)
   and **marcar todas** (tick all). Up to 5 servers and 20 tools per server.
 - A server that **needs login** shows disabled: it cannot be ticked. If it starts needing login after being ticked,
-  the page's call is refused: "o servidor X precisa de login: termine em Conexões › MCP antes de marcar" (server X
-  needs login: finish it in Conexões › MCP before ticking).
+  the page's call is refused: "o servidor X precisa de login: termine em Conexões › MCPs antes de marcar" (server X
+  needs login: finish it in Conexões › MCPs before ticking).
 - The page calls by the server's name (or the manifest's name), ignoring case, accents and spaces:
   `orkPagina.mcp.disponiveis()`, `mcp.ferramentas(nome)` and `mcp.chamar(nome, ferramenta, argumentos)`. A tool that is
   not ticked is refused before reaching the server.
 - `mcp.disponiveis()` returns `{ nome, atende?, ferramentas, bloqueadas }` for each server: `bloqueadas` always comes
   (an empty list when none) with the names of the ticked tools that the server changed and that stay out of
-  `ferramentas` until you review them in Conexões › MCP. Tools you did not tick appear in neither.
+  `ferramentas` until you review them in Conexões › MCPs. Tools you did not tick appear in neither.
 - The page **does not see** the server's configuration, command, secrets or the tools you did not tick.
 - The fingerprint rules apply the same: a changed tool stays out until you review it here.
 - A page with `rede` or `local` sees no server at all.

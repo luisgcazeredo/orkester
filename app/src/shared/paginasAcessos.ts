@@ -129,7 +129,7 @@ export function conferirAcessos(bruto: unknown, ctx: ContextoDosAcessos): Result
       if (typeof s.servidorId !== 'string' || !ID_LIGADO.test(s.servidorId)) return falha('acessos inválidos: id de servidor')
       const conhecido = ctx.servidores.find((x) => x.id === s.servidorId)
       if (!conhecido) return falha('um servidor MCP marcado não existe mais: desmarque e marque de novo')
-      if (conhecido.precisaLogin) return falha(`o servidor ${curto(conhecido.nome)} precisa de login: termine em Conexões › MCP antes de marcar`)
+      if (conhecido.precisaLogin) return falha(`o servidor ${curto(conhecido.nome)} precisa de login: termine em Conexões › MCPs antes de marcar`)
       if (mcp.some((x) => x.servidorId === s.servidorId)) return falha(`o servidor ${curto(conhecido.nome)} aparece duas vezes`)
       const f = s.ferramentas
       if (!Array.isArray(f) || f.length > LIMITES_DE_ACESSO.ferramentas || f.some((x) => typeof x !== 'string' || !NOME_DE_FERRAMENTA.test(x))) {
@@ -249,7 +249,7 @@ export function resolverMcp(acessos: AcessosDaPagina | undefined, servidores: re
   return resolver(acessos?.mcp ?? [], (a) => a.servidorId, servidores, nome, {
     nao: naoEnxergaMcp,
     sumiu: (n) => `o servidor MCP que atendia "${curto(n)}" foi apagado: marque outro em Conexões › Páginas`,
-    ambiguo: (n) => `"${curto(n)}" serve a mais de um servidor que a página enxerga: renomeie um em Conexões › MCP`
+    ambiguo: (n) => `"${curto(n)}" serve a mais de um servidor que a página enxerga: renomeie um em Conexões › MCPs`
   })
 }
 

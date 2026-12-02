@@ -3,7 +3,7 @@
 //
 // Quem pode o quê:
 //  - gravar, apagar, ligar, mover, pastas e rodar: a janela dona do espaço ou um espaço sem janela (`exigirDono`);
-//  - fluxo sensível (Código, HTTP ou comando): agente e cliente MCP gravam, mas ele fica DESLIGADO; ligar, só o usuário,
+//  - fluxo sensível (Código, HTTP, Ferramenta MCP ou comando): agente e cliente MCP gravam, mas ele fica DESLIGADO; ligar, só o usuário,
 //    com `mostrado` igual ao que está no disco, e aí o selo é refeito. Um nó sensível mudado desde a aprovação desliga
 //    o fluxo ao gravar (qualquer autor);
 //  - o motor não roda sensível com selo ausente ou errado (ele chama `desligar` com `mudou-sem-aprovacao`).
@@ -26,7 +26,7 @@ import { ehGatilho, usaColuna } from '../../shared/fluxos/nos.ts'
 /** Um aviso de falha por fluxo a cada 10 min (1b.5). */
 export const INTERVALO_DO_AVISO_DE_FALHA = 10 * 60_000
 export const O_FLUXO_MUDOU = 'o fluxo mudou enquanto você confirmava; confira de novo'
-export const SO_O_USUARIO_LIGA = 'fluxo com Código, HTTP ou comando: só o usuário liga, na página Fluxos, vendo cada um desses nós'
+export const SO_O_USUARIO_LIGA = 'fluxo com Código, HTTP, Ferramenta MCP ou comando: só o usuário liga, na página Fluxos, vendo cada um desses nós'
 
 export const REDE_SO_PELA_PAGINA = 'os endereços locais permitidos só mudam pela página Fluxos, pelo usuário: o "rede" do JSON foi ignorado (ficou como estava)'
 export const DESLIGADO_PELA_REDE = 'desligado: os endereços locais permitidos mudaram; ligue de novo para confirmar'
@@ -91,14 +91,14 @@ const nomeDoAutor = (a: AutorDaMudanca): string => (a.tipo === 'usuario' ? 'Voc�
 const MOTIVOS: Record<MotivoDoDesligado, string> = {
   excesso: 'disparou demais',
   'cartao-sumiu': 'um cartão dele sumiu do quadro',
-  'mudou-sem-aprovacao': 'um nó com Código, HTTP ou comando mudou sem a sua aprovação',
+  'mudou-sem-aprovacao': 'um nó com Código, HTTP, Ferramenta MCP ou comando mudou sem a sua aprovação',
   'coluna-sumiu': 'uma coluna dele saiu do kanban'
 }
 const RAZOES_DO_RODAR: Record<string, string> = {
   'nao-existe': 'esse fluxo não existe',
   'fluxo-mudou': O_FLUXO_MUDOU,
   'sem-manual': 'o fluxo não tem um gatilho Manual: ponha um para rodar daqui',
-  'sem-aprovacao': 'fluxo com Código, HTTP ou comando: confirme os nós antes de rodar'
+  'sem-aprovacao': 'fluxo com Código, HTTP, Ferramenta MCP ou comando: confirme os nós antes de rodar'
 }
 
 export function resumoDeFluxo(f: FluxoGravado, ultima?: ResumoDeFluxo['ultima']): ResumoDeFluxo {
@@ -206,7 +206,7 @@ export function criarServicoDeFluxos(d: DependenciasDoServico) {
     if (f.ligado && JSON.stringify(locaisDoFluxo(f)) !== redeAntes) desligar(DESLIGADO_PELA_REDE, 'mudou-sem-aprovacao')
     if (f.ligado && ehSensivel(f)) {
       const seloConfere = d.selo.conferir(espaco, f)
-      if (autor.tipo !== 'usuario') desligar('desligado: tem Código, HTTP ou comando, e só o usuário liga', seloConfere ? undefined : 'mudou-sem-aprovacao')
+      if (autor.tipo !== 'usuario') desligar('desligado: tem Código, HTTP, Ferramenta MCP ou comando, e só o usuário liga', seloConfere ? undefined : 'mudou-sem-aprovacao')
       else if (!seloConfere) desligar(DESLIGADO_POR_NO_SENSIVEL, 'mudou-sem-aprovacao')
     }
     const falta = f.ligado ? faltaParaLigar(f) : null

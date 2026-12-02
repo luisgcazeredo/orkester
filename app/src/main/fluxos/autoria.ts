@@ -1,6 +1,6 @@
 // A autoria de um fluxo em texto, para a origem do recado ("vem de um fluxo, criado pelo usuário…") e para o aviso no
-// canto da janela. "Fluxo" é masculino: criado/editado. (`autoriaDe`, de shared/automacoes.ts, é o das Automações da
-// 1.9.6, feminino, e não serve aqui.) Puro: a `autoria.prova` roda no Node.
+// canto da janela, e para o `$fluxo.autoria` das expressões. "Fluxo" é masculino: criado/editado. Puro: a
+// `autoria.prova` roda no Node.
 import type { CriadaPor, EditadaPor } from '../../shared/fluxos/tipos'
 // Node executa as provas TypeScript diretamente e precisa da extensão nestes imports de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.

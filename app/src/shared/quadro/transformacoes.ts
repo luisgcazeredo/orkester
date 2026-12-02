@@ -5,7 +5,7 @@ import { ESFORCOS, esforcoValido, modeloValido, resolverModelo, type Esforco } f
 import type { Corda, Espaco, Funcao, No, NoCodigo, NoTerminal, Plano, PresetAgente } from '../modelo'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste único import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { caixaDoNo, lugarPerto, proximoZ, tocam, type Caixa } from './geometria.ts'
+import { caixaDoNo, lugarPerto, proximoZ, TAMANHO_DO_TERMINAL, tocam, type Caixa } from './geometria.ts'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { ehVisor, juntarNoVisor, tirarDoVisor } from './visor.ts'
 
@@ -181,7 +181,7 @@ export function abrir(
   let nome = base
   for (let indice = 2; nomes.has(nome.toLowerCase()); indice++) nome = `${base} ${indice}`
 
-  const tamanho = { largura: 720, altura: 460 }
+  const tamanho = { ...TAMANHO_DO_TERMINAL }
   let caixa: Caixa
   if (criador) {
     // o vão livre mais perto de quem abriu, em volta dele (ver `lugarPerto`)

@@ -1,12 +1,13 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Andar, ResultadoGit, SituacaoAndar } from '../shared/modelo'
 import { CANAIS_ANDARES } from '../shared/api'
 import { PASTA_DADOS, lerEspacoSalvo } from './dados'
 import { exigirDono } from './janelas'
+import { arquivosDaPasta, classificarPasta, lerWorktrees, pastaEmUso, provisoriaDe } from './andaresPasta'
 
 // Andares com git: cada um é um worktree num ramo próprio, guardado em ~/.orkester/andares/<espaço>/,
 // fora das pastas de projeto. O git roda direto (execFile, sem shell), sempre com a pasta lida do disco.
@@ -19,7 +20,9 @@ interface Saida {
 
 function git(pasta: string, args: string[]): Promise<Saida> {
   return new Promise((resolver) => {
-    execFile('git', args, { cwd: pasta, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }, (falha, saida, erro) => {
+    // GIT_OPTIONAL_LOCKS=0: `git status` não pega o index.lock só para atualizar o índice (a leitura a cada 5 s não
+    // pode fazer o `git add`/`commit` de um agente falhar); mesmo cuidado do gitSeguro.ts
+    execFile('git', args, { cwd: pasta, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }, (falha, saida, erro) => {
       const codigo = falha ? (typeof falha.code === 'number' ? falha.code : 1) : 0
       resolver({ codigo, saida: saida.trim(), erro: erro.trim() })
     })
@@ -98,7 +101,9 @@ export function registrarAndares(): void {
     return andar
   })
 
-  ipcMain.handle(CANAIS_ANDARES.situacao, async (_e, espacoId: string, andarId: string): Promise<SituacaoAndar | null> => {
+  ipcMain.handle(CANAIS_ANDARES.situacao, async (e, espacoId: string, andarId: string): Promise<SituacaoAndar | null | undefined> => {
+    // janela minimizada: ninguém vê a pílula, não gasta git (undefined = "não li"; a tela mantém o número e lê na hora ao restaurar)
+    if (BrowserWindow.fromWebContents(e.sender)?.isMinimized()) return undefined
     // é só leitura (a pílula pergunta a cada 5 s): andar recém-criado e ainda não salvo responde "nada"
     const espaco = lerEspacoSalvo(espacoId)
     const andar = espaco?.andares.find((a) => a.id === andarId)
@@ -107,9 +112,14 @@ export function registrarAndares(): void {
     const principal = await ramoAtual(pastaEspaco)
     const destacado = (await git(pastaEspaco, ['symbolic-ref', '-q', 'HEAD'])).codigo !== 0
     const aFrente = await git(pastaEspaco, ['rev-list', '--count', `HEAD..refs/heads/${andar.git.ramo}`])
+    // só um worktree que confere: na pasta que sobrou de uma junção o `git status` leria outra coisa (ou nada)
+    // na 'sobra', conta o que há na pasta: é o que o "Apagar andar…" avisa que vai perder (e manda com forcar)
+    const conferida = await conferirWorktree(espacoId, pastaEspaco, andar.git.ramo, andar.git.pasta)
+    const alterados =
+      conferida === 'confere' ? (await mudados(andar.git.pasta, true)).length : conferida === 'sobra' ? arquivosDaPasta(andar.git.pasta).length : 0
     return {
       commitsAFrente: Number(aFrente.saida) || 0,
-      alterados: existsSync(andar.git.pasta) ? (await mudados(andar.git.pasta, true)).length : 0,
+      alterados,
       alteradosNoPrincipal: (await mudados(pastaEspaco, false)).length,
       ramoPrincipal: principal,
       ramoBase: andar.git.ramoBase,
@@ -119,8 +129,9 @@ export function registrarAndares(): void {
 
   /**
    * Junta o ramo do andar em `destino` (o ramo que o usuário confirmou) e remove o worktree.
-   * Recusa se o principal mudou de ramo depois da confirmação, se está sem ramo (HEAD solto) ou se o
-   * worktree não bate com o que o git conhece.
+   * Recusa, ANTES do merge, se o principal mudou de ramo depois da confirmação, se está sem ramo (HEAD solto), se o
+   * worktree não bate com o que o git conhece ou se a pasta do andar está presa por um processo (terminal aberto nela).
+   * Se a junção já tinha sido feita e só a pasta ficou (rodada anterior), termina o serviço.
    */
   ipcMain.handle(
     CANAIS_ANDARES.pousar,
@@ -129,9 +140,11 @@ export function registrarAndares(): void {
       const { pastaEspaco, andar } = localizar(espacoId, andarId)
       if (!andar.git) return { ok: true, mensagem: 'andar sem git: nada para juntar' }
       const { ramo, pasta } = andar.git
-      if ((await conferirWorktree(pastaEspaco, ramo, pasta)) !== 'confere') {
+      const situacao = await conferirWorktree(espacoId, pastaEspaco, ramo, pasta)
+      if (situacao === 'diferente') {
         return { ok: false, mensagem: 'A pasta e o ramo deste andar não batem com o que o git conhece. Nada foi feito.' }
       }
+      if (situacao === 'confere' && !existsSync(pasta)) return { ok: false, mensagem: mensagemSumiu(pasta, 'Nada foi juntado') }
       if ((await git(pastaEspaco, ['symbolic-ref', '-q', 'HEAD'])).codigo !== 0) {
         return { ok: false, mensagem: 'O projeto principal está sem ramo aberto (HEAD solto). Abra um ramo antes de juntar.' }
       }
@@ -139,6 +152,35 @@ export function registrarAndares(): void {
       if (principal !== destino) {
         return { ok: false, mensagem: `O projeto principal mudou para "${principal}" (você confirmou "${destino}"). Nada foi feito; tente de novo.` }
       }
+      if (situacao !== 'confere') {
+        // o git já esqueceu o worktree (junção anterior que não tirou a pasta): só termina, e só diz "juntado", se o
+        // ramo existe e já está no principal; a pasta que sobrou com arquivos não sai por aqui (o Apagar pergunta)
+        const ramoExiste = (await git(pastaEspaco, ['rev-parse', '--verify', '--quiet', `refs/heads/${ramo}`])).codigo === 0
+        if (!ramoExiste) {
+          return {
+            ok: false,
+            mensagem: `O ramo "${ramo}" não existe mais no projeto e a pasta deste andar já não é um worktree do git: não há o que juntar. Nada foi feito. Para tirar o andar, use "Apagar andar…".`
+          }
+        }
+        const jaJuntado = (await git(pastaEspaco, ['merge-base', '--is-ancestor', `refs/heads/${ramo}`, 'HEAD'])).codigo === 0
+        if (!jaJuntado) {
+          return {
+            ok: false,
+            mensagem: `A pasta deste andar já não é um worktree do git e o ramo "${ramo}" tem commits fora de "${principal}". Para juntar, rode "git merge ${ramo}" no projeto; depois apague o andar.`
+          }
+        }
+        const sobrou = situacao === 'sobra' ? arquivosDaPasta(pasta) : []
+        if (sobrou.length) {
+          return {
+            ok: false,
+            mensagem: `O ramo "${ramo}" já está em "${principal}", mas a pasta que sobrou do andar ainda tem arquivos. Nada foi apagado. Confira e use "Apagar andar…", que pergunta antes.`,
+            arquivos: sobrou
+          }
+        }
+        return terminarSemWorktree(pastaEspaco, ramo, pasta, apagarRamo, `Andar juntado em "${principal}"`)
+      }
+      const emUso = await pastaEmUso(pasta)
+      if (emUso) return { ok: false, mensagem: mensagemEmUso(pasta, emUso, 'Nada foi juntado') }
       const noAndar = await mudados(pasta, true)
       if (noAndar.length) {
         return { ok: false, mensagem: 'O andar tem mudanças fora de commit. Faça o commit (ou descarte) antes de juntar.', arquivos: noAndar }
@@ -173,10 +215,11 @@ export function registrarAndares(): void {
       }
       const remove = await git(pastaEspaco, ['worktree', 'remove', pasta])
       if (remove.codigo !== 0) {
-        // a junção já está feita; o andar fica no quadro para não perder o rastro da pasta que sobrou
+        // a junção já está feita; o andar fica no quadro para não perder o rastro da pasta que sobrou. Repetir o
+        // "Juntar" ou "Apagar andar…" termina: a pasta que sobra é reconhecida (`classificarPasta`, 'sobra')
         return {
           ok: false,
-          mensagem: `O andar foi juntado em "${principal}", mas a pasta dele não saiu (${remove.erro}). O andar continua no quadro: feche o que estiver usando a pasta e apague o andar.`
+          mensagem: `O andar foi juntado em "${principal}", mas a pasta dele não saiu (${remove.erro}). Feche o que estiver usando "${pasta}" (um terminal aberto nela, por exemplo) e use "Juntar ao principal…" de novo para terminar.`
         }
       }
       // -d (não -D): o git só apaga se o ramo já estiver todo dentro do principal
@@ -196,43 +239,83 @@ export function registrarAndares(): void {
       const { pastaEspaco, andar } = localizar(espacoId, andarId)
       if (!andar.git) return { ok: true, mensagem: 'andar apagado' }
       const { ramo, pasta } = andar.git
-      const situacao = await conferirWorktree(pastaEspaco, ramo, pasta)
+      const situacao = await conferirWorktree(espacoId, pastaEspaco, ramo, pasta)
       if (situacao === 'diferente') {
         return { ok: false, mensagem: 'A pasta e o ramo deste andar não batem com o que o git conhece. Nada foi apagado.' }
       }
-      if (situacao === 'confere') {
-        const pendentes = await mudados(pasta, true)
-        if (pendentes.length && !forcar) {
-          return { ok: false, mensagem: 'O andar tem mudanças fora de commit, que seriam perdidas.', arquivos: pendentes }
+      if (situacao === 'confere' && !existsSync(pasta)) return { ok: false, mensagem: mensagemSumiu(pasta, 'Nada foi apagado') }
+      if (situacao !== 'confere') {
+        // a sobra com arquivos só sai confirmada (a mesma pergunta de "mudanças fora de commit", que manda forcar)
+        const sobrou = situacao === 'sobra' ? arquivosDaPasta(pasta) : []
+        if (sobrou.length && !forcar) {
+          return { ok: false, mensagem: 'A pasta que sobrou do andar ainda tem arquivos, que seriam perdidos.', arquivos: sobrou }
         }
-        const r = await git(pastaEspaco, ['worktree', 'remove', ...(forcar ? ['--force'] : []), pasta])
-        if (r.codigo !== 0) return { ok: false, mensagem: `A pasta do andar não saiu: ${r.erro}` }
-      } else {
-        await git(pastaEspaco, ['worktree', 'prune'])
+        const feito = apagarRamo ? 'Andar e ramo apagados' : `Andar apagado; o ramo "${ramo}" continua no projeto`
+        return terminarSemWorktree(pastaEspaco, ramo, pasta, apagarRamo, feito, true)
       }
+      const pendentes = await mudados(pasta, true)
+      if (pendentes.length && !forcar) {
+        return { ok: false, mensagem: 'O andar tem mudanças fora de commit, que seriam perdidas.', arquivos: pendentes }
+      }
+      const emUso = await pastaEmUso(pasta)
+      if (emUso) return { ok: false, mensagem: mensagemEmUso(pasta, emUso, 'Nada foi apagado') }
+      const r = await git(pastaEspaco, ['worktree', 'remove', ...(forcar ? ['--force'] : []), pasta])
+      if (r.codigo !== 0) return { ok: false, mensagem: `A pasta do andar não saiu (${r.erro}). Feche o que estiver usando "${pasta}" e apague de novo.` }
       if (apagarRamo) {
-        const r = await git(pastaEspaco, ['branch', '-D', ramo])
-        if (r.codigo !== 0) return { ok: true, mensagem: `Andar apagado; o ramo ficou: ${r.erro}` }
+        const b = await git(pastaEspaco, ['branch', '-D', ramo])
+        if (b.codigo !== 0) return { ok: true, mensagem: `Andar apagado; o ramo ficou: ${b.erro}` }
       }
       return { ok: true, mensagem: apagarRamo ? 'Andar e ramo apagados.' : `Andar apagado; o ramo "${ramo}" continua no projeto.` }
     }
   )
 }
 
-const mesmoCaminho = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase()
+function mensagemEmUso(pasta: string, codigo: string, nada: string): string {
+  return `A pasta do andar está em uso (${codigo}): um terminal ou programa está aberto nela ("${pasta}") e, assim, ela não sai. Feche os terminais deste andar (e o que mais usar a pasta) e tente de novo. ${nada}.`
+}
+
+/** O git ainda lista o worktree, mas a pasta sumiu (uma volta de `pastaEmUso` que falhou, ou alguém a moveu). */
+function mensagemSumiu(pasta: string, nada: string): string {
+  const provisoria = provisoriaDe(pasta)
+  const onde = existsSync(provisoria) ? ` Ela pode estar em "${provisoria}": renomeie de volta para "${pasta}".` : ''
+  return `A pasta do andar ("${pasta}") sumiu, mas o git ainda a conta como worktree. Mexa à mão antes de continuar.${onde} ${nada}.`
+}
 
 /**
- * Confere com o git (`worktree list`): 'confere' = há um worktree nesta pasta com este ramo;
- * 'sem-pasta' = a pasta já não existe e nenhum worktree usa o ramo; 'diferente' = qualquer outra coisa.
+ * O git já esqueceu o worktree ('sem-pasta' ou 'sobra'): apaga a pasta que sobrou, limpa o registro do git e, se
+ * pedido, o ramo. `forcarRamo` usa -D (apagar andar, confirmado pelo usuário); sem ele, -d (só sai se já está juntado).
+ * Se a pasta ainda está presa, o andar fica e a mensagem diz o que fazer; repetir termina.
  */
-async function conferirWorktree(pastaEspaco: string, ramo: string, pasta: string): Promise<'confere' | 'sem-pasta' | 'diferente'> {
-  const lista = (await git(pastaEspaco, ['worktree', 'list', '--porcelain'])).saida.split(/\r?\n\r?\n/)
-  const entradas = lista.map((bloco) => ({
-    pasta: /^worktree (.+)$/m.exec(bloco)?.[1] ?? '',
-    ramo: /^branch refs\/heads\/(.+)$/m.exec(bloco)?.[1] ?? null
-  }))
-  const daPasta = entradas.find((e) => e.pasta && mesmoCaminho(e.pasta, pasta))
-  if (daPasta) return daPasta.ramo === ramo ? 'confere' : 'diferente'
-  const outroUsaORamo = entradas.some((e) => e.ramo === ramo)
-  return !existsSync(pasta) && !outroUsaORamo ? 'sem-pasta' : 'diferente'
+async function terminarSemWorktree(
+  pastaEspaco: string,
+  ramo: string,
+  pasta: string,
+  apagarRamo: boolean,
+  feito: string,
+  forcarRamo = false
+): Promise<ResultadoGit> {
+  try {
+    rmSync(pasta, { recursive: true, force: true, maxRetries: 3 })
+  } catch (erro) {
+    return { ok: false, mensagem: mensagemEmUso(pasta, (erro as NodeJS.ErrnoException).code ?? String(erro), 'O andar continua no quadro') }
+  }
+  await git(pastaEspaco, ['worktree', 'prune'])
+  if (apagarRamo) {
+    const b = await git(pastaEspaco, ['branch', forcarRamo ? '-D' : '-d', ramo])
+    if (b.codigo !== 0) return { ok: true, mensagem: `${feito}; o ramo ficou: ${b.erro}` }
+  }
+  return { ok: true, mensagem: `${feito}.` }
+}
+
+/** Confere a pasta do andar com o git (`worktree list`); as regras ficam em `classificarPasta` (andaresPasta.ts). */
+async function conferirWorktree(
+  espacoId: string,
+  pastaEspaco: string,
+  ramo: string,
+  pasta: string
+): Promise<'confere' | 'sem-pasta' | 'sobra' | 'diferente'> {
+  const worktrees = lerWorktrees((await git(pastaEspaco, ['worktree', 'list', '--porcelain'])).saida)
+  const comum = await git(pastaEspaco, ['rev-parse', '--git-common-dir'])
+  const gitComum = comum.codigo === 0 && comum.saida ? resolve(pastaEspaco, comum.saida) : null
+  return classificarPasta({ worktrees, pasta, ramo, raizDosAndares: join(PASTA_DADOS, 'andares', espacoId), gitComum })
 }

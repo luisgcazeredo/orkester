@@ -13,13 +13,13 @@ import { usarCredenciais } from './usarCredenciais'
 // dos fluxos usam para falar com uma API. São GLOBAIS (valem em todos os espaços), cada uma presa aos domínios dela,
 // "só lê" ou "lê e escreve", e o valor é cifrado pelo cofre do sistema. Depois de salva, a tela só vê `••••` mais os 4
 // últimos caracteres: o valor não volta nem para conferir. Fluxos e páginas chamam a API pelo NOME. Os Segredos (sem
-// domínio, só para servidor MCP) não são API: aparecem em Conexões › MCP, com o mesmo cartão daqui.
+// domínio, só para servidor MCP) não são API: aparecem em Conexões › MCPs, com o mesmo cartão daqui.
 
 const data = (iso: string): string => (Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleDateString('pt-BR') : '—')
 const mensagemDe = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /**
- * O cartão "Guardar uma API" (ou, com `tipos={['segredo']}`, "Guardar um segredo" em Conexões › MCP). Sem nenhuma guardada
+ * O cartão "Guardar uma API" (ou, com `tipos={['segredo']}`, "Guardar um segredo" em Conexões › MCPs). Sem nenhuma guardada
  * (`jaTem` falso) ele começa aberto (bom estado vazio); com ao menos uma, fica atrás do botão "+ Nova API" para a
  * lista "Suas APIs" aparecer na primeira tela (1.9.7).
  */
@@ -60,7 +60,7 @@ export function NovaCredencial({ aoGuardar, titulo = 'Guardar uma API', tipos = 
   )
 }
 
-/** O cartão de uma API (ou de um Segredo, em Conexões › MCP): trocar o valor, editar, apagar. */
+/** O cartão de uma API (ou de um Segredo, em Conexões › MCPs): trocar o valor, editar, apagar. */
 export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel; cifra: boolean; aoMudar: () => Promise<void> }) {
   const [modo, setModo] = useState<'valor' | 'editar' | null>(null)
   // quem usa a API, lido ao abrir o Editar: o aviso de renomear diz quem para antes do Salvar (null = ainda não sei)
@@ -316,7 +316,7 @@ export function CartaoDaCredencial({ c, cifra, aoMudar }: { c: CredencialVisivel
 
 export function Credenciais() {
   const { lista, erro, recarregar } = usarCredenciais()
-  // o Segredo não é API: ele é listado em Conexões › MCP
+  // o Segredo não é API: ele é listado em Conexões › MCPs
   const itens = (lista?.itens ?? []).filter(ehApi)
   return (
     <section className="conexoes-secao" data-conexoes-secao="credenciais">
@@ -327,7 +327,7 @@ export function Credenciais() {
         <p className="suave conexoes-texto">
           A chave de cada API que as páginas e o nó <b>HTTP</b> dos fluxos usam. Ela fica aqui, cifrada pelo cofre do sistema, vale em todos os espaços, só viaja
           para os domínios que você marcar e, se for <b>só lê</b>, só consulta. Páginas e fluxos chamam a API pelo <b>nome</b>: o valor não entra neles, na execução
-          nem no que se copia e cola. Os segredos dos servidores MCP ficam em <b>MCP</b>.
+          nem no que se copia e cola. Os segredos dos servidores MCP ficam em <b>MCPs</b>.
         </p>
       </div>
 

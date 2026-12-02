@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { GitBranch, Home, Layers, Plus } from 'lucide-react'
 import type { Andar, EstadoAndar, No, Plano, SituacaoAndar } from '../../../shared/modelo'
 import { abrirVistaAndares, andarAtual, criarAndar, irParaAndar, usarLoja } from '../estado/loja'
+import { iniciarLeituras } from '../../../shared/leituraViva'
 import { caixaDoDesenho, uniao, type Caixa } from '../quadro/geometria'
 import { abrirNovoAndar, fecharNovoAndar, novoAndar } from './acoesAndar'
 import { Dialogo } from './Dialogo'
@@ -45,21 +46,41 @@ function usarSituacao(andar: Andar | null): SituacaoAndar | null {
     setSituacao(null)
     if (!espacoId || !andarId) return
     let vivo = true
+    // uma leitura por vez: se a anterior ainda não voltou, o passo pula (não empilha git, e resposta velha não
+    // sobrescreve a nova). `undefined` = janela minimizada, o main não leu: mantém o número que já havia
+    let lendo = false
     const ler = (): void => {
-      if (document.hidden) return
+      if (lendo) return
+      lendo = true
       window.ork.andares.situacao(espacoId, andarId).then(
-        (s) => vivo && setSituacao(s),
-        () => vivo && setSituacao(null)
+        (s) => {
+          lendo = false
+          if (vivo && s !== undefined) setSituacao(s)
+        },
+        () => {
+          lendo = false
+          if (vivo) setSituacao(null)
+        }
       )
     }
-    ler()
-    // a primeira leitura pode chegar antes de o andar novo ser salvo: tenta de novo logo
-    const logo = setTimeout(ler, 1200)
-    const relogio = setInterval(ler, 5000)
+    // lê agora, logo depois (andar novo ainda não salvo), a cada 5 s e ao voltar a ser visível. O passo não olha
+    // `document.hidden`: janela coberta conta como escondida e a pílula parava (ver shared/leituraViva.ts)
+    const desligar = iniciarLeituras(ler, {
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (id) => clearInterval(id as number),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (id) => clearTimeout(id as number),
+      aoVoltarAVer: (fn) => {
+        const ouvinte = (): void => {
+          if (!document.hidden) fn()
+        }
+        document.addEventListener('visibilitychange', ouvinte)
+        return () => document.removeEventListener('visibilitychange', ouvinte)
+      }
+    })
     return () => {
       vivo = false
-      clearTimeout(logo)
-      clearInterval(relogio)
+      desligar()
     }
   }, [espacoId, andarId])
   return situacao

@@ -62,9 +62,27 @@ export function usarGuias(): Guia[] {
 
 // ---------- gesto ----------
 
+/** O webview que perdeu o foco por causa do gesto, para devolver quando o gesto acabar sem ser cancelado. */
+let webviewSemFoco: HTMLElement | null = null
+let gestoCancelado = false
+
 /** Durante um gesto, portais (navegador) não podem roubar o mouse. */
 export function marcarGesto(ativo: boolean): void {
   document.body.classList.toggle('em-gesto', ativo)
+  if (ativo) {
+    gestoCancelado = false
+    // com o foco numa página de portal (webview) o Esc iria para ela e nunca à janela: tira o foco para o Esc voltar o arrasto
+    const foco = document.activeElement
+    if (foco instanceof HTMLElement && foco.tagName === 'WEBVIEW') {
+      webviewSemFoco = foco
+      foco.blur()
+    }
+    return
+  }
+  // gesto que acabou sem cancelar: a pessoa volta a digitar na página de onde veio. Cancelado (Esc), o foco fica fora.
+  const volta = webviewSemFoco
+  webviewSemFoco = null
+  if (volta && !gestoCancelado && volta.isConnected) volta.focus()
 }
 
 /** Depois de um arrasto, o clique que o navegador dispara ao soltar não pode abrir pasta nem marcar tarefa. */
@@ -303,9 +321,13 @@ export function comecarArrasto(
  * dele (desenho, retângulo de seleção, ligação), para nada continuar mexendo no quadro depois.
  */
 export function cancelarGestos(): void {
+  gestoCancelado = true
   atual?.soltar(true)
   window.dispatchEvent(new Event('ork:cancelar-gesto'))
 }
 
 /** Há um gesto em andamento (arrastando cartão, desenhando, ligando, segurando espaço). */
+/** Gesto de ponteiro de verdade: cartão arrastando ou um gesto do Quadro (desenho, retângulo, ligação) com o ponteiro em uso. */
+export const gestoDePonteiro = (): boolean => atual?.arrastando === true || document.body.classList.contains('gesto-ponteiro')
+
 export const emGesto = (): boolean => atual?.arrastando === true || document.body.classList.contains('em-gesto')

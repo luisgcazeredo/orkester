@@ -7,7 +7,7 @@ import type { ResultadoDaRotina } from '../shared/modelo'
 import { PASTA_DADOS, resumosDosEspacos } from './dados'
 import { donoDe } from './janelas'
 import { extrairLeituraDeContexto, extrairLeituraDoRodape } from './contexto'
-import { agenteSaiuParaOShell, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
+import { agenteSaiuParaOShell, bytesDaColagem, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
 import { campoParaRetomada, criarCaixa, janelaDeDialogo, motivoDeEspera, tirarCitacoes, TEXTO_DO_MOTIVO, type FimDoRecado, type MotivoDeEspera, type TipoDeRecado } from './caixa'
 import { aceitaColagem, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { esperar, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
@@ -193,13 +193,8 @@ export async function recusarSeEmPergunta(s: Sessao): Promise<void> {
 /** `sinal` (opcional): abortado, nenhuma tecla a mais sai e a promessa rejeita com `EnvioCancelado` (ver envio.ts). */
 export async function digitarPedido(s: Sessao, texto: string, sinal?: AbortSignal): Promise<ResultadoDoEnvio> {
   const limpo = texto.replace(/\r\n?/g, '\n').trimEnd()
-  const escreverColagem = (): void => {
-    if (s.espec.agente !== 'shell' && aceitaColagem(s)) {
-      escreverNoProcesso(s, `\x1b[200~${limpo.replace(/\x1b\[20[01]~/g, '')}\x1b[201~`)
-    } else {
-      escreverNoProcesso(s, s.espec.agente === 'shell' ? limpo.replace(/\n/g, '\r') : limpo.replace(/\n/g, ' '))
-    }
-  }
+  // os bytes vêm de uma função pura (`bytesDaColagem`, envio.ts), que tem prova
+  const escreverColagem = (): void => escreverNoProcesso(s, bytesDaColagem(limpo, { agente: s.espec.agente, colagem: aceitaColagem(s) }))
   // O Enter vai separado da colagem e só depois de ela aparecer (a espera fixa de 250 ms perdeu pedido no Codex
   // em 09/11/2026). Quem espera, aperta e confirma é `confirmarEnvio`, em `envio.ts`, que tem prova.
   return confirmarEnvio({

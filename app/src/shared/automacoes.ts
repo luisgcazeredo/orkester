@@ -10,11 +10,7 @@ import type { QuandoDaRotina } from './modelo.ts'
 import { descricaoDe, MAX_MINUTOS, MIN_MINUTOS, proximaDe } from './rotinas.ts'
 // @ts-expect-error idem
 import { limparTextoDoRecado } from './paginas.ts'
-// @ts-expect-error idem
-import { acharColuna, normalizar } from './kanban.ts'
 
-export const VERSAO_DAS_AUTOMACOES = 1
-export const MAX_AUTOMACOES = 40
 export const MAX_NOME = 80
 export const MAX_TEXTO = 2000
 export const MAX_COMANDO = 500
@@ -23,8 +19,6 @@ export const MAX_DESCRICAO = 4000
 export const MAX_CONTEM = 80
 /** O texto do aviso ao usuário (uma linha, no canto da janela). */
 export const MAX_AVISO = 300
-/** O resumo do evento que vai junto do recado ou da tarefa. */
-export const MAX_RESUMO = 1500
 export const MIN_POR_HORA = 1
 export const MAX_POR_HORA = 30
 export const POR_HORA_PADRAO = 6
@@ -46,8 +40,6 @@ export const MAX_ELOS = 3
 /** Por quanto tempo um recado de automação marca a cadeia do agente que o recebeu. */
 export const VALIDADE_DA_CADEIA = 30 * 60_000
 export const LIMITE_DO_HISTORICO = 200
-/** Passou disto, o histórico é reescrito só com as `LIMITE_DO_HISTORICO` mais novas. */
-export const CORTE_DO_HISTORICO = 400
 /** Livre por este tempo depois de trabalhar = "parou" (o mesmo `PARADO_PARA_AVISO` da caixa). */
 export const PARADO_PARA_EVENTO = 20_000
 /** Numa pergunta, mais cedo (o `PERGUNTA_PARA_AVISO` da caixa). */
@@ -285,73 +277,6 @@ export function observarParada(v: VistaDeParada | undefined, situacao: SituacaoD
   return { vista: { trabalhou: true, paradoDesde, vivo: true } }
 }
 
-// ---------------------------------------------------------------- histórico
-
-/**
- * F4: o recado `recado` chegou (ou não) ao terminal: a linha mais nova que o acompanha troca resultado e detalhe, e
- * deixa de acompanhá-lo (não muda de novo). `null` = não achou (o histórico foi cortado no meio).
- */
-export function trocarNoHistorico(texto: string, recado: string, mudanca: { resultado: ResultadoDoDisparo; detalhe: string }): string | null {
-  const linhas = texto.split('\n')
-  for (let i = linhas.length - 1; i >= 0; i--) {
-    if (!linhas[i].includes(recado)) continue
-    try {
-      const x = JSON.parse(linhas[i]) as Partial<LinhaDoHistorico>
-      if (x.recado !== recado) continue
-      const { recado: _, ...resto } = x
-      linhas[i] = JSON.stringify({ ...resto, resultado: mudanca.resultado, detalhe: linha(mudanca.detalhe, 200) })
-      return linhas.join('\n')
-    } catch {
-      // linha ruim: segue procurando
-    }
-  }
-  return null
-}
-
-/** Como um recado da caixa acabou (o `FimDoRecado` de main/caixa.ts). */
-export type FimDoRecadoNaCaixa = 'entregue' | 'incerto' | 'ficou' | 'sem-destino' | 'cancelado'
-
-/** O fim do recado na caixa vira o resultado da linha do histórico que estava `na-fila`. */
-export function resultadoDoFimDoRecado(fim: FimDoRecadoNaCaixa, nome: string): { resultado: ResultadoDoDisparo; detalhe: string } {
-  const quem = `"${nomeNoCabecalho(nome)}"`
-  switch (fim) {
-    case 'entregue':
-      return { resultado: 'entregue', detalhe: `digitado no terminal de ${quem}` }
-    case 'incerto':
-      return { resultado: 'entregue', detalhe: `digitado no terminal de ${quem} (sem confirmação de que entrou)` }
-    case 'ficou':
-      return { resultado: 'erro', detalhe: `digitado, mas ficou parado na linha de ${quem} sem enviar` }
-    case 'sem-destino':
-      return { resultado: 'sem-destino', detalhe: `${quem} saiu antes de o recado ser digitado` }
-    default:
-      return { resultado: 'sem-destino', detalhe: 'o recado saiu da fila antes de ser digitado' }
-  }
-}
-
-/**
- * F9: o teto do espaço é a soma das regras (30 disparos por hora). Uma regra de relógio gasta certo ⌈60/N⌉ por hora;
- * se ela sozinha, ou com as outras de relógio ligadas, chega ao teto, as demais regras pulam. O aviso do editor, ou
- * `null`. `outras`: as regras do espaço (esta, se estiver, é ignorada).
- */
-export function avisoDoTetoDoEspaco(
-  regra: Pick<Automacao, 'id' | 'quando' | 'limite'>,
-  outras: readonly Pick<Automacao, 'id' | 'quando' | 'ligada'>[]
-): string | null {
-  const doRelogio = (q: Gatilho): number => (q.tipo === 'horario' ? porHoraDoHorario(q.quando) : 0)
-  const esta = doRelogio(regra.quando)
-  const dasOutras = outras.filter((o) => o.id !== regra.id && o.ligada).reduce((n, o) => n + doRelogio(o.quando), 0)
-  if (esta >= POR_HORA_NO_ESPACO) {
-    return `esta regra sozinha gasta os ${POR_HORA_NO_ESPACO} disparos por hora do espaço, e as outras regras dele vão pular. Use um intervalo maior (a cada 4 min ou mais deixa metade livre)`
-  }
-  if (esta && esta + dasOutras >= POR_HORA_NO_ESPACO) {
-    return `com as outras regras de horário ligadas, o relógio gasta ${esta + dasOutras} dos ${POR_HORA_NO_ESPACO} disparos por hora do espaço, e as demais regras vão pular. Aumente o intervalo`
-  }
-  if (!esta && regra.limite.porHora >= POR_HORA_NO_ESPACO) {
-    return `um teto de ${regra.limite.porHora} por hora é todo o teto do espaço (${POR_HORA_NO_ESPACO}): se esta regra disparar tanto, as outras pulam`
-  }
-  return null
-}
-
 // ---------------------------------------------------------------- quem pode mexer
 
 /**
@@ -374,63 +299,6 @@ export function ehDoAutor(c: CriadaPor | undefined, a: AutorDaMudanca): boolean 
   return a.tipo === 'agente' ? c.id === a.id : !c.id && c.nome === criadaPorDe(a).nome
 }
 
-const mudouOComando = (antes: Acao, depois: Acao): boolean =>
-  antes.tipo !== 'comando' || depois.tipo !== 'comando' ? antes.tipo !== depois.tipo : antes.comando !== depois.comando || antes.terminal !== depois.terminal
-
-/**
- * Item 1 da revisão da 1.9.6 (grave): o que um agente ou cliente MCP **não** grava numa regra de rodar comando. O
- * usuário, pela página, pode tudo (e a página confirma toda ligação mostrando o comando inteiro).
- *  - criar ou editar: regra de comando (antes ou depois da mudança) só a que ele mesmo criou; de uma **ligada**, não
- *    troca o comando nem o shell (nem vira comando); e o que ele grava numa regra de comando fica desligado (quem
- *    chama aplica: `ligada = false`);
- *  - ligar: nunca; desligar e apagar: só a que ele criou.
- * `null` = pode.
- */
-export function recusaDoComando(
-  autor: AutorDaMudanca,
-  acao: 'gravar' | 'ligar' | 'desligar' | 'apagar',
-  existente: Pick<Automacao, 'faca' | 'ligada' | 'criadaPor'> | undefined,
-  nova?: Pick<Automacao, 'faca'>
-): string | null {
-  if (autor.tipo === 'usuario') return null
-  const comando = existente?.faca.tipo === 'comando' || nova?.faca.tipo === 'comando'
-  if (!comando) return null
-  if (acao === 'ligar') return 'regra de rodar comando só o usuário liga, na página Automações (é digitada num terminal); nada mudou'
-  if (existente && !ehDoAutor(existente.criadaPor, autor)) {
-    return `regra de rodar comando: um agente só ${acao === 'gravar' ? 'edita' : acao === 'desligar' ? 'desliga' : 'apaga'} a que ele mesmo criou; nada mudou`
-  }
-  if (acao === 'gravar' && existente?.ligada && nova && mudouOComando(existente.faca, nova.faca)) {
-    return 'esta regra está ligada: um agente não troca o comando nem o shell dela (desligue antes; depois só o usuário religa, vendo o comando); nada mudou'
-  }
-  return null
-}
-
-/**
- * Item 4 da revisão (decisão do Maestro): a regra de recado que um agente cria ou edita só fala com quem o `ork` dele
- * alcança — os cartões ligados a ele por corda (e os que ele abriu), ou ele mesmo. `maestro` vira o id do Maestro de
- * agora (e precisa estar ao alcance); sem `entregaPara`, a entrega volta para o próprio agente, como no `ork pedir`.
- * Outras ações passam como vieram. Devolve a ação com ids, ou o motivo da recusa.
- */
-export function prenderAoAlcance(
-  faca: Acao,
-  ctx: { agente: string; alcance: ReadonlySet<string>; maestro?: string; nome: (id: string) => string }
-): Acao | string {
-  if (faca.tipo !== 'recado') return faca
-  const resolver = (d: string, oQue: string): string | { erro: string } => {
-    const id = d === 'maestro' ? ctx.maestro : d
-    if (!id) return { erro: `${oQue}: não há coordenador aberto neste espaço` }
-    if (id !== ctx.agente && !ctx.alcance.has(id)) {
-      return { erro: `${oQue}: "${ctx.nome(id)}" não está ligado a você por corda. Automação criada por agente só manda recado a quem o seu \`ork\` alcança (veja \`ork quem\`); nada mudou` }
-    }
-    return id
-  }
-  const para = resolver(faca.para, 'para quem vai o recado')
-  if (typeof para !== 'string') return para.erro
-  const entregaPara = resolver(faca.entregaPara ?? ctx.agente, 'para quem vai a entrega')
-  if (typeof entregaPara !== 'string') return entregaPara.erro
-  return { ...faca, para, entregaPara }
-}
-
 /** Os cartões que o gatilho nomeia (quem entrega, quem recebe, quem para). */
 function cartoesDoGatilho(q: Gatilho): string[] {
   if (q.tipo === 'entrega') return [q.de, q.para].filter((x): x is string => !!x)
@@ -443,21 +311,6 @@ function cartoesDoEvento(e: EventoDeAutomacao): string[] {
   if (e.tipo === 'entrega') return [e.de, e.para].filter((x): x is string => !!x)
   if (e.tipo === 'parou') return [e.agente]
   return []
-}
-
-/**
- * Item 3 da reconferência da 1.9.6: a regra que um agente cria ou edita só **vigia** quem o `ork` dele alcança. O
- * gatilho de entrega (`de`/`para`) e o de parada (`agente`) que nomeiam um cartão fora de `alcance ∪ {agente}` são
- * recusados. "Qualquer" passa: no disparo, só valem os eventos entre cartões ao alcance (`conferirAlcanceNoDisparo`).
- * Horário e kanban (do próprio espaço) passam. `null` = pode.
- */
-export function gatilhoNoAlcance(quando: Gatilho, ctx: { agente: string; alcance: ReadonlySet<string>; nome: (id: string) => string }): string | null {
-  for (const id of cartoesDoGatilho(quando)) {
-    if (id !== ctx.agente && !ctx.alcance.has(id)) {
-      return `quando: "${ctx.nome(id)}" não está ligado a você por corda. Automação criada por agente só vigia quem o seu \`ork\` alcança (veja \`ork quem\`); nada mudou`
-    }
-  }
-  return null
 }
 
 /** O agente que responde pelo conteúdo da regra: quem a editou por último, senão quem a criou. Usuário ou MCP: nenhum. */
@@ -523,23 +376,6 @@ export function conferirAlcanceNoDisparo(
   return null
 }
 
-// ---------------------------------------------------------------- confirmação do comando
-
-/**
- * Item 1 da reconferência: o que a página mostrou ao confirmar uma regra (o comando e o shell; quem não é comando tem
- * uma assinatura fixa). Ligar e "Rodar agora" mandam isto, e o principal recusa se o que está no disco é outro.
- */
-export function assinaturaDoComando(a: Acao): string {
-  return a.tipo === 'comando' ? JSON.stringify(['comando', a.terminal, a.comando]) : JSON.stringify([a.tipo])
-}
-
-export const A_REGRA_MUDOU = 'a regra mudou enquanto você confirmava; confira de novo'
-
-/** A regra do disco é a que a página mostrou? `null` = é; senão o motivo (nada muda). */
-export function conferirOQueFoiMostrado(noDisco: Pick<Automacao, 'faca'>, mostrado: unknown): string | null {
-  return mostrado === assinaturaDoComando(noDisco.faca) ? null : A_REGRA_MUDOU
-}
-
 /**
  * Texto de regra que vai num recado: sem o que imita uma marca do Orkester (o mesmo de `limparTextoDoRecado`, sem o
  * `| ` na frente — o texto é de quem criou a regra, como um `ork pedir`): NFKC (o `［ork` de letra larga vira `[ork`
@@ -559,121 +395,4 @@ export function semMarcasDoOrkester(texto: string): string {
 /** Um nome que vai entre aspas no cabeçalho de um recado: uma linha, sem marca do Orkester, sem aspas duplas. */
 export function nomeNoCabecalho(nome: string): string {
   return semMarcasDoOrkester(nome).replace(/\s+/g, ' ').replace(/["\u201c\u201d]/g, "'").trim().slice(0, MAX_NOME) || '?'
-}
-
-// ---------------------------------------------------------------- o pedido do agente (ork/MCP)
-
-/** Um cartão do espaço, para resolver nomes. */
-export interface CartaoDoEspaco {
-  id: string
-  nome: string
-  agente: 'claude' | 'codex' | 'shell'
-}
-
-/** O cartão pelo id, pelo nome exato (sem caixa) ou pelo começo único do nome. */
-function acharCartao(cartoes: readonly CartaoDoEspaco[], pedido: unknown, oQue: string): CartaoDoEspaco | string {
-  const p = typeof pedido === 'string' ? pedido.trim() : ''
-  if (!p) return `diga ${oQue}`
-  const n = normalizar(p)
-  const exatos = cartoes.filter((c) => c.id === p || normalizar(c.nome) === n)
-  const achados = exatos.length ? exatos : cartoes.filter((c) => normalizar(c.nome).startsWith(n))
-  if (achados.length === 1) return achados[0]
-  if (achados.length > 1) return `mais de um cartão com "${p}": ${achados.map((c) => `"${c.nome}"`).join(', ')}`
-  return `não há cartão "${p}" neste espaço; há: ${cartoes.map((c) => `"${c.nome}"`).join(', ') || 'nenhum'}`
-}
-
-const USUARIO_NO_PEDIDO = new Set(['usuario', 'o usuario', 'voce', 'eu', 'me', 'mim', 'user'])
-/**
- * "usuário", "o usuário", "você"…: o destino de um aviso, não um cartão — a não ser que haja um cartão com esse nome
- * exato (um agente chamado "Eu" continua recebendo recado).
- */
-const ehOUsuario = (valor: unknown, cartoes: readonly CartaoDoEspaco[]): boolean =>
-  typeof valor === 'string' && USUARIO_NO_PEDIDO.has(normalizar(valor)) && !cartoes.some((c) => normalizar(c.nome) === normalizar(valor))
-
-/**
- * O JSON que o agente escreve (`ork automacao criar --arquivo regra.json`, ou o MCP), com **nomes** de cartão e de
- * coluna, vira a entrada de `montarRegra`, com ids. Erro = texto claro do que falta. Recado nunca vai a um shell;
- * comando só num shell.
- *
- * ```json
- * { "nome": "Pronto → Testador",
- *   "quando": { "tipo": "entrega", "de": "Construtor", "contem": "pronto" },
- *   "faca": { "tipo": "recado", "para": "Testador", "texto": "Teste o que o Construtor entregou." } }
- * ```
- */
-export function regraDoPedido(json: unknown, ctx: { cartoes: readonly CartaoDoEspaco[]; colunas: readonly { id: string; nome: string }[] }): Record<string, unknown> | string {
-  const x = json as Record<string, unknown> | null
-  if (!x || typeof x !== 'object' || Array.isArray(x)) return 'mande a regra em JSON: { "nome", "quando": {…}, "faca": {…} } (veja `ork ajuda`)'
-  const saida: Record<string, unknown> = {}
-  if (x.nome !== undefined) saida.nome = x.nome
-  if (x.porHora !== undefined || x.limite !== undefined) saida.limite = { porHora: x.porHora ?? (x.limite as { porHora?: unknown })?.porHora }
-  const agente = (valor: unknown, oQue: string, aceitaShell: boolean): string | { erro: string } => {
-    const c = acharCartao(ctx.cartoes, valor, oQue)
-    if (typeof c === 'string') return { erro: c }
-    if (!aceitaShell && c.agente === 'shell') return { erro: `"${c.nome}" é um shell: recado só vai a Claude ou Codex` }
-    return c.id
-  }
-  const destino = (valor: unknown, oQue: string): string | { erro: string } =>
-    typeof valor === 'string' && normalizar(valor) === 'maestro' ? 'maestro' : agente(valor, oQue, false)
-  const coluna = (valor: unknown): string | { erro: string } => {
-    const c = typeof valor === 'string' ? acharColuna(ctx.colunas, valor) : undefined
-    return c ? c.id : { erro: `não há coluna "${String(valor ?? '')}" no kanban; há: ${ctx.colunas.map((k) => `"${k.nome}"`).join(', ')}` }
-  }
-  const erroDe = (...vs: unknown[]): string | null => {
-    for (const v of vs) if (v && typeof v === 'object' && 'erro' in (v as object)) return (v as { erro: string }).erro
-    return null
-  }
-
-  const q = x.quando as Record<string, unknown> | undefined
-  if (q !== undefined) {
-    if (!q || typeof q !== 'object') return '"quando" tem de ser um objeto'
-    if (q.tipo === 'entrega') {
-      const de = q.de === undefined ? undefined : agente(q.de, 'quem entrega', true)
-      const para = q.para === undefined ? undefined : agente(q.para, 'quem recebe', true)
-      const e = erroDe(de, para)
-      if (e) return e
-      saida.quando = { tipo: 'entrega', ...(de ? { de } : {}), ...(para ? { para } : {}), ...(q.contem !== undefined ? { contem: q.contem } : {}) }
-    } else if (q.tipo === 'parou') {
-      const ag = q.agente === undefined ? undefined : agente(q.agente, 'o agente', true)
-      const e = erroDe(ag)
-      if (e) return e
-      saida.quando = { tipo: 'parou', ...(ag ? { agente: ag } : {}), como: q.como ?? ['parou'] }
-    } else if (q.tipo === 'kanban') {
-      const para = coluna(q.paraColuna ?? q.coluna)
-      const de = q.deColuna === undefined ? undefined : coluna(q.deColuna)
-      const e = erroDe(para, de)
-      if (e) return e
-      saida.quando = { tipo: 'kanban', paraColuna: para, ...(de ? { deColuna: de } : {}), ...(q.por !== undefined ? { por: q.por } : {}) }
-    } else {
-      saida.quando = q // horário (e o tipo desconhecido, que a validação recusa com o motivo)
-    }
-  }
-
-  const a = x.faca as Record<string, unknown> | undefined
-  if (a !== undefined) {
-    if (!a || typeof a !== 'object') return '"faca" tem de ser um objeto'
-    if (a.tipo === 'avisar' || (a.tipo === 'recado' && ehOUsuario(a.para, ctx.cartoes))) {
-      // F2: "me avise" = o aviso no canto da janela (o usuário não é um cartão); recado "para o usuário" vira isso
-      saida.faca = { tipo: 'avisar', texto: a.texto }
-    } else if (a.tipo === 'recado') {
-      const para = destino(a.para, 'para quem vai o recado')
-      const entregaPara = a.entregaPara === undefined ? undefined : destino(a.entregaPara, 'para quem vai a entrega')
-      const e = erroDe(para, entregaPara)
-      if (e) return e
-      saida.faca = { tipo: 'recado', para, texto: a.texto, juntarEvento: a.juntarEvento === true, ...(entregaPara ? { entregaPara } : {}) }
-    } else if (a.tipo === 'comando') {
-      const c = acharCartao(ctx.cartoes, a.terminal, 'em qual shell o comando é digitado')
-      if (typeof c === 'string') return c
-      if (c.agente !== 'shell') return `"${c.nome}" não é um shell: comando só é digitado num cartão shell`
-      saida.faca = { tipo: 'comando', terminal: c.id, comando: a.comando }
-    } else if (a.tipo === 'tarefa') {
-      const col = a.coluna === undefined ? undefined : coluna(a.coluna)
-      const e = erroDe(col)
-      if (e) return e
-      saida.faca = { tipo: 'tarefa', titulo: a.titulo, ...(a.descricao !== undefined ? { descricao: a.descricao } : {}), ...(col ? { coluna: col } : {}), ...(a.juntarEvento === true ? { juntarEvento: true } : {}) }
-    } else {
-      saida.faca = a
-    }
-  }
-  return saida
 }

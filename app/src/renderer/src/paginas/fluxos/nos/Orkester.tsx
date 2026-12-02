@@ -11,7 +11,7 @@ export function FormRecado({ ajustes, ctx, mudar, somenteLer }: PropsDoFormulari
   return (
     <>
       <Campo rotulo="Para" nota={ctx.shells.length > 0 ? 'Shells não recebem recado (o texto seria rodado como comando): para um shell, use o nó Comando no shell.' : undefined}>
-        <SeletorDeCartao rotulo="Quem recebe" valor={ref(ajustes.para)} ctx={ctx} maestro somenteLer={somenteLer} mudar={(r) => mudar({ ...ajustes, para: r ?? { id: '', nome: '' } })} />
+        <SeletorDeCartao rotulo="Quem recebe" valor={ref(ajustes.para)} ctx={ctx} maestro funcao somenteLer={somenteLer} mudar={(r) => mudar({ ...ajustes, para: r ?? { id: '', nome: '' } })} />
       </Campo>
       <Campo rotulo="Texto" nota={NOTA_DE_EXPRESSAO}>
         <textarea
@@ -31,11 +31,14 @@ export function FormRecado({ ajustes, ctx, mudar, somenteLer }: PropsDoFormulari
       <Campo rotulo="A entrega dele volta para">
         <SeletorDeCartao
           rotulo="Entrega volta para"
-          valor={ref(ajustes.entregaPara) ?? { id: 'maestro', nome: 'Maestro' }}
+          valor={ref(ajustes.entregaPara)}
           ctx={ctx}
+          qualquer={!ctx.carregado ? 'o padrão' : ctx.temCoordenador ? 'o coordenador do espaço (padrão)' : 'o padrão (este espaço não tem coordenador)'}
           maestro
+          padraoCoordenador={ctx.carregado && ctx.temCoordenador}
+          funcao
           somenteLer={somenteLer}
-          mudar={(r) => mudar(sem({ ...ajustes, entregaPara: r && r.id !== 'maestro' ? r : undefined }))}
+          mudar={(r) => mudar(sem({ ...ajustes, entregaPara: r }))}
         />
       </Campo>
     </>
@@ -127,7 +130,7 @@ function FiltroDaConsulta({ c, ajustes, ctx, mudar, somenteLer }: { c: CampoDoFi
         <input aria-label={c.rotulo} maxLength={c.max} placeholder={c.dica} value={texto(dele)} disabled={somenteLer} onChange={(e) => poe(aoPassoDe(umaLinha(e.target.value)))} data-consulta-filtro={c.campo} />
       )}
       {c.tipo === 'coluna' && <SeletorDeColuna rotulo={c.rotulo} valor={ref(dele)} ctx={ctx} qualquer={c.qualquer} somenteLer={somenteLer} mudar={poe} />}
-      {c.tipo === 'cartao' && <SeletorDeCartao rotulo={c.rotulo} valor={ref(dele)} ctx={ctx} qualquer={c.qualquer} maestro shells="junto" somenteLer={somenteLer} mudar={poe} />}
+      {c.tipo === 'cartao' && <SeletorDeCartao rotulo={c.rotulo} valor={ref(dele)} ctx={ctx} qualquer={c.qualquer} maestro funcao shells="junto" somenteLer={somenteLer} mudar={poe} />}
       {c.tipo === 'opcoes' && (
         <select aria-label={c.rotulo} value={texto(dele)} disabled={somenteLer} onChange={(e) => poe(aoPassoDe(e.target.value))} data-consulta-filtro={c.campo}>
           <option value="">{c.qualquer}</option>

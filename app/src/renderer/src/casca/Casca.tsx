@@ -5,8 +5,8 @@ import {
   abrirNovaJanela, agrupar, apagarSelecao, definirEstiloDesenho, desagrupar, desfazer, duplicarSelecao, editar, empurrarSelecao,
   escolherFerramenta, alternarExplorador, escreverPaginaAtiva, lerEstado, refazer, selecionar, selecionarTudo, usarLoja
 } from '../estado/loja'
-import { cancelarGestos, emGesto } from '../quadro/arrasto'
-import { criarAtalhos } from '../quadro/atalhos'
+import { cancelarGestos, emGesto, gestoDePonteiro } from '../quadro/arrasto'
+import { criarAtalhos, escEhDoGesto, type Contexto } from '../quadro/atalhos'
 import { colar, copiarSelecao } from '../ui/area'
 import { abrirAtalhos } from '../ui/Atalhos'
 import { enquadrarTudo, zoomPeloCentro } from '../ui/Controles'
@@ -56,16 +56,30 @@ function fecharCamada(): void {
   else if (document.querySelector('.vista-andares')) loja.abrirVistaAndares(false)
 }
 
+const lerContextoDoQuadro = (): Contexto => ({
+  pagina: paginaAtiva(),
+  digitando: digitando(),
+  menuAberto: menuAberto(),
+  dialogoAberto: !!document.querySelector('.dialogo-fundo'),
+  terminalComTeclado: terminalComOTeclado() !== null,
+  emGesto: emGesto(),
+  gestoDePonteiro: gestoDePonteiro(),
+  camadaAberta: camadaAberta()
+})
+
+/**
+ * `keydown` na fase de CAPTURA (App.tsx): Esc no meio de um arrasto devolve tudo ao lugar e a tecla não chega ao terminal.
+ * Na captura porque o xterm cancela o Esc dele (stopPropagation) e o ouvinte em bolha nunca o via. Fora do arrasto, não toca em nada.
+ */
+export function aoTeclarCedoNoQuadro(e: KeyboardEvent): void {
+  if (!escEhDoGesto(e, lerContextoDoQuadro())) return
+  e.preventDefault()
+  e.stopPropagation()
+  cancelarGestos()
+}
+
 const atalhosDoQuadro = criarAtalhos(
-  () => ({
-    pagina: paginaAtiva(),
-    digitando: digitando(),
-    menuAberto: menuAberto(),
-    dialogoAberto: !!document.querySelector('.dialogo-fundo'),
-    terminalComTeclado: terminalComOTeclado() !== null,
-    emGesto: emGesto(),
-    camadaAberta: camadaAberta()
-  }),
+  lerContextoDoQuadro,
   {
     devolverFoco: () => terminalComOTeclado()?.focus(),
     cancelarGesto: cancelarGestos,
@@ -181,6 +195,7 @@ function PaginaQuadro() {
   const carregado = usarLoja((e) => e.carregado)
   const temEspaco = usarLoja((e) => e.espaco !== null)
   const erroAoSalvar = usarLoja((e) => e.erroAoSalvar)
+  const avisoNoQuadro = usarLoja((e) => e.avisoNoQuadro)
   return (
     <main className="area">
       {carregado && temEspaco && <Quadro />}
@@ -193,6 +208,11 @@ function PaginaQuadro() {
       {erroAoSalvar && (
         <div className="pilula aviso-erro" title={erroAoSalvar}>
           Não consegui salvar. Tento de novo na próxima mudança.
+        </div>
+      )}
+      {avisoNoQuadro && !erroAoSalvar && (
+        <div className="pilula aviso-erro" role="status" data-aviso-no-quadro>
+          {avisoNoQuadro}
         </div>
       )}
     </main>

@@ -1,7 +1,7 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
 import { CANAIS_PANORAMA, CANAIS_ROTINAS, type AcaoNaRotina, type AvisoDePausa, type AvisoRotina } from '../shared/api'
 import type { ResultadoDaRotina, Rotina } from '../shared/modelo'
-import { aplicarDisparo, proximaDe, rotinaValida, vencidas } from '../shared/rotinas'
+import { aplicarDisparo, aplicarTeste, proximaDe, rotinaValida, vencidas } from '../shared/rotinas'
 import { gravarRotinaSalva, rotinasSalvas } from './dados'
 import { dispararNoTerminal } from './espera'
 import { donoDe } from './janelas'
@@ -94,6 +94,30 @@ export function rotinasDoRelogio(espacoId: string): Rotina[] | undefined {
 }
 
 /**
+ * "Digitar agora": digita e conta como execução (último resultado e contagem), sem mexer na próxima vez.
+ * Espaço com janela: o relógio e a janela (que grava no espaço) recebem o aviso, como num disparo; sem janela, grava no disco.
+ */
+async function testarRotina(espacoId: string, rotina: Rotina): Promise<ResultadoDaRotina> {
+  const resultado = await dispararNoTerminal(rotina.terminal, rotina.texto)
+  const em = new Date()
+  // digitar leva segundos: quem é dono do espaço, a lista e a rotina podem ter mudado (janela abriu/fechou, pausa,
+  // apagada). Tudo é relido AQUI, e a rotina atual (não a lida antes) recebe o resultado
+  const donoAgora = donoDe(espacoId)
+  const dadosAgora = donoAgora !== undefined ? porEspaco.get(espacoId) : undefined
+  if (dadosAgora && donoAgora !== undefined) {
+    const atual = dadosAgora.rotinas.find((r) => r.id === rotina.id)
+    if (!atual) return resultado
+    const nova = aplicarTeste(atual, resultado, em)
+    dadosAgora.rotinas = dadosAgora.rotinas.map((r) => (r.id === rotina.id ? nova : r))
+    avisar(dadosAgora.janela, { id: rotina.id, espacoId, resultado, em: em.toISOString(), proxima: nova.proxima })
+  } else if (donoAgora === undefined) {
+    const atual = rotinasSalvas(espacoId).rotinas.find((r) => r.id === rotina.id)
+    if (atual) gravarRotinaSalva(espacoId, aplicarTeste(atual, resultado, em))
+  }
+  return resultado
+}
+
+/**
  * Pausar, religar ou testar uma rotina de QUALQUER espaço (as páginas gerais). Espaço com janela: muda o relógio e
  * avisa a janela dona, que grava no espaço. Espaço sem janela: grava no disco (o relógio dele já está parado).
  */
@@ -103,7 +127,7 @@ export async function agirNaRotina(espacoId: string, id: string, acao: AcaoNaRot
   const lista = dados?.rotinas ?? (dono === undefined ? rotinasSalvas(espacoId).rotinas : [])
   const rotina = lista.find((r) => r.id === id)
   if (!rotina) return 'erro'
-  if (acao === 'testar') return dispararNoTerminal(rotina.terminal, rotina.texto)
+  if (acao === 'testar') return testarRotina(espacoId, rotina)
   const pausada = acao === 'pausar'
   // ao voltar, a próxima vez é contada de agora: uma rotina pausada por dias não dispara tudo de uma vez
   const nova: Rotina = { ...rotina, pausada, ...(pausada ? {} : { proxima: proximaDe(rotina.quando, new Date()).toISOString() }) }

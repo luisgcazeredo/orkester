@@ -40,6 +40,8 @@ export interface EstadoUI {
   editando: string | null
   miniMapa: boolean
   erroAoSalvar: string | null
+  /** Uma linha passageira no canto do quadro (1.9.9: "Cartão não gravado: a pasta X é ampla…"). */
+  avisoNoQuadro: string | null
   /** Cartões cujo primeiro pedido NÃO foi confirmado, por id (o selo no cabeçalho do cartão lê daqui). */
   avisosDoPrimeiroPedido: Record<string, StatusDoAviso>
   /** Vista de andares (a pilha em perspectiva) aberta. */
@@ -68,6 +70,7 @@ export let estado: EstadoUI = {
   editando: null,
   miniMapa: false,
   erroAoSalvar: null,
+  avisoNoQuadro: null,
   avisosDoPrimeiroPedido: {},
   vistaAndares: false,
   emOutrasJanelas: [],
@@ -111,6 +114,18 @@ export function definir(parcial: Partial<EstadoUI>): void {
     ajustarVigiasDeCodigo()
   }
   ouvintes.forEach((o) => o())
+}
+
+let temporizadorDoAviso: ReturnType<typeof setTimeout> | null = null
+
+/** Mostra uma linha no canto do quadro por alguns segundos (a mais nova substitui a anterior). */
+export function mostrarAvisoNoQuadro(linha: string, ms = 10_000): void {
+  if (temporizadorDoAviso) clearTimeout(temporizadorDoAviso)
+  definir({ avisoNoQuadro: linha })
+  temporizadorDoAviso = setTimeout(() => {
+    temporizadorDoAviso = null
+    definir({ avisoNoQuadro: null })
+  }, ms)
 }
 
 /** Escreve só a página ativa da casca (o único chamador é irParaPagina, em casca/paginas). */

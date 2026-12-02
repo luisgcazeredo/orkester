@@ -1,6 +1,6 @@
 import { type CorPostIt, type Funcao, type No, type PresetAgente } from '../../../shared/modelo'
 import { resolverModelo } from '../../../shared/modelos'
-import { caixaDoNo, lugarDoTerminalNovo, proximoZ, type Caixa } from '../../../shared/quadro/geometria'
+import { caixaDoNo, lugarDoTerminalNovo, proximoZ, TAMANHO_DO_TERMINAL, type Caixa } from '../../../shared/quadro/geometria'
 import { TOM_DO_POSTIT } from './coresDeDados'
 import { entregarPrimeiroPedido } from './espacos'
 import { definir, estado, mudarPlano, NADA, planoAtual, registrarHistorico } from './nucleo'
@@ -32,8 +32,6 @@ function tamanhoDaImagem(largura: number, altura: number): { largura: number; al
   const escala = Math.min(1, 640 / Math.max(largura, 1), 480 / Math.max(altura, 1))
   return { largura: Math.max(40, Math.round(largura * escala)), altura: Math.max(40, Math.round(altura * escala)) }
 }
-
-const TAMANHO_DO_TERMINAL = { largura: 800, altura: 500 }
 
 function lugarDoTerminal(x: number, y: number, nos: No[], noCentro: boolean): Caixa {
   return { ...lugarDoTerminalNovo({ x, y }, TAMANHO_DO_TERMINAL, nos.map(caixaDoNo), noCentro), ...TAMANHO_DO_TERMINAL }

@@ -14,7 +14,7 @@ export const registroMcpFora = criarRegistroMcpFora({
   pasta: PASTA_DADOS,
   cofre: () => cofreDeCredenciais,
   gravarJsonAtomico,
-  // (1.9.8 M1) Conexões › MCP se atualiza sozinha (o registro já junta os avisos de uma rajada)
+  // (1.9.8 M1) Conexões › MCPs se atualiza sozinha (o registro já junta os avisos de uma rajada)
   mudou: () => BrowserWindow.getAllWindows().forEach((j) => { if (!j.isDestroyed() && !j.webContents.isDestroyed()) j.webContents.send(CANAL_MCP_FORA_MUDOU) })
 })
 

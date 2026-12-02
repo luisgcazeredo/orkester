@@ -42,7 +42,7 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 |---|---|
 | `ork quem` | quem é você, quem está ligado a você e o último contexto conhecido |
 | `ork orcamento` | mede quanto de janela o Claude ainda tem; o Codex declara que não expõe |
-| `ork espacos` | lista todos os espaços, com janela, cartões, e marca o seu |
+| `ork espacos` | lista todos os espaços, com janela, terminais, e marca o seu |
 | `ork ajuda` | a ajuda completa, direto do app |
 
 ## Trabalhar com outros agentes
@@ -55,7 +55,7 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork pagina responder "<página>" "texto"` | responde a uma página "+" ligada ao seu cartão (aberta: chega na hora; fechada: fica guardada até ela abrir). Também `--arquivo resposta.md`. Veja [`docs/paginas.pt-BR.md`](paginas.pt-BR.md) |
 | `ork esperar <nome>` | espera o outro terminar o que está fazendo |
 | `ork ver <nome>` | lê a tela dele sem mandar nada |
-| `ork teclas <nome> <tecla>…` | responde menus e perguntas: `enter`, `esc`, `tab`, `shift-tab`, setas, `ctrl-c`, `y`, `n`, números |
+| `ork teclas <nome> <tecla>…` | responde menus e perguntas: `enter`, `esc`, `tab`, `shift-tab`, setas, `ctrl-c`, `y`, `n`, números. Tecla desconhecida: o ork diz quais valem |
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | lê o git na sua própria pasta, pelo app; nada que grave. Veja [Ler git](#ler-git) |
 | `ork limpar <nome>` | limpa contexto da sessão (`/clear` no Claude, `/new` no Codex) |
 | `ork fechar <nome>` | fecha uma sessão que **você** abriu; o que ela abriu passa para você |
@@ -72,7 +72,7 @@ Opções do `ork abrir`:
 --preset "Nome"     troca o preset só desta sessão ("Claude forte")
 --modelo M          o modelo (veja `ork modelos`); manda sobre a função
 --esforco E         o esforço (low … max; ultra só no Codex); manda sobre a função
---tarefa N          põe o agente trabalhando na tarefa #N do kanban
+--tarefa N          põe o agente trabalhando na tarefa #N do kanban (só Claude ou Codex; com `shell` é recusado e nada abre)
 --pedido "texto"    o primeiro pedido, já digitado
 --arquivo p.md      o primeiro pedido, lido de um arquivo
 --esperar           só volta quando ele terminar
@@ -85,7 +85,24 @@ Opções do `ork abrir`:
 entrada sem o Enter (um aviso na tela, por exemplo). Aí o `ork abrir` não cola de novo: responde que o pedido já está
 escrito no campo e entrou na caixa de entrada do cartão novo, que o app manda sozinho quando for seguro (aperta só o
 Enter, sem colar outra vez) e que você não deve repetir. Use `ork ver "Nome"` se quiser olhar. Um pedido longo que não
-cabe no campo (o Claude mostra "↑ N more") é achado e enviado sozinho, sem precisar de `ork teclas "Nome" enter`.
+cabe no campo (o Claude mostra "↑ N more") é achado e enviado sozinho, sem precisar de `ork teclas "Nome" enter`. O contrário
+vale desde a 1.9.9: se o campo está **rolado sem o fim do pedido à vista** (o Claude mostra "↓ N more" na régua de
+baixo), o app não sabe o que tem ali: não cola o próximo recado por cima nem aperta Enter a mais, e o recado espera
+(passados 3 min com o campo ainda assim, quem mandou recebe o aviso de que o recado NÃO foi enviado). Olhe a tela com `ork ver "Nome"`.
+
+**O tamanho do cartão.** O cartão aberto por `ork abrir` (ou pelo MCP `abrir_cartao`) nasce com 800×500, igual ao do
+botão **Terminal**.
+
+**Agente que abre parado numa pergunta** (por exemplo, "confia nesta pasta?"). O `ork abrir` não desiste do
+`--pedido`: a resposta diz "O pedido ainda NÃO foi digitado… mas ficou guardado: entra sozinho assim que a pergunta
+for respondida" (não repita com `ork pedir`); ele espera a resposta e só então é digitado (até 10 min). Se a pergunta fica 10 min sem
+resposta, o cartão é fechado ou o agente dele é trocado antes da resposta, você recebe "…o primeiro pedido NÃO foi
+enviado". Se você passou o seu papel adiante com `ork passar` nesse meio tempo, o pedido e o aviso vão para o novo
+dono. Fechar o cartão você mesmo com `ork fechar` não gera aviso.
+
+**Pasta ampla ou de rede.** `ork janela --novo "Nome" --pasta P`, com `P` sendo um disco inteiro, `C:\Users` ou uma
+pasta de rede, pergunta ao usuário no app (janela do Windows, com o Cancelar como padrão) antes de criar o espaço.
+Se ele cancela, o comando falha dizendo que não foi confirmado e nada é criado. Mais no manual, "Espaços e janelas".
 
 **Quando a janela demora.** Se a janela do app não responde no prazo (30 s para abrir, 10 s para o resto), o `ork abrir`
 não dá erro: diz que a janela está lenta, que o cartão vai abrir e que o primeiro pedido entra na caixa dele quando
@@ -103,8 +120,8 @@ você limpou o campo e o selo insiste, clique nele.
 
 **"Saiu à mão".** Se o app viu o pedido escrito no campo e depois o campo o perdeu sem o app ter apertado Enter — você
 ou um agente apertou, por exemplo com `ork teclas "Nome" enter` —, o app não dispara o alarme "NÃO foi enviado". Uns
-2 s depois ele fecha o recado como *incerto*, com a linha "saiu do campo sem o Enter do app (Enter à mão?)" e uma cópia
-curta da tela; quem pediu recebe um aviso curto, não uma falha. Se o Enter foi do próprio app e o texto só saiu
+2 s depois ele fecha o recado como *incerto*, com a linha "saiu do campo sem o Enter do app (Enter à mão, ou apagado)" e uma cópia
+curta da tela (o campo também pode ter sido apagado por alguém); quem pediu recebe um aviso curto, não uma falha. Se o Enter foi do próprio app e o texto só saiu
 depois, a linha é "saiu do campo depois do Enter do app (demorou a sair)". Se o pedido nunca saiu do campo, o alarme
 de antes continua valendo.
 
@@ -133,6 +150,11 @@ ork git blame src/api.ts
 - **Também recusados**, antes de o git rodar: `--output`, `--ext-diff`, `--textconv`, `--no-index`, `--contents`, `-c`,
   `-C`, `-O`, `--git-dir`, `--work-tree` e `--exec` (também abreviados, com `=` ou colados), e caminho fora da pasta do
   cartão (`..`, absoluto, `:/`, `:(top)`).
+- **Submódulo (1.9.9).** Entrar num submódulo rodaria o git dentro dele, com a configuração dele: por isso
+  `--recurse-submodules` é recusado, e `--submodule` só vale como `--submodule=short` (`--submodule`, `=log` e `=diff` são
+  recusados). O app já roda o git com `diff.submodule=short` e `status.submoduleSummary=false`: um submódulo aparece só
+  pelo hash do commit, e o `status` não resume o que mudou dentro dele. Opções que só começam com o nome de uma recusada
+  (`--output-indicator-new=x`, `--ignore-rev abc` no `blame`) passam: a comparação é com o nome inteiro ou com `=`. Pelo mesmo motivo, `--ignore-submodules=none` e `=untracked` (também abreviados, com `=` ou com espaço) são recusados com "use =all ou =dirty"; `=dirty` e `=all` passam. O app já roda `diff` e `status` com `--ignore-submodules=all`.
 - **Saída:** até 200 KB; passou disso, corta e avisa quanto ficou de fora. 20 s por chamada.
 - É um verbo de agente. O `ork` do usuário (chave ou MCP) não ganha `git`.
 
@@ -178,7 +200,7 @@ Você revisa toda mudança antes do push. …
 
 | Comando | O que faz |
 |---|---|
-| `ork quadro` | lê o quadro: cada cartão com número, nome, lugar e tamanho, e as cordas |
+| `ork quadro` | lê o quadro: cada cartão com número, nome, lugar e tamanho, e as cordas. O `#n` segue a posição: mover um cartão muda o número; o nome é o que fica |
 | `ork mover <cartão>… --x N --y N` | põe cartões num lugar; com `--dx/--dy`, anda com eles de onde estão |
 | `ork arrumar [cartão]… --colunas N` | põe os cartões em grade, a partir do canto onde já estavam |
 | `ork nome <cartão> "Nome novo"` | renomeia um cartão de agente |
@@ -231,7 +253,7 @@ no histórico de cada tarefa.
 | `ork kanban apagar <n> --confirmar` | manda para a lixeira (a página recupera) |
 | `ork kanban coluna criar "Nome"` | também `renomear "Velho" "Novo"` e `apagar "Nome"` |
 
-`ork abrir --tarefa N` e `ork pedir --tarefa N` põem o agente trabalhando na tarefa #N e citam a tarefa no pedido.
+`ork abrir --tarefa N` e `ork pedir --tarefa N` põem o agente trabalhando na tarefa #N e citam a tarefa no pedido. `ork abrir shell --tarefa N` é recusado (shell não entra em tarefa) e nada abre.
 
 **Pastas (1.9.7).** Cada coluna pode agrupar as tarefas em pastas recolhíveis (uma por versão, por exemplo). O agente
 põe uma tarefa numa pasta com `ork kanban pasta` ou `--pasta`. Uma tarefa sem pasta que chega na coluna final com uma
@@ -260,8 +282,13 @@ do próprio espaço. O fluxo é achado pelo nome (sem diferenciar maiúsculas) o
 
 Regras para o agente:
 
-- **Código, HTTP ou Comando no shell:** o fluxo nasce (ou fica, ao editar) desligado, e `ligar` é recusado. Só o
+- **Código, HTTP, Ferramenta MCP ou Comando no shell:** o fluxo nasce (ou fica, ao editar) desligado, e `ligar` é recusado. Só o
   usuário liga, pela página, vendo esses nós. O `rodar` também recusa enquanto esses nós não foram aprovados por ele.
+- **Quem recebe:** onde um nó fala com um agente (recado `para` e `entregaPara`, Consultar `agente` e `responsavel`), o JSON
+  aceita o id do cartão, `{ "id": "maestro", "nome": "…" }` (o coordenador do espaço, se houver) ou, desde a 1.9.9,
+  `{ "id": "funcao", "nome": "Revisor" }`: o agente (Claude ou Codex, vivo) com essa função **na hora do disparo**. Sem
+  ninguém aberto, o recado dá `sem-destino` e o fluxo segue ligado. Detalhes em
+  [`fluxos.pt-BR.md`](fluxos.pt-BR.md#quem-recebe-um-agente-ou-uma-função).
 - **Alcance:** o fluxo só cita cartões que o agente alcança (corda, banda ou quem ele abriu): destino do recado,
   quem recebe a entrega, quem o gatilho vigia e o shell do comando. Recado sem `entregaPara` devolve a entrega ao
   próprio agente. A cada disparo, recado e gatilho são conferidos de novo (o shell do comando, não: o usuário o viu

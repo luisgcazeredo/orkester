@@ -183,7 +183,7 @@ function Chaves({
       const { config, erro: porque } = mcp.comando
         ? montarConfig(criada.segredo, mcp.comando)
         : { config: null, erro: mcp.erro || 'Ainda não sei como ligar o MCP nesta máquina.' }
-      definirNova({ nome: criada.nome, config, segredo: config ? '' : criada.segredo, aviso: config ? '' : `${porque} Copie a chave abaixo e use-a no comando da aba MCP.` })
+      definirNova({ nome: criada.nome, config, segredo: config ? '' : criada.segredo, aviso: config ? '' : `${porque} Copie a chave abaixo e use-a no comando da aba MCP do Orkester.` })
       definirNome('')
       await recarregar()
     } catch (e) {
@@ -796,12 +796,18 @@ export function Conexoes() {
   const comLogin = portais ? portais.filter((p) => p.temLogin).length : null
   const abas: Array<{ id: AbaDeConexoes; titulo: string; icone: ReactNode; contagem: string | null }> = [
     { id: 'chaves', titulo: 'Chaves', icone: <KeyRound size={14} />, contagem: vivas === null ? null : String(vivas) },
-    { id: 'mcp', titulo: 'MCP', icone: <Plug size={14} />, contagem: null },
+    { id: 'mcp', titulo: 'MCP do Orkester', icone: <Plug size={14} />, contagem: null },
     ...(temPaginas
       ? [{ id: 'paginas' as const, titulo: 'Páginas', icone: <AppWindow size={14} />, contagem: lista ? (lista.ligadas ? String(lista.paginas.length) : 'desligadas') : null }]
       : []),
     { id: 'credenciais', titulo: 'APIs', icone: <Lock size={14} />, contagem: null },
+    { id: 'mcps', titulo: 'MCPs', icone: <Plug size={14} />, contagem: null },
     { id: 'portais', titulo: 'Portais', icone: <Globe size={14} />, contagem: comLogin ? String(comLogin) : null }
+  ]
+  // 1.9.9 (C2): dois grupos, na ordem do Designer. Páginas some do grupo quando não há páginas.
+  const grupos: Array<{ id: string; rotulo: string; abas: AbaDeConexoes[] }> = [
+    { id: 'quem-usa', rotulo: 'Quem usa o Orkester', abas: ['chaves', 'mcp', 'paginas'] },
+    { id: 'o-que-usa', rotulo: 'O que o Orkester usa', abas: ['credenciais', 'mcps', 'portais'] }
   ]
   const atual = aba === 'paginas' && !temPaginas ? 'chaves' : aba
 
@@ -809,34 +815,38 @@ export function Conexoes() {
     <div className="conexoes" data-pagina-geral="conexoes">
       <header className="conexoes-cabecalho">
         <h2>Conexões</h2>
-        <p className="suave" data-linha-do-topo>
-          <b>Chaves</b> e <b>MCP do Orkester</b>: programas de fora usam o Orkester. <b>APIs</b>, <b>Servidores de fora</b> e <b>Portais</b>: o Orkester usa o que é de fora.
-        </p>
-        <div className="conexoes-abas" role="tablist" aria-label="Seções de Conexões">
-          {abas.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              role="tab"
-              aria-selected={atual === a.id}
-              className={`conexoes-aba ${atual === a.id ? 'ativo' : ''}`}
-              data-conexoes-aba={a.id}
-              onClick={() => setAba(a.id)}
-            >
-              {a.icone} {a.titulo}
-              {a.contagem !== null && <span className="conexoes-aba-contagem">{a.contagem}</span>}
-            </button>
+        <div className="conexoes-abas">
+          {grupos.map((g) => (
+            <div key={g.id} className="conexoes-grupo" role="tablist" aria-labelledby={`conexoes-grupo-${g.id}`} data-conexoes-grupo={g.id}>
+              <span className="conexoes-grupo-rotulo" id={`conexoes-grupo-${g.id}`}>
+                {g.rotulo}
+              </span>
+              <div className="conexoes-grupo-abas">
+                {abas
+                  .filter((a) => g.abas.includes(a.id))
+                  .map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={atual === a.id}
+                      className={`conexoes-aba ${atual === a.id ? 'ativo' : ''}`}
+                      data-conexoes-aba={a.id}
+                      onClick={() => setAba(a.id)}
+                    >
+                      {a.icone} {a.titulo}
+                      {a.contagem !== null && <span className="conexoes-aba-contagem">{a.contagem}</span>}
+                    </button>
+                  ))}
+              </div>
+            </div>
           ))}
         </div>
       </header>
       <div className="conexoes-corpo" role="tabpanel">
         {atual === 'chaves' && <Chaves mcp={mcp} chaves={chaves} recarregar={recarregarChaves} nova={nova} definirNova={definirNova} />}
-        {atual === 'mcp' && (
-          <>
-            <ServidorMcp mcp={mcp} chavesVivas={vivas} irParaChaves={() => setAba('chaves')} />
-            <ServidoresDeFora />
-          </>
-        )}
+        {atual === 'mcp' && <ServidorMcp mcp={mcp} chavesVivas={vivas} irParaChaves={() => setAba('chaves')} />}
+        {atual === 'mcps' && <ServidoresDeFora />}
         {atual === 'paginas' && <Paginas />}
         {atual === 'credenciais' && <Credenciais />}
         {atual === 'portais' && <Portais portais={portais} recarregar={recarregarPortais} />}

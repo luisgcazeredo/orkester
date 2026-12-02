@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   CANAIS,
   CANAIS_AGENTES,
@@ -122,9 +122,20 @@ const codigo: ApiCodigo = {
 // Leitor de Markdown: um aviso de mudança por vez (a janela vigia um arquivo só).
 const ouvintesDoLeitor = new Set<(caminho: string) => void>()
 ipcRenderer.on(CANAIS_LEITOR.aviso, (_evento, caminho: string) => ouvintesDoLeitor.forEach((o) => o(caminho)))
+// Pedido de fora ("Abrir com"): chega cedo, às vezes antes de a página ouvir. Vira FILA (até 10; passou, sai o mais
+// velho) e é entregue em ordem a quem ouvir: "Abrir com" de 3 arquivos com a janela carregando abre os 3, não só o último.
+const ouvintesDePedido = new Set<(caminho: string) => void>()
+const MAX_PEDIDOS_GUARDADOS = 10
+const pedidosGuardados: string[] = []
+ipcRenderer.on(CANAIS_LEITOR.pedirAbrir, (_evento, caminho: unknown) => {
+  if (typeof caminho !== 'string' || !caminho) return
+  if (ouvintesDePedido.size > 0) return ouvintesDePedido.forEach((o) => o(caminho))
+  pedidosGuardados.push(caminho)
+  if (pedidosGuardados.length > MAX_PEDIDOS_GUARDADOS) pedidosGuardados.shift()
+})
 const leitor: ApiLeitor = {
   arvore: (raiz) => ipcRenderer.invoke(CANAIS_LEITOR.arvore, raiz),
-  ler: (raiz, caminho) => ipcRenderer.invoke(CANAIS_LEITOR.ler, raiz, caminho),
+  ler: (raiz, caminho, abrindo) => ipcRenderer.invoke(CANAIS_LEITOR.ler, raiz, caminho, abrindo === true),
   lerLink: (raiz, mdAtual, valor) => ipcRenderer.invoke(CANAIS_LEITOR.lerLink, raiz, mdAtual, valor),
   vigiar: (raiz, caminho, ouvinte) => {
     ouvintesDoLeitor.add(ouvinte)
@@ -134,7 +145,29 @@ const leitor: ApiLeitor = {
       ipcRenderer.send(CANAIS_LEITOR.pararDeVigiar)
     }
   },
-  externo: (endereco) => ipcRenderer.invoke(CANAIS_LEITOR.externo, endereco)
+  externo: (endereco) => ipcRenderer.invoke(CANAIS_LEITOR.externo, endereco),
+  abrirArquivo: () => ipcRenderer.invoke(CANAIS_LEITOR.abrirArquivo),
+  adicionarPasta: (sugestao) => ipcRenderer.invoke(CANAIS_LEITOR.adicionarPasta, sugestao),
+  // O caminho sai do File aqui, no preload: um File montado pela página (sem arquivo no disco) dá "" e é recusado.
+  // A página nunca manda um caminho em texto para este canal.
+  soltar: async (arquivo) => {
+    let caminho = ''
+    try {
+      caminho = webUtils.getPathForFile(arquivo)
+    } catch {
+      caminho = ''
+    }
+    if (!caminho) return { erro: 'Esse item não veio do disco.' }
+    return ipcRenderer.invoke(CANAIS_LEITOR.soltar, caminho)
+  },
+  esquecer: (alvo) => ipcRenderer.invoke(CANAIS_LEITOR.esquecer, alvo),
+  recentes: () => ipcRenderer.invoke(CANAIS_LEITOR.recentes),
+  mostrarNaPasta: (caminho) => ipcRenderer.invoke(CANAIS_LEITOR.mostrarNaPasta, caminho),
+  aoPedirAbrir: (ouvinte) => {
+    ouvintesDePedido.add(ouvinte)
+    for (const caminho of pedidosGuardados.splice(0)) ouvinte(caminho)
+    return () => void ouvintesDePedido.delete(ouvinte)
+  }
 }
 
 // O cofre das chaves de usuário: a aba de configurações cria, lista e revoga por aqui.
@@ -230,9 +263,9 @@ const api: ApiOrkester = {
         }))
         ipcRenderer.send(CANAIS_AGENTES.resposta, id, resposta)
       })
-      // A janela nova ainda pode estar carregando quando um agente pede um cartão neste espaço.
-      ipcRenderer.send(CANAIS_AGENTES.pronta)
-    }
+    },
+    // Só depois do espaço carregado (ver ApiAgentes.pronta): a janela nova ainda pode estar carregando quando um agente pede um cartão neste espaço.
+    pronta: () => ipcRenderer.send(CANAIS_AGENTES.pronta)
   },
   dados,
   codigo,

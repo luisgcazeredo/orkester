@@ -9,7 +9,7 @@ import {
 import '../../estilos/conexoes.css'
 
 // O formulário de guardar uma API ou um segredo (1.9.6, F4; separado em 1.9.7, A2): uma API (com domínio e "só lê / lê e
-// escreve") ou um Segredo de servidor MCP. Quem usa: Conexões › APIs, Conexões › MCP (segredos e cabeçalhos), o aceite
+// escreve") ou um Segredo de servidor MCP. Quem usa: Conexões › APIs, Conexões › MCPs (segredos e cabeçalhos), o aceite
 // de uma página e o nó HTTP dos fluxos. O
 // valor sai da memória da tela assim que a credencial é guardada; ele não volta nem para conferir (só `••••` e os 4
 // últimos caracteres). Quem usa decide o que fazer com a credencial criada (`aoCriar`).

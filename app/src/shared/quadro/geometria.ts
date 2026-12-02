@@ -7,6 +7,9 @@ export interface Caixa {
   altura: number
 }
 
+/** Tamanho com que nasce um cartão de terminal: pelo botão do quadro e por `ork abrir`/MCP (uma constante só; o manual promete 800x500). */
+export const TAMANHO_DO_TERMINAL = { largura: 800, altura: 500 } as const
+
 export const caixaDoNo = (no: No): Caixa => ({ x: no.x, y: no.y, largura: no.largura, altura: no.altura })
 
 export const tocam = (a: Caixa, b: Caixa, folga: number): boolean =>

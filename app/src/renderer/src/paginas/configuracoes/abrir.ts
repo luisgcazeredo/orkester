@@ -31,7 +31,7 @@ export function aoMudarSecao(ouvinte: () => void): () => void {
 
 /**
  * Abre a página Configurações. Sem `secao`, na última aberta; com `secao`, nela; com `aba` (só Conexões), já na aba
- * (Chaves, MCP, Páginas, Portais).
+ * (Chaves, MCP do Orkester, Páginas, Portais, Credenciais, MCPs).
  */
 export function abrirConfiguracoes(secao?: SecaoDeConfiguracoes, aba?: AbaDeConexoes): void {
   if (aba) pedirAbaDeConexoes(aba)

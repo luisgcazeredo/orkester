@@ -21,7 +21,7 @@ import type { TarefaDoAgente } from './kanban'
 /** O que o processo principal precisa para manter o processo de um cartão de terminal. */
 
 /** Por que um agente recém-aberto não ficou pronto para receber o primeiro pedido. */
-type MotivoNaoPronto = 'confirmar' | 'desconhecido' | 'tempo' | 'encerrado' | 'saiu'
+export type MotivoNaoPronto = 'confirmar' | 'desconhecido' | 'tempo' | 'encerrado' | 'saiu'
 
 /**
  * O que aconteceu com o primeiro pedido de um cartão.
@@ -44,11 +44,22 @@ export async function primeiroPedidoDoCartao<S>(d: {
   aguardarPronto: (s: S) => Promise<'pronto' | MotivoNaoPronto>
   digitar: (s: S, texto: string) => Promise<'saiu' | 'ficou' | 'incerto'>
   registrar: (s: S, resultado: ResultadoDoPrimeiroPedido) => void
+  /**
+   * 1.9.9 (U-obs2): o agente abriu parado numa pergunta (`confirmar`). Com isto, o pedido fica guardado: espera alguém
+   * responder e a resposta é a nova leitura de pronto (`confirmar` de novo = ninguém respondeu no prazo). Sem isto, é
+   * `nao-pronto` na hora, como antes. `aoGuardar` só registra que ficou esperando.
+   */
+  esperarAPergunta?: (s: S) => Promise<'pronto' | MotivoNaoPronto>
+  aoGuardar?: (s: S) => void
 }): Promise<ResultadoDoPrimeiroPedido> {
   if (typeof d.id !== 'string' || typeof d.texto !== 'string' || !d.texto.trim()) return { status: 'sem-sessao' }
   const s = await d.acharSessao(d.id)
   if (!s) return { status: 'sem-sessao' }
-  const pronto = await d.aguardarPronto(s)
+  let pronto = await d.aguardarPronto(s)
+  if (pronto === 'confirmar' && d.esperarAPergunta) {
+    d.aoGuardar?.(s)
+    pronto = await d.esperarAPergunta(s)
+  }
   const resultado: ResultadoDoPrimeiroPedido =
     pronto === 'pronto' ? { status: await d.digitar(s, d.texto) } : { status: 'nao-pronto', motivo: pronto }
   d.registrar(s, resultado)
@@ -217,6 +228,11 @@ export type RespostaAoAgente = { ok: true; id?: string; nome?: string; texto?: s
 interface ApiAgentes {
   /** A janela atende os pedidos dos agentes para o espaço que ela mostra. */
   aoPedir(atender: (pedido: PedidoDoAgente) => Promise<RespostaAoAgente> | RespostaAoAgente): void
+  /**
+   * (1.9.9, revisão V1 item 2) Só depois do espaço carregado: o main só manda pedido a janela "pronta", e o prazo de
+   * quem pediu conta daqui. Antes disso o pedido não chega (o main espera a janela e, no prazo, recusa limpo).
+   */
+  pronta(): void
 }
 
 /** O que o processo principal conta à janela depois de uma rotina vencer. */
@@ -318,8 +334,13 @@ export interface ApiDados {
   apagarEspaco(id: string): Promise<void>
   /** Mostra no Explorer: pasta de espaço ou de andar, arquivo anexado, ou algo dentro de uma árvore do quadro. */
   mostrarNoExplorer(caminho: string): Promise<string>
-  /** Renomeia um espaço que não está aberto nesta janela (se estiver em outra, ela é que renomeia). */
-  renomearEspaco(id: string, nome: string): Promise<void>
+  /**
+   * Renomeia um espaço que não está aberto nesta janela (se estiver em outra, ela é que renomeia). Pelo mesmo caminho
+   * (1.9.9) troca a pasta: `nome` vazio + `pasta` = só a pasta. A pasta precisa existir; espaço com andares recusa.
+   */
+  renomearEspaco(id: string, nome: string, pasta?: string): Promise<void>
+  /** Antes de `Trocar a pasta…` (1.9.9), lido do disco: cartões de terminal que seguem a pasta do espaço e andares. */
+  antesDeTrocarPasta(espacoId: string): Promise<{ abertos: number; andares: number }>
   /** Onde o app guarda tudo (Configurações › Geral, 1.9.6): a pasta de dados e a do registro (o log do que os agentes mandaram). */
   pastasDoApp(): Promise<{ dados: string; registro: string }>
   /** Abre no Explorer a pasta de dados ou a do registro (cria a do registro se ainda não existe). '' = abriu; senão, o erro. */
@@ -330,7 +351,7 @@ export interface ApiAndares {
   situacaoGit(espacoId: string): Promise<{ repositorio: boolean; ramo: string | null }>
   /** Cria o andar (com git: ramo + worktree). Ele volta vazio; quem chama põe no espaço e salva. */
   criar(espacoId: string, nome: string, usarGit: boolean): Promise<Andar>
-  situacao(espacoId: string, andarId: string): Promise<SituacaoAndar | null>
+  situacao(espacoId: string, andarId: string): Promise<SituacaoAndar | null | undefined>
   /** Junta o ramo do andar em `destino` (o ramo do principal que o usuário confirmou) e remove o worktree. */
   pousar(espacoId: string, andarId: string, apagarRamo: boolean, destino: string): Promise<ResultadoGit>
   apagar(espacoId: string, andarId: string, apagarRamo: boolean, forcar: boolean): Promise<ResultadoGit>
@@ -485,18 +506,70 @@ export interface TextoMd {
   /** Passou do teto (400 KB): o conteúdo não vem, só o aviso. */
   grande: boolean
   erro?: string
+  /**
+   * Só em `lerLink`: o link vai para fora do que o usuário abriu. É a pasta do alvo, para o botão
+   * "Adicionar a pasta X…" (`adicionarPasta(fora)`); nada se abre sem ele confirmar no seletor.
+   */
+  fora?: string
 }
 
-/** Leitor de Markdown: só lê. Toda chamada leva a raiz, e o principal confere raiz e arquivo pelo caminho real. */
+/** O que uma concessão do Leitor deu: um arquivo (entrou nos Recentes) ou uma pasta (entrou em "Suas pastas"). */
+export type ConcessaoDoLeitor = { tipo: 'arquivo' | 'pasta'; caminho: string } | { erro: string }
+
+/** Um arquivo dos Recentes. `existe` falso: sumiu do disco (a lista mostra riscado, com o ×). */
+export interface RecenteDoLeitor {
+  caminho: string
+  existe: boolean
+}
+
+/** O que o Leitor esquece: uma pasta de "Suas pastas", um Recente, ou todos os Recentes ("Limpar"). */
+export type EsquecerNoLeitor = { pasta: string } | { recente: string } | { todosOsRecentes: true }
+
+/**
+ * Leitor de Markdown: só lê. Lê o que o usuário escolheu: as pastas dos espaços, "Suas pastas" e os Recentes. Toda
+ * concessão nasce no principal (seletor do sistema, arrastar, "Abrir com"); daqui só se pede e se tira.
+ * `raiz`: a pasta da lista onde o arquivo está; `null` para arquivo solto (vale se ele está nos Recentes ou dentro de
+ * uma das pastas). O principal confere tudo pelo caminho real. Só a ABERTURA põe o arquivo no topo dos Recentes
+ * (`ler` com `abrindo: true`, e todo `lerLink`, que é um clique); a releitura da vigia e o Voltar não mexem neles.
+ * Quando os Recentes mudam, as janelas recebem o aviso `preferencias` (a loja relê `preferencias.leitor`).
+ */
 export interface ApiLeitor {
   arvore(raiz: string): Promise<ArvoreMd>
-  ler(raiz: string, caminho: string): Promise<TextoMd>
+  /** `abrindo`: o usuário abriu agora (lista, Recentes, Abrir no Leitor, Abrir com): entra nos Recentes. Omitido = só lê. */
+  ler(raiz: string | null, caminho: string, abrindo?: boolean): Promise<TextoMd>
   /** Link relativo de dentro do .md aberto (`data-md`, não confiável): o principal resolve, confere e lê. */
-  lerLink(raiz: string, mdAtual: string, valor: string): Promise<TextoMd>
+  lerLink(raiz: string | null, mdAtual: string, valor: string): Promise<TextoMd>
   /** Vigia o arquivo aberto (um por janela) e avisa quando ele muda. A função devolvida para a vigia. */
-  vigiar(raiz: string, caminho: string, ouvinte: (caminho: string) => void): () => void
+  vigiar(raiz: string | null, caminho: string, ouvinte: (caminho: string) => void): () => void
   /** Abre no navegador; o principal revalida http, https e mailto. */
   externo(endereco: string): Promise<boolean>
+  /** "Abrir arquivo…" (Ctrl+O): o principal abre o seletor (.md e .markdown). `null`: o usuário cancelou. */
+  abrirArquivo(): Promise<ConcessaoDoLeitor | null>
+  /**
+   * "Adicionar pasta…": o principal abre o seletor de pasta. `sugestao` é só onde o seletor começa (o "Adicionar a
+   * pasta X…" do link de fora); quem escolhe é o usuário. `null`: cancelou.
+   */
+  adicionarPasta(sugestao?: string): Promise<ConcessaoDoLeitor | null>
+  /**
+   * Arrastar e soltar: o `File` do evento de soltar. O caminho sai dele no preload (`webUtils.getPathForFile`),
+   * nunca de texto. Um .md vira Recente; uma pasta entra em "Suas pastas"; o resto volta com `erro`.
+   */
+  soltar(arquivo: File): Promise<ConcessaoDoLeitor>
+  /** Tira uma pasta, um Recente ou todos os Recentes. Só tira: acrescentar é dos outros caminhos. */
+  esquecer(alvo: EsquecerNoLeitor): Promise<void>
+  /**
+   * "Mostrar na pasta": abre o Explorador com o item selecionado. Só caminho concedido (uma pasta do Leitor, um
+   * Recente ou algo dentro de uma pasta do Leitor). Devolve '' se abriu, ou a frase de erro para o usuário.
+   */
+  mostrarNaPasta(caminho: string): Promise<string>
+  /** Os Recentes gravados, com quem ainda existe no disco. */
+  recentes(): Promise<RecenteDoLeitor[]>
+  /**
+   * Pedido de fora para abrir um arquivo (o "Abrir com" do Windows, 1.9.9 T4). O caminho já é concessão (está nos
+   * Recentes): basta `ler(null, caminho)`. O preload guarda o pedido que chega antes de alguém ouvir e o entrega ao
+   * primeiro ouvinte. A função devolvida para de ouvir.
+   */
+  aoPedirAbrir(ouvinte: (caminho: string) => void): () => void
 }
 
 /** Avisos que o processo principal manda para cada janela. */
@@ -507,8 +580,13 @@ export type AvisoJanelas =
   | { tipo: 'resumo'; resumo: ResumoEspaco }
   /** Espaços abertos nas outras janelas. */
   | { tipo: 'abertos'; ids: string[] }
-  /** Outra janela pediu para renomear o espaço que esta mostra. */
-  | { tipo: 'renomear'; espacoId: string; nome: string }
+  /** Outra janela pediu para renomear o espaço que esta mostra, ou para trocar a pasta dele (1.9.9; um dos dois vem). */
+  | { tipo: 'renomear'; espacoId: string; nome?: string; pasta?: string }
+  /**
+   * 1.9.9 (C1): o salvamento NÃO gravou estes cartões com a pasta ampla que o usuário não confirmou. Só para a janela
+   * dona: ela tira o cartão (ou volta a pasta que estava) com `aplicarRecusas` e mostra a linha.
+   */
+  | { tipo: 'cartoes-recusados'; espacoId: string; recusas: import('./cartoesRecusados').RecusaDeCartao[] }
   /** Tema ou outra preferência mudou em outra janela. */
   | { tipo: 'preferencias' }
   /** Os temas do usuário ou os plugins de CSS mudaram (em outra janela). */
@@ -798,7 +876,7 @@ export interface ApiDisponivelParaPagina {
 
 /**
  * (1.9.7) Um servidor MCP que a página enxerga, com as ferramentas marcadas. (1.9.8) `bloqueadas`: os nomes das
- * marcadas que o servidor mudou e ficam fora de `ferramentas` até o Luís rever em Conexões › MCP (sempre presente).
+ * marcadas que o servidor mudou e ficam fora de `ferramentas` até o Luís rever em Conexões › MCPs (sempre presente).
  */
 export interface McpDisponivelParaPagina {
   nome: string
@@ -943,7 +1021,7 @@ export const CANAIS_KANBAN = {
 
 /**
  * Fluxos do espaço (ver shared/fluxos/). O principal é o dono dos arquivos e revalida tudo. Gravar, apagar, ligar, mover,
- * pastas e rodar: só a janela dona do espaço ou um espaço sem janela. Fluxo com Código, HTTP ou comando só liga (ou
+ * pastas e rodar: só a janela dona do espaço ou um espaço sem janela. Fluxo com Código, HTTP, Ferramenta MCP ou comando só liga (ou
  * roda) com `mostrado` igual a `assinaturaDoMostrado` do que está no disco.
  */
 export const CANAIS_FLUXOS = {
@@ -979,7 +1057,7 @@ export interface ResumoDeFluxo {
   nos: number
   /** Os tipos dos nós de gatilho, na ordem do fluxo (só `gatilho.*`). */
   gatilhos: import('./fluxos/tipos').TipoDeNo[]
-  /** Tem Código, HTTP ou comando: só o usuário liga, depois de confirmar. */
+  /** Tem Código, HTTP, Ferramenta MCP ou comando: só o usuário liga, depois de confirmar. */
   sensivel: boolean
   limite: { porHora: number }
   desligadoPor?: { motivo: import('./fluxos/tipos').MotivoDoDesligado; em: string }
@@ -1251,6 +1329,7 @@ export const CANAIS_DADOS = {
   apagarEspaco: 'dados:apagar-espaco',
   mostrarNoExplorer: 'dados:mostrar-no-explorer',
   renomearEspaco: 'dados:renomear-espaco',
+  antesDeTrocarPasta: 'dados:antes-de-trocar-pasta',
   pastasDoApp: 'dados:pastas-do-app',
   abrirPastaDoApp: 'dados:abrir-pasta-do-app'
 } as const
@@ -1293,7 +1372,15 @@ export const CANAIS_LEITOR = {
   vigiar: 'leitor:vigiar',
   pararDeVigiar: 'leitor:parar-de-vigiar',
   aviso: 'leitor:aviso',
-  externo: 'leitor:externo'
+  externo: 'leitor:externo',
+  abrirArquivo: 'leitor:abrir-arquivo',
+  adicionarPasta: 'leitor:adicionar-pasta',
+  soltar: 'leitor:soltar',
+  esquecer: 'leitor:esquecer',
+  recentes: 'leitor:recentes',
+  mostrarNaPasta: 'leitor:mostrar-na-pasta',
+  /** principal → janela: abrir este arquivo (já concedido) no Leitor. */
+  pedirAbrir: 'leitor:pedir-abrir'
 } as const
 
 export const CANAIS_CODIGO = {

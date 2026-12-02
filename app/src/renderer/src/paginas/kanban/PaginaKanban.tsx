@@ -385,8 +385,9 @@ export function Kanban() {
         submenu: arquivo.colunas.map((c) => {
           const n = arquivo.tarefas.filter((t) => t.coluna === c.id).length
           // as colunas com papel (Demandas, a de delegar, Revisão) renomeiam, mas não se apagam
-          const rotulo = c.papel ? `${c.nome} (fixa: só renomeia)` : n ? `${c.nome} (${n}: mova antes)` : c.nome
-          return { rotulo, perigo: true, desligado: n > 0 || !!c.papel, acao: () => void apagarColuna(c.id, c.nome) }
+          const fixa = !!c.papel && !(c.papel === 'delegar' && coordenador === null) // sem coordenador, a de delegar se apaga (KB-31)
+          const rotulo = fixa ? `${c.nome} (fixa: só renomeia)` : n ? `${c.nome} (${n}: mova antes)` : c.nome
+          return { rotulo, perigo: true, desligado: n > 0 || fixa, acao: () => void apagarColuna(c.id, c.nome) }
         })
       },
       { separador: true },

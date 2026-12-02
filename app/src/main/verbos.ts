@@ -37,7 +37,7 @@ export const VERBOS = [
   { nome: 'ajuda', aliases: ['help'], posicionais: [{ nome: 'comando' }], opcoes: [], descricao: 'mostra esta ajuda (ou só a de um comando)', ajuda: '' },
   { nome: 'quem', aliases: [], posicionais: [], opcoes: [], descricao: 'quem é você, seus ligados e o último contexto conhecido', ajuda: '  ork quem                           quem é você, seus ligados e o último contexto conhecido' },
   { nome: 'orcamento', aliases: [], posicionais: [], opcoes: [], descricao: 'mede o contexto do Claude livre; Codex declara que não expõe', ajuda: '  ork orcamento                      mede o contexto do Claude livre; Codex declara que não expõe' },
-  { nome: 'espacos', aliases: [], posicionais: [], opcoes: [], descricao: 'lista todos os espaços, janela, cartões e marca o seu', ajuda: '  ork espacos                        lista todos os espaços, janela, cartões e marca o seu' },
+  { nome: 'espacos', aliases: [], posicionais: [], opcoes: [], descricao: 'lista todos os espaços, janela, terminais e marca o seu', ajuda: '  ork espacos                        lista todos os espaços, janela, terminais e marca o seu' },
   {
     nome: 'janela', aliases: [], posicionais: [{ nome: 'nome do espaço' }], opcoes: [texto('novo'), texto('pasta')],
     descricao: 'abre o espaço numa janela (ou traz a que já está aberta)',
@@ -154,8 +154,9 @@ export const VERBOS = [
       '  ork fluxo [listar]                   os fluxos do espaço: ligado ou não, gatilhos, a última execução\n' +
       '  ork fluxo ver "Nome" [--json]        um fluxo inteiro: nós e ligações (--json: o formato de criar e editar)\n' +
       '  ork fluxo criar --arquivo f.json [--pasta "P"]\n                                      cria desligado; o nome vai no JSON\n' +
-      '  ork fluxo editar "Nome" --arquivo f.json\n                                      troca nome, nós e ligações (com Código, HTTP ou comando, desliga)\n' +
-      '  ork fluxo ligar|desligar "Nome"      com Código, HTTP ou comando, só o usuário liga, pela página\n' +
+      '  ork fluxo editar "Nome" --arquivo f.json\n                                      troca nome, nós e ligações (com Código, HTTP, Ferramenta MCP ou comando, desliga)\n' +
+      '  ork fluxo ligar|desligar "Nome"      com Código, HTTP, Ferramenta MCP ou comando, só o usuário liga, pela página\n' +
+      '                                      (recusa também o que ainda tem cartão, coluna ou servidor MCP a escolher)\n' +
       '  ork fluxo rodar "Nome"               roda agora pelo gatilho Manual e mostra cada nó\n' +
       '  ork fluxo execucoes "Nome" [--n 10]  as últimas execuções\n' +
       '  ork fluxo apagar "Nome" --confirmar  apaga o fluxo e as execuções dele'

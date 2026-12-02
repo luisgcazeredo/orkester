@@ -34,6 +34,30 @@ export function quemChama(ambiente: Readonly<Record<string, string | undefined>>
   return { tipo: 'usuario' }
 }
 
+/** O que uma ferramenta pode passar como opção: o MCP entrega número, booleano e lista, o cano só entende texto e bandeira. */
+export type OpcaoDeFerramenta = string | number | boolean | readonly string[] | null | undefined
+
+/**
+ * (1.9.9, V1 M-MCP-04) Opções de ferramenta → opções do cano, no formato do `ork` (texto ou bandeira `true`).
+ * `validarChamada` só aceita texto em opção de valor (o `ork` sempre manda texto), então `linhas: 120` virava
+ * "falta o valor de --linhas". Aqui, num ponto só: número vira texto; `true` segue bandeira; `false`, ausente,
+ * vazio e lista vazia saem (bandeira desligada = não mandar); lista vira texto separado por vírgula.
+ * O limite (1–2000 etc.) continua sendo do registro de verbos, que recusa com a mensagem de sempre.
+ */
+export function opcoesDoCano(opcoes: Readonly<Record<string, OpcaoDeFerramenta>>): Record<string, string | true> {
+  const saida: Record<string, string | true> = {}
+  for (const [nome, v] of Object.entries(opcoes)) {
+    if (v === undefined || v === null || v === false) continue
+    if (v === true) saida[nome] = true
+    else if (typeof v === 'number') saida[nome] = String(v)
+    else {
+      const t = typeof v === 'string' ? v : v.join(',')
+      if (t !== '') saida[nome] = t
+    }
+  }
+  return saida
+}
+
 /**
  * A linha que vai pelo cano. Agente: só o crachá — **nunca** a chave junto, porque o app olha a chave primeiro e
  * o pedido viraria do usuário. Usuário: só a chave (`chave()` é chamada só aqui, para a falta dela só pesar em quem usa).
@@ -44,10 +68,10 @@ export function corpoDoPedido(
   chave: () => string,
   comando: string,
   posicionais: string[],
-  opcoes: Record<string, string | number | true>,
+  opcoes: Readonly<Record<string, OpcaoDeFerramenta>>,
   texto = ''
 ): Record<string, unknown> {
-  const resto = { comando, posicionais, opcoes, ...(texto ? { texto } : {}) }
+  const resto = { comando, posicionais, opcoes: opcoesDoCano(opcoes),...(texto ? { texto } : {}) }
   return quem.tipo === 'agente' ? { cracha: quem.cracha, ...resto } : { chave: chave(), ...resto }
 }
 
@@ -65,7 +89,8 @@ export function opcoesDoKanban(opcoes: Record<string, string | true | undefined>
  * que ele aceita e que o `ork kanban` já entende:
  *  - descrição vazia → `--arquivo` com o conteúdo vazio (o `texto` do pedido vale como descrição, ver operacaoDoComando);
  *  - etiquetas vazias → `--etiqueta ","`, que `lerEtiquetas` lê como "troca a lista por nenhuma".
- * Título vazio segue como está e o app recusa (tarefa sem título não existe).
+ * Título vazio (ou só espaços) é recusado aqui mesmo, com o motivo: `opcoesDoCano` descarta o vazio antes do cano,
+ * então o app nunca o veria e o resto da edição gravaria em silêncio (tarefa sem título não existe).
  */
 export function pedidoDeEdicao(
   campos: { titulo?: string; descricao?: string; etiquetas?: string },
@@ -73,7 +98,10 @@ export function pedidoDeEdicao(
 ): { opcoes: Record<string, string | true>; texto: string } {
   const opcoes: Record<string, string | true> = {}
   let texto = ''
-  if (campos.titulo !== undefined) opcoes.titulo = campos.titulo
+  if (campos.titulo !== undefined) {
+    if (!campos.titulo.trim()) throw new Error('o título não pode ficar vazio: mande um título novo, ou tire o campo "titulo" para deixá-lo como está')
+    opcoes.titulo = campos.titulo
+  }
   if (campos.descricao !== undefined) {
     if (campos.descricao.trim()) opcoes.descricao = campos.descricao
     else {

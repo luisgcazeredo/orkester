@@ -43,6 +43,15 @@ export function configSegura(): string[] {
     'gpg.x509.program=',
     'gpg.ssh.program=',
     'log.showSignature=false',
+    // (1.9.9) submódulo: `ignoreSubmodules=all` é o que impede o git de entrar nele (calcular o `-dirty` roda git lá
+    // dentro, com a config do submódulo: filtro, fsmonitor…); `submodule=short` e `submoduleSummary=false` só mudam o
+    // que é impresso (hash, sem resumo dos commits). Para `diff`/`status` o `gitSeguro` também passa
+    // `--ignore-submodules=all` na linha de comando (vence o `submodule.<nome>.ignore`), e o `ork git` recusa
+    // `--ignore-submodules=none|untracked`, que desfaria isso
+    'diff.ignoreSubmodules=all',
+    'status.ignoreSubmodules=all',
+    'diff.submodule=short',
+    'status.submoduleSummary=false',
     'protocol.ext.allow=never',
     // o diff/status não usa rede: nenhum transporte vale (a busca preguiçosa de clone parcial roda o `uploadpack` do config)
     'protocol.allow=never'
@@ -110,7 +119,9 @@ async function filtrosDesligados(pasta: string): Promise<string[]> {
 export async function gitSeguro(pasta: string, args: string[], opcoes?: OpcoesGit): Promise<SaidaGit> {
   const verbo = args[0]
   const filtros = COM_FILTRO.has(verbo) ? await filtrosDesligados(pasta) : []
-  // `--no-ext-diff`/`--no-textconv` só existem no `diff`
-  const extra = verbo === 'diff' ? ['--no-ext-diff', '--no-textconv'] : []
+  // `--no-ext-diff`/`--no-textconv` só existem no `diff`. `--ignore-submodules=all` no `diff` e no `status`: o `-c` não
+  // basta, porque `submodule.<nome>.ignore` do `.gitmodules` ou da config vence o `diff.ignoreSubmodules` (só a opção
+  // da linha de comando vence esse). Vem antes dos argumentos do chamador, que o `ork git` impede de desfazê-lo.
+  const extra = verbo === 'diff' ? ['--no-ext-diff', '--no-textconv', '--ignore-submodules=all'] : verbo === 'status' ? ['--ignore-submodules=all'] : []
   return rodar(pasta, [...configSegura(), ...filtros, verbo, ...extra, ...args.slice(1)], opcoes)
 }

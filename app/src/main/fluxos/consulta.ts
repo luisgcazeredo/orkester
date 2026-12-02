@@ -7,16 +7,17 @@
 // disco, credencial ou tela do terminal.
 import type { Coluna, Tarefa } from '../../shared/kanban'
 import type { Andar, No, NoTerminal } from '../../shared/modelo'
-import type { AjustesDaConsulta, FluxoGravado, ResumoDaExecucao } from '../../shared/fluxos/tipos'
+import type { AjustesDaConsulta, FluxoGravado, Referencia, ResumoDaExecucao } from '../../shared/fluxos/tipos'
 import type { CartaoDoQuadro, EstadoDoAgente, FichaDeAgente, NoDoAgente } from '../../shared/fluxos/fichas'
 import type { ResultadoDaConsulta } from '../../shared/fluxos/executor'
+import type { AgenteAchado } from './agente'
 // Node executa as provas TypeScript diretamente e precisa da extensão nestes imports de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { fichaDeAgente, fichaDeAndar, fichaDeCartao, fichaDeColuna, fichaDeEspaco, fichaDeExecucao, fichaDeFluxo, fichaDeTarefa, NOME_DO_TERREO } from '../../shared/fluxos/fichas.ts'
 // @ts-expect-error idem
-import { MAX_EXECUCOES_DA_CONSULTA } from '../../shared/fluxos/nos.ts'
+import { MAX_EXECUCOES_DA_CONSULTA, REF_COORDENADOR, REF_FUNCAO } from '../../shared/fluxos/nos.ts'
 // @ts-expect-error idem
-import { agenteDoFluxo } from './alcance.ts'
+import { agenteDoFluxo, CARTAO_QUE_SUMIU } from './alcance.ts'
 // @ts-expect-error idem
 import { nomeNoCabecalho } from '../../shared/automacoes.ts'
 
@@ -44,8 +45,13 @@ export interface FontesDaConsulta {
   textoDaNota(espacoId: string, arquivo: string): string
   fluxos(espacoId: string): { fluxos: readonly FluxoGravado[]; pastas: readonly { id: string; nome: string }[]; ultimas: Readonly<Record<string, ResumoDaExecucao>> }
   execucoes(espacoId: string, fluxoId: string, limite: number): ResumoDaExecucao[]
-  /** O Maestro vivo do espaço agora. */
+  /** O coordenador vivo do espaço agora. */
   maestro(espacoId: string): string | undefined
+  /**
+   * Quem é o agente de uma referência agora, ou o porquê de não haver ninguém: a regra única de main/fluxos/agente.ts
+   * (função, coordenador, espaço sem coordenador). Ausente: só o `maestro` acima, e função nenhuma.
+   */
+  agente?(espacoId: string, ref: Referencia): AgenteAchado
   /** "criado pelo usuário"… (main/fluxos/autoria.ts). */
   autoria(f: FluxoGravado): string
   /** Os ids ligados ao agente agora (cordas e os que ele abriu); `null` = sem sessão aberta neste espaço. */
@@ -62,6 +68,21 @@ const normalizar = (t: string): string =>
 const contem = (onde: string, procurado: string): boolean => normalizar(onde).includes(normalizar(procurado))
 
 class ErroDaConsulta extends Error {}
+
+/** O cartão de agora de uma referência de agente (função, coordenador ou o próprio id), ou o porquê de não haver ninguém. */
+function acharNaConsulta(f: FontesDaConsulta, espacoId: string, ref: Referencia): AgenteAchado {
+  if (f.agente) return f.agente(espacoId, ref)
+  if (ref.id === REF_COORDENADOR) {
+    const id = f.maestro(espacoId)
+    return id ? { id } : { sem: 'não há coordenador aberto neste espaço' }
+  }
+  if (ref.id === REF_FUNCAO) return { sem: `nenhum agente com a função "${nomeNoCabecalho(ref.nome)}" aberto neste espaço` }
+  return ref.id ? { id: ref.id } : { sem: 'escolha o agente no nó' }
+}
+const idDoAgente = (f: FontesDaConsulta, espacoId: string, ref: Referencia): string | undefined => {
+  const r = acharNaConsulta(f, espacoId, ref)
+  return 'id' in r ? r.id : undefined
+}
 
 /** Os planos do espaço com o andar de cada um (`null` = térreo), térreo primeiro. */
 function planos(e: EspacoDaConsulta): { andar: EspacoDaConsulta['andares'][number] | null; nos: readonly No[] }[] {
@@ -122,7 +143,7 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
         if (!t) throw new ErroDaConsulta(`a tarefa #${n} não existe neste espaço`)
         return um(fichaDeTarefa(t, colunas))
       }
-      const responsavel = a.responsavel ? (a.responsavel.id === 'maestro' ? f.maestro(espacoId) : a.responsavel.id) : undefined
+      const responsavel = a.responsavel ? idDoAgente(f, espacoId, a.responsavel) : undefined
       if (a.responsavel && !responsavel) return varios([], a.limite)
       const achadas = tarefas
         .filter((t) => a.concluidas || t.concluidaEm === undefined)
@@ -151,8 +172,10 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
     case 'agente': {
       const todos = await agentesDo(f, espacoId)
       if (a.operacao === 'um') {
-        const id = a.agente?.id === 'maestro' ? f.maestro(espacoId) : a.agente?.id
-        if (!id) throw new ErroDaConsulta('não há coordenador aberto neste espaço')
+        if (!a.agente) throw new ErroDaConsulta('diga o agente')
+        const achou = acharNaConsulta(f, espacoId, a.agente)
+        if (!('id' in achou)) throw new ErroDaConsulta(achou.sem)
+        const id = achou.id
         const achado = todos.find((x) => x.id === id)
         if (!achado) throw new ErroDaConsulta(`o agente "${a.agente?.nome ?? id}" não está neste espaço`)
         return um(achado)
@@ -162,7 +185,7 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
       let alcance: ReadonlySet<string> | undefined
       if (autor) {
         const ligados = f.alcanceDe(espacoId, autor)
-        if (!ligados) throw new ErroDaConsulta(`o agente que fez este fluxo ("${nomeNoCabecalho(todos.find((x) => x.id === autor)?.nome ?? 'cartão que sumiu')}") está sem sessão aberta: não dá para saber quem ele alcança`)
+        if (!ligados) throw new ErroDaConsulta(`o agente que fez este fluxo ("${nomeNoCabecalho(todos.find((x) => x.id === autor)?.nome ?? fluxo.editadoPor?.nome ?? fluxo.criadoPor?.nome ?? CARTAO_QUE_SUMIU)}") está sem sessão aberta: não dá para saber quem ele alcança`)
         alcance = ligados
       }
       return varios(

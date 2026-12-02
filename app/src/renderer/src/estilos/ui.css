@@ -1525,6 +1525,26 @@ body.em-gesto webview {
   cursor: default;
 }
 
+/* 1ª abertura (1.9.9): "Usar <pasta>" mostra o caminho, cortado no fim se for longo */
+.dialogo-pasta-acoes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dialogo-pasta-caminho {
+  max-width: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  /* o fim do caminho é o que diz qual é a pasta: corta o começo (rtl põe a reticência à esquerda; o <bdi> segura a ordem) */
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  font-family: var(--fonte-mono, monospace);
+  font-size: 12px;
+}
+
 /* ---------- seleção de vários, grupos e guias ---------- */
 
 /* junto com outros: contorno contínuo e mais leve (a caixa em volta de todos mostra o conjunto) */

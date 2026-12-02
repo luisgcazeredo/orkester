@@ -1,8 +1,8 @@
-// Formulário do nó "Ferramenta MCP" (1.9.7, C3b): o servidor (de Conexões › MCP), depois a ferramenta (as conhecidas, sem
+// Formulário do nó "Ferramenta MCP" (1.9.7, C3b): o servidor (de Conexões › MCPs), depois a ferramenta (as conhecidas, sem
 // subir nada; "Atualizar" testa o servidor e relê), depois os campos que o esquema da ferramenta pede. O formulário
 // GERA o texto de `argumentos` (um objeto JSON que aceita `{{ }}`); o que o esquema não cobre vai num campo JSON, e um texto
 // que já não é um objeto JSON válido (escrito por um agente) abre inteiro para consertar. A ferramenta que mudou desde a
-// última revisão aparece marcada: o motor a recusa até o usuário rever em Conexões › MCP.
+// última revisão aparece marcada: o motor a recusa até o usuário rever em Conexões › MCPs.
 import { useEffect, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { FerramentaMcp, ResumoDeServidorMcp } from '../../../../../shared/api'
@@ -133,7 +133,7 @@ export function FormMcp({ ajustes, mudar, somenteLer }: PropsDoFormulario) {
   const doServidor = servidores?.find((s) => s.id === servidor.id)
   return (
     <>
-      <Campo rotulo="Servidor" nota={servidores && servidores.length === 0 ? 'Nenhum servidor cadastrado: cadastre em Conexões › MCP.' : 'Os servidores de fora cadastrados em Conexões › MCP.'}>
+      <Campo rotulo="Servidor" nota={servidores && servidores.length === 0 ? 'Nenhum servidor cadastrado: cadastre em Conexões › MCPs.' : 'Os servidores de fora cadastrados em Conexões › MCPs.'}>
         <select aria-label="Servidor MCP" value={servidor.id} disabled={somenteLer || !servidores} onChange={(e) => escolherServidor(e.target.value)} data-mcp-servidor>
           {!servidor.id && <option value="">(escolha)</option>}
           {servidor.id && servidores && !conhecido && <option value={servidor.id}>{servidor.nome || servidor.id} (não existe mais)</option>}
@@ -145,7 +145,7 @@ export function FormMcp({ ajustes, mudar, somenteLer }: PropsDoFormulario) {
           ))}
         </select>
       </Campo>
-      {doServidor?.pausado && <p className="suave ed-nota">Este servidor está pausado: o fluxo dá erro até você religá-lo em Conexões › MCP.</p>}
+      {doServidor?.pausado && <p className="suave ed-nota">Este servidor está pausado: o fluxo dá erro até você religá-lo em Conexões › MCPs.</p>}
       {servidor.id && (
         <Campo rotulo="Ferramenta">
           <div className="ed-linha">
@@ -181,7 +181,7 @@ export function FormMcp({ ajustes, mudar, somenteLer }: PropsDoFormulario) {
       )}
       {atual?.bloqueada && (
         <p className="conexoes-erro" role="alert" data-mcp-bloqueada>
-          Esta ferramenta mudou desde a última revisão. O fluxo dá erro até você rever em Conexões › MCP.
+          Esta ferramenta mudou desde a última revisão. O fluxo dá erro até você rever em Conexões › MCPs.
         </p>
       )}
       {atual?.descricao && (

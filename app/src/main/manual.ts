@@ -345,7 +345,7 @@ O formato (cartões e colunas podem ir só pelo nome; o app acha o id):
 
 Para os ajustes de outro tipo, veja um fluxo de exemplo da página com \`ork fluxo ver "Nome" --json\`.
 
-- **Código, HTTP ou comando: o fluxo nasce (ou fica) desligado, e só o usuário liga**, pela página, vendo esses nós.
+- **Código, HTTP, Ferramenta MCP ou comando: o fluxo nasce (ou fica) desligado, e só o usuário liga**, pela página, vendo esses nós.
   \`ork fluxo ligar\` nele é recusado; diga ao usuário que está pronto para ele conferir e ligar.
 - **Credencial:** o HTTP cita só o nome de uma credencial que o usuário cadastrou na página Conexões. Nunca peça,
   escreva nem cole o valor de uma chave ou senha num fluxo.

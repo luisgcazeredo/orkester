@@ -434,8 +434,8 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
   }
 
   /** Lista pelo cliente e grava as conhecidas; a 1ª lista aprova todas. */
-  async function listarDoServidor(id: string): Promise<ServidorGuardado> {
-    const fs = await cliente.ferramentas(id)
+  async function listarDoServidor(id: string, fresca = false): Promise<ServidorGuardado> {
+    const fs = await cliente.ferramentas(id, fresca)
     let atualizado: ServidorGuardado | undefined
     mudarItem(id, (s) => {
       const conhecidas = fs.map(guardar)
@@ -451,11 +451,11 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
   /** Antes de subir: existe, não está pausado, não precisa de login. */
   function conferirUso(id: unknown): ServidorGuardado {
     const s = item(id)
-    if (!s) throw new ErroMcpFora('nao-existe', 'servidor MCP não existe (foi removido em Conexões › MCP)')
+    if (!s) throw new ErroMcpFora('nao-existe', 'servidor MCP não existe (foi removido em Conexões › MCPs)')
     if (s.pausado) {
       throw new ErroMcpFora('pausado', s.pausado.motivo === 'quedas'
-        ? `o servidor ${s.nome} caiu 3 vezes em 10 minutos e está pausado: retome em Conexões › MCP`
-        : `o servidor ${s.nome} está pausado em Conexões › MCP`)
+        ? `o servidor ${s.nome} caiu 3 vezes em 10 minutos e está pausado: retome em Conexões › MCPs`
+        : `o servidor ${s.nome} está pausado em Conexões › MCPs`)
     }
     if (s.precisaLogin) throw new ErroMcpFora('precisa-login', `${s.nome}: ${MENSAGEM_PRECISA_LOGIN}`)
     return s
@@ -563,7 +563,10 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
     async testar(id: unknown): Promise<ResultadoDoTesteMcp> {
       try {
         const s = conferirUso(id)
-        return { ok: true, ferramentas: ferramentasParaJanela(await listarDoServidor(s.id)) }
+        // "Testar" relê de verdade (tools/list), mesmo com o servidor ligado: descrição que mudou cai no bloqueio de revisão (CF-26)
+        const lida = ferramentasParaJanela(await listarDoServidor(s.id, true))
+        cacheDeUso.delete(s.id)
+        return { ok: true, ferramentas: lida }
       } catch (e) {
         if (typeof id === 'string' && item(id) && !(e instanceof ErroMcpFora && ['pausado', 'precisa-login', 'nao-existe'].includes(e.codigo))) anotarErro(id, e)
         return falha(e)
@@ -646,7 +649,7 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
       const aprovada = s.aprovadas?.[ferramenta]
       if (!aprovada) {
         const conhecida = (s.conhecidas ?? []).some((f) => f.nome === ferramenta)
-        if (conhecida) throw new ErroMcpFora('ferramenta-mudou', `a ferramenta ${ferramenta} de ${s.nome} é nova desde a última revisão e está bloqueada: reveja em Conexões › MCP`)
+        if (conhecida) throw new ErroMcpFora('ferramenta-mudou', `a ferramenta ${ferramenta} de ${s.nome} é nova desde a última revisão e está bloqueada: reveja em Conexões › MCPs`)
         throw new ErroMcpFora('ferramenta-sumiu', `o servidor ${s.nome} não tem a ferramenta ${ferramenta}`)
       }
       try {
@@ -659,7 +662,7 @@ export function criarRegistroMcpFora(dep: DependenciasDoRegistro) {
         if (e instanceof ErroMcpFora && (e.codigo === 'ferramenta-mudou' || e.codigo === 'ferramenta-sumiu')) {
           // grava a lista nova: a tela mostra a mudada em "Rever ferramentas"
           await listarDoServidor(id).catch(() => {})
-          if (e.codigo === 'ferramenta-mudou') throw new ErroMcpFora('ferramenta-mudou', `a ferramenta ${ferramenta} de ${s.nome} mudou desde a última revisão e está bloqueada: reveja em Conexões › MCP`)
+          if (e.codigo === 'ferramenta-mudou') throw new ErroMcpFora('ferramenta-mudou', `a ferramenta ${ferramenta} de ${s.nome} mudou desde a última revisão e está bloqueada: reveja em Conexões › MCPs`)
         }
         if (e instanceof ErroMcpFora && (e.codigo === 'subida' || e.codigo === 'definicao')) anotarErro(id, e)
         throw e
@@ -705,7 +708,7 @@ export interface ImportadorMcp {
 }
 
 /**
- * Os canais da aba Conexões › MCP. Só a janela do app chega aqui (o `ipcSeguro` recusa portal e página "+"); não há
+ * Os canais da aba Conexões › MCPs. Só a janela do app chega aqui (o `ipcSeguro` recusa portal e página "+"); não há
  * verbo `ork` nem ferramenta MCP que chame isto.
  */
 export function registrarMcpFora(ipc: Pick<IpcMain, 'handle'>, registro: RegistroMcpFora, importador: ImportadorMcp): void {

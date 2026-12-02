@@ -161,7 +161,7 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
       servidorId = achado.valor.alvo.id
       nome = achado.valor.alvo.nome.slice(0, 80)
       // (R5 S3) o servidor passou a "precisa de login" depois de marcado: a mesma mensagem do conferirAcessos
-      if (achado.valor.alvo.precisaLogin) throw new Error(`o servidor ${nome} precisa de login: termine em Conexões › MCP antes de marcar`)
+      if (achado.valor.alvo.precisaLogin) throw new Error(`o servidor ${nome} precisa de login: termine em Conexões › MCPs antes de marcar`)
       if (!taxa.tirar(pagina.id)) throw new Error(`no máximo ${API_POR_MINUTO} pedidos por minuto: espere um pouco`)
       const r = await fazer(dep.mcp, servidorId, achado.valor.acesso.ferramentas, nome)
       anotar(pagina.id, linha(r.status), vez)
@@ -272,7 +272,7 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
     /**
      * `orkPagina.mcp.disponiveis()`: os servidores que a página enxerga, com as ferramentas marcadas que o servidor
      * conhece e não estão bloqueadas (da última conexão; não sobe nada). Apagado some. `bloqueadas`: as marcadas que
-     * o servidor mudou (só voltam depois de revistas em Conexões › MCP); as não marcadas não aparecem.
+     * o servidor mudou (só voltam depois de revistas em Conexões › MCPs); as não marcadas não aparecem.
      */
     mcpDisponiveis(pagina: PaginaParaApi): McpDisponivelParaPagina[] {
       if (pagina.bloqueio || !dep.mcp) return []
@@ -294,7 +294,7 @@ export function criarApiDasPaginas(dep: DependenciasDaApi) {
 
     /**
      * `orkPagina.mcp.ferramentas(nome)`: só as marcadas e que o servidor oferece sem bloqueio (a mudada fica de fora
-     * até o Luís rever em Conexões › MCP).
+     * até o Luís rever em Conexões › MCPs).
      */
     async mcpFerramentas(pagina: PaginaParaApi, nome: unknown): Promise<FerramentaMcpParaPagina[]> {
       return usarMcp(pagina, nome, '(lista)', async (mcp, servidorId, lista) => {

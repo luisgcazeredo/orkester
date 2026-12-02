@@ -42,12 +42,34 @@
   line-height: 1.5;
 }
 
-/* abas: Chaves · MCP · Páginas · Portais */
+/* abas em dois grupos (1.9.9, C2): Quem usa o Orkester (Chaves · MCP do Orkester · Páginas) e O que o Orkester usa (APIs · MCPs · Portais) */
 .conexoes-abas {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--espaco-1);
+  gap: var(--espaco-2) var(--espaco-5);
   margin-top: var(--espaco-1);
+}
+
+.conexoes-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.conexoes-grupo-rotulo {
+  padding-left: 12px;
+  color: var(--texto-suave);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.conexoes-grupo-abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-1);
 }
 
 .conexoes .conexoes-aba {
@@ -683,7 +705,7 @@
   gap: var(--espaco-2);
 }
 
-/* ------------------------------------------------------------------ Conexões › MCP › Servidores de fora (1.9.7, C4) */
+/* ------------------------------------------------------------------ Conexões › MCPs › Servidores de fora (1.9.7, C4) */
 .servidor-form select,
 .servidor-form textarea,
 .servidor-form input:not([type='radio']):not([type='checkbox']) {

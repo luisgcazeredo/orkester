@@ -1,4 +1,4 @@
-// Aba APIs de Conexões (era Credenciais até a 1.9.7; o Segredo é listado em Conexões › MCP): as regras puras da tela (o que mostrar de uma credencial salva, como ler os domínios, o
+// Aba APIs de Conexões (era Credenciais até a 1.9.7; o Segredo é listado em Conexões › MCPs): as regras puras da tela (o que mostrar de uma credencial salva, como ler os domínios, o
 // que falta para criar, o texto do apagar). Sem React e sem DOM: a `credenciais.prova` roda no Node. A validação de
 // verdade é do main (`shared/fluxos/credenciais.ts`, a mesma que `criarCredencial` aplica); aqui ela só é repetida
 // antes da viagem para dizer em português o que arrumar, usando as mesmas funções.

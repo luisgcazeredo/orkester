@@ -9,6 +9,7 @@ import { Terminal as Espelho } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { CANAIS, type EspecTerminal, type RetratoTerminal } from '../shared/api'
 import { aplicarModelo, esforcoValido, modeloValido } from '../shared/modelos'
+import { sessaoQueFica } from '../shared/quadro/trocar'
 import { ambienteDoComando } from './instalarOrk'
 import { ofertaDeAtualizacao, resolverOferta } from './codex-regras'
 import { AMBIENTE_DO_CLAUDE, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
@@ -457,8 +458,11 @@ function vigiar(janela: WebContents): void {
       s.chegando.delete(janela)
     }
   }
-  janela.on('did-start-navigation', (detalhes) => {
-    if (detalhes.isMainFrame && !detalhes.isSameDocument) soltar()
+  // `did-navigate` (efetivada), não `did-start-navigation`: navegação cancelada no `will-navigate` deixa a página onde estava
+  janela.on('did-navigate', soltar)
+  // página de erro efetivada emite `did-fail-load` (quadro principal), não `did-navigate`; ERR_ABORTED não emite
+  janela.on('did-fail-load', (_e, _codigo, _texto, _url, principal) => {
+    if (principal) soltar()
   })
   janela.on('render-process-gone', soltar)
   janela.once('destroyed', soltar)
@@ -478,7 +482,10 @@ export function registrarTerminais(): void {
       if (s) {
         if (s.fim) clearTimeout(s.fim)
         s.fim = null
-        s.espec = { ...espec, sessao: espec.sessao ?? s.espec.sessao }
+        const sessao = sessaoQueFica(espec, s.espec)
+        // trocou de agente (M-ORK-27): a conversa descoberta do agente que saiu não volta para a janela na resposta
+        if (!sessao) descobertas.delete(espec.id)
+        s.espec = { ...espec, sessao }
         s.avisoModelo = aviso
       } else {
         const nova = criarSessao(espacoId, espec, aviso)

@@ -1,4 +1,4 @@
-// Conexões › MCP › Servidores de fora (1.9.7, C4): as regras puras da tela (situação em português, o comando inteiro à
+// Conexões › MCPs › Servidores de fora (1.9.7, C4): as regras puras da tela (situação em português, o comando inteiro à
 // vista, o formulário de cadastro e o que ele manda, o rótulo de cada ferramenta). Sem React e sem DOM: a
 // `regrasDeServidores.prova` roda no Node. A validação de verdade é do main (`main/mcpFora/registro.ts`); aqui só se
 // repete o mínimo para dizer em português o que falta antes da viagem.

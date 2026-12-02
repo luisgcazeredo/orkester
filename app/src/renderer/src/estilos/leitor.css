@@ -3,6 +3,7 @@
  */
 
 .leitor {
+  position: relative; /* a faixa de "solte aqui" cobre a página inteira */
   flex: 1;
   display: flex;
   min-width: 0;
@@ -24,10 +25,179 @@
   min-height: 0;
 }
 
-.leitor-raizes {
+/* os dois botões do topo da lateral (e do vazio à direita) */
+.leitor-botoes {
+  flex-shrink: 0;
+  display: flex;
+  gap: var(--espaco-2);
+}
+
+.leitor-botoes.grande {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.leitor-botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+  min-width: 0;
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 1px solid var(--lateral-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--lateral-filtro);
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* na lateral estreita os dois rótulos não cabem lado a lado: quebram em duas linhas de largura inteira (mesma folga) */
+.leitor-botoes:not(.grande) {
+  flex-wrap: wrap;
+}
+
+.leitor-botoes:not(.grande) .leitor-botao {
+  flex: 1 1 auto;
+  padding-inline: var(--espaco-3);
+}
+
+.leitor-botao:hover {
+  background: var(--hover);
+}
+
+.leitor-botao:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 1px;
+}
+
+.leitor-botao-arquivo {
+  border-color: color-mix(in srgb, var(--destaque) 45%, var(--lateral-borda));
+}
+
+/* as listas: Recentes, Dos espaços, Suas pastas (rolam à parte da árvore, sem tomar a lateral inteira) */
+.leitor-listas {
+  flex: 0 1 auto;
+  max-height: 46%;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+.leitor-secao {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.leitor-secao-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--espaco-2);
+}
+
+.leitor-secao-titulo h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+}
+
+.leitor-limpar {
+  padding: 0 var(--espaco-1);
+  border: 0;
+  border-radius: var(--raio-micro);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.leitor-limpar:hover {
+  background: var(--hover);
+  color: var(--texto);
+}
+
+.leitor-recente {
+  display: flex;
+  align-items: center;
+  border-radius: var(--raio-pequeno);
+}
+
+.leitor-recente-abrir {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+/* o realce (ativo e hover) é da LINHA inteira, até o fim do ×, como nas pastas (.leitor-raiz) */
+.leitor-recente:has(.leitor-recente-abrir.ativo) {
+  background: var(--lateral-ativo);
+}
+
+.leitor-recente:not(.sumiu):not(:has(.leitor-recente-abrir.ativo)):hover {
+  background: var(--hover);
+}
+
+.leitor-recente .leitor-recente-abrir.ativo,
+.leitor-recente .leitor-recente-abrir:hover {
+  background: transparent;
+}
+
+.leitor-recente-nome {
+  flex: 0 1 auto;
+}
+
+.leitor-recente-abrir em {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--texto-suave);
+}
+
+/* arquivo que sumiu do disco: riscado, sem abrir; só o × funciona */
+.leitor-recente.sumiu .leitor-recente-nome {
+  text-decoration: line-through;
+  color: var(--texto-suave);
+}
+
+.leitor-recente.sumiu .leitor-recente-abrir {
+  cursor: default;
+}
+
+.leitor-recente.sumiu .leitor-recente-abrir:hover {
+  background: transparent;
+}
+
+.leitor-arvore-titulo {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  padding: var(--espaco-1) var(--espaco-2) 0;
+  border-top: 1px solid var(--lateral-borda);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.leitor-arvore-titulo span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .leitor-raiz {
@@ -40,9 +210,16 @@
   background: var(--lateral-ativo);
 }
 
+.leitor-raiz:not(.ativo):hover {
+  background: var(--hover);
+}
+
+.leitor-raiz .leitor-raiz-nome:hover {
+  background: transparent;
+}
+
 .leitor-raiz-nome,
-.leitor-fixar,
-.leitor-desafixar,
+.leitor-tirar,
 .leitor-item,
 .leitor-voltar {
   display: flex;
@@ -78,19 +255,22 @@
   color: var(--texto-suave);
 }
 
-.leitor-fixar {
+/* o × de um recente ou de uma pasta do usuário: só aparece com o mouse em cima ou com o foco */
+.leitor-tirar {
+  flex-shrink: 0;
   padding: var(--espaco-2);
   color: var(--texto-suave);
+  opacity: 0;
 }
 
-.leitor-desafixar {
-  padding: var(--espaco-2);
-  color: var(--texto-suave);
+.leitor-raiz:hover .leitor-tirar,
+.leitor-recente:hover .leitor-tirar,
+.leitor-tirar:focus-visible {
+  opacity: 1;
 }
 
 .leitor-raiz-nome:hover,
-.leitor-fixar:hover,
-.leitor-desafixar:hover,
+.leitor-tirar:hover,
 .leitor-item:hover,
 .leitor-voltar:hover:not(:disabled) {
   background: var(--hover);
@@ -208,8 +388,18 @@
   font-weight: 600;
 }
 
-.leitor-pino {
+.leitor-titulo-pasta {
+  font-style: normal;
+  font-weight: 400;
   color: var(--texto-suave);
+}
+
+.leitor-mais {
+  flex-shrink: 0;
+}
+
+.leitor-mais:hover {
+  background: var(--hover);
 }
 
 .leitor-corpo {
@@ -233,6 +423,73 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--espaco-2);
+}
+
+.leitor-aviso-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.leitor-aviso-acao {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+
+.leitor-aviso-acao-texto {
+  display: flex;
+  min-width: 0;
+}
+
+.leitor-aviso-acao-texto > span {
+  flex-shrink: 0;
+}
+
+/* só o nome da pasta encolhe: as reticências ficam dentro das aspas */
+.leitor-aviso-acao-texto > .leitor-aviso-acao-nome {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* nada aberto: a frase que ensina e os dois botões, no meio da leitura */
+.leitor-boas-vindas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espaco-3);
+  padding: var(--espaco-5);
+}
+
+.leitor-boas-vindas .leitor-vazio-grande {
+  margin: var(--espaco-4) 0 0;
+  text-align: center;
+}
+
+/* arrastando um arquivo ou pasta por cima da página */
+.leitor-soltar {
+  position: absolute;
+  inset: var(--espaco-2);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+  border: 2px dashed var(--destaque);
+  border-radius: var(--raio-pequeno);
+  background: color-mix(in srgb, var(--destaque) 12%, var(--painel));
+  color: var(--texto);
+  font-size: 13px;
+  pointer-events: none; /* o soltar chega na página, não nesta faixa (e o dragleave não pisca) */
+}
+
+.leitor-soltar strong {
+  font-size: 16px;
+}
+
+.leitor-soltar span {
+  color: var(--texto-suave);
 }
 
 /* ---------- o texto formatado ---------- */

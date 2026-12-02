@@ -33,6 +33,7 @@ function Linha({ r, apagavel, recarregar }: { r: RotinaDoPanorama; apagavel: boo
     const resultado = await window.ork.panorama.agirNaRotina(r.espacoId, r.id, 'testar')
     if (resultado === 'erro') await avisar('Rotinas', 'Não achei mais essa rotina.')
     else if (resultado !== 'rodou' && resultado !== 'ok') await avisar('Rotinas', `Não digitei agora: ${textoDoResultado(resultado)}.`)
+    recarregar()
   }
   async function alternar(): Promise<void> {
     const resultado = await window.ork.panorama.agirNaRotina(r.espacoId, r.id, r.pausada ? 'ligar' : 'pausar')
@@ -56,7 +57,7 @@ function Linha({ r, apagavel, recarregar }: { r: RotinaDoPanorama; apagavel: boo
         {r.pausada ? <Play size={14} /> : <Pause size={14} />}
       </button>
       {apagavel ? (
-        <button className="preset-apagar" title="Apagar rotina" onClick={() => apagarRotina(r.id)}>
+        <button className="preset-apagar" title="Apagar rotina" onClick={() => { apagarRotina(r.id); recarregar() }}>
           <Trash2 size={14} />
         </button>
       ) : (
@@ -83,7 +84,7 @@ function Grupo({ espaco, atual, rotinas, recarregar }: { espaco: ResumoEspaco; a
   )
 }
 
-function Nova({ cartaoInicial }: { cartaoInicial: string }) {
+function Nova({ cartaoInicial, recarregar }: { cartaoInicial: string; recarregar: () => void }) {
   const plano = planoAtual()
   const agentes = (plano?.nos ?? []).flatMap((n) => (n.tipo === 'terminal' ? [{ id: n.id, nome: n.nome }] : []))
   const [cartao, setCartao] = useState(cartaoInicial || agentes[0]?.id || '')
@@ -118,6 +119,10 @@ function Nova({ cartaoInicial }: { cartaoInicial: string }) {
     setErro('')
     setNome('')
     setTexto('')
+    // a lista é do processo principal e só é relida a cada 3 s (e nem isso com a janela oculta): pede já, em vez de
+    // deixar "Nenhuma rotina" na tela e o usuário clicar de novo (RO-02). O envio ao principal (`definir`) já saiu
+    // dentro de `criarRotina`, no mesmo canal e antes desta leitura.
+    recarregar()
   }
 
   return (
@@ -192,7 +197,7 @@ export function Rotinas() {
         {atualId && (
           <section className="pagina-grupo">
             <h3 className="pagina-grupo-titulo">Nova rotina no espaço aberto</h3>
-            <Nova cartaoInicial={cartao} />
+            <Nova cartaoInicial={cartao} recarregar={recarregar} />
           </section>
         )}
       </div>

@@ -2,7 +2,7 @@
 
 English · [Português](manual.pt-BR.md)
 
-[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
+[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026, and with 1.9.9 (changing a space's folder and the first-opening question, flows by role, Connections in two groups, the 1.9.8 leftovers) on 01/12/2026, checked against the code by search. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
 
 This manual is for someone who has never seen Orkester. It explains every page, button, menu and shortcut, in the
 order you will run into them. The technical references live in other files: the agents' command in
@@ -54,9 +54,15 @@ accounts. Without them, PowerShell cards work just the same.
 
 1. **Install and open it.** The installer is not signed: Windows shows "O Windows protegeu o computador" (Windows
    protected your PC). Click **Mais informações → Executar assim mesmo** (More info → Run anyway).
-2. **Create a workspace.** In the list on the left, the **Novo espaço de trabalho** (new workspace) button. Give it
-   a name and pick the **Pasta do projeto (onde os terminais abrem)** (project folder, where the terminals open)
-   with **Escolher pasta…** → **Criar**. A space is a canvas tied to a folder.
+2. **Say where your project is.** On the first opening Orkester already creates the space **Meu espaço**, with your
+   personal folder, and asks **Onde fica o seu projeto?** (where is your project?). **Escolher pasta…** (choose
+   folder) opens the Windows folder picker; **Usar a minha pasta: …** (use my folder, with the path) keeps the personal
+   folder. Either answer ends the question, and it does not come back (if the picker is cancelled or the change is refused because of floors, the question stays open); **Esc** or a click outside only postpones it
+   until you reopen the app. A space is a canvas tied to a folder: the terminals open in it and the Arquivos (files)
+   start from it. Changed your mind? **Trocar a pasta…**, in the space menu ([Spaces and windows](#spaces-and-windows)).
+   For one more project, **Novo espaço de trabalho** (new workspace) in the list on the left: give it a name and pick the
+   **Pasta do projeto (onde os terminais abrem)** (project folder, where the terminals open) with **Escolher pasta…**
+   → **Criar**.
 3. **Open an agent.** In the toolbar at the top, click **Terminal** and choose **Claude Code**, **Codex** or
    **PowerShell**. The card is born in the middle of the screen, already running in the space's folder.
 4. **Talk to it.** Click the card to select it on its own: the keyboard now goes to the terminal. Type as you would
@@ -114,8 +120,8 @@ Clicking an active tool again goes back to Selecionar, and after you create a ca
   of the screen.
 - **Funções**: one button per role (a saved part with a prompt). The agent is born with the role's name and gets
   its prompt as the first request. With more than 8 roles, "Filtrar funções…" appears (Enter opens the first).
-- **Times**: the scores (saved teams). Clicking raises the whole team.
-- At the foot: **Editar presets…**, **Editar funções…** and **Partituras…** (they open the Agentes page on the
+- **Times salvos (partituras)**: the scores (saved teams). Clicking raises the whole team.
+- At the foot: **Editar presets…**, **Editar funções…** and **Times salvos (partituras)…** (they open the Agentes page on the
   right tab).
 
 **Drawing bar** (with Desenhar on): **Lápis**, **Retângulo**, **Seta**, **Borracha** (E: pass over the strokes to
@@ -252,6 +258,14 @@ preset or role (a repeat on the same floor gets " 2", " 3"…). A role types its
 as the agent is ready. Claude gets a conversation id when it is born, and Codex has its own discovered later: when
 the app reopens, the conversation resumes.
 
+**An agent that opens stopped at a question** (for example, "trust this folder?"). The first request is neither lost
+nor typed on top of the question: it is kept, waits for the answer and is typed only then, with nobody typing in the
+card. If **10 min** pass with no answer, the card is closed or the agent is swapped, the request is **not** typed and
+whoever opened the card (or whoever took over its role with `ork passar`) gets the warning "…o primeiro pedido NÃO
+foi enviado". If the opener closed the card on purpose, there is no warning. On a card opened by the interface
+(button, role, **Entregar a…**) there is nobody to warn: the card gets the **⚠ pedido?** badge with "o primeiro
+pedido NÃO foi digitado".
+
 ### Header
 
 From left to right:
@@ -272,8 +286,10 @@ From left to right:
   the badge persists (it turns red), click it to release. A long request goes out on its own: even when the text does
   not fit in the input field (Claude shows "↑ N more"), the app finds the field and presses Enter, so there is no
   need to unblock it by hand. If you press Enter yourself first, the message is closed as **uncertain** about 2 s
-  later with "saiu do campo sem o Enter do app (Enter à mão?)" (it left the field without the app's Enter — pressed by
-  hand?), and whoever asked gets a short note instead of the "NÃO foi enviado" (not sent) alarm.
+  later with "saiu do campo sem o Enter do app (Enter à mão, ou apagado)" (it left the field without the app's Enter —
+  pressed by hand, or erased), and whoever asked gets a short note instead of the "NÃO foi enviado" (not sent) alarm. The
+  opposite is also handled: if Claude's field is scrolled and the end of the request is out of sight ("↓ N more"), the
+  app does not paste the next message on top or press an extra Enter.
 
 The header does not show the state (free, working…). That appears in the **Contexto dos terminais** panel (bottom
 right corner) and on the **Agentes** page.
@@ -304,7 +320,7 @@ Dragging a file from Windows onto the canvas does not work; use the paperclip, *
 
 ### Agent card menu
 
-**Renomear…**, **Código que ele escreve** ▸, **Trocar o agente** ▸ (another preset in the same place, with the same
+**Renomear…**, **Visor do código** ▸, **Trocar o agente** ▸ (another preset in the same place, with the same
 name, links and tree; the role is delivered again), **Rotinas…** (opens Rotinas with this card chosen), **Ver
 tarefas dele** (Kanban filtered; does not appear on a shell), **Salvar como partitura…**, **Anexar ao prompt** ▸
 (Arquivo…, Pasta…), and the common items.
@@ -401,7 +417,7 @@ team is raised (or the role's folder). Code cards, folder cards and portals are 
 
 - **Saving**: select the cards → right click → **Salvar como partitura…** → "Nome do time". The same name replaces
   the previous one.
-- **Raising**: **Terminal** button → **Times** section, or Agentes page → **Partituras** tab → **Subir**. The team
+- **Raising**: **Terminal** button → **Times salvos (partituras)** section, or Agentes page → **Partituras** tab → **Subir**. The team
   is raised in the middle of the screen on the floor on show; if the spot is taken, it moves down until it finds
   room. Ctrl+Z undoes.
 - **Renaming and deleting**: Agentes page, Partituras tab. Deleting does not touch the cards already raised.
@@ -421,7 +437,7 @@ formatado** on `.md`; line wrap; **diff ↔ whole file**; **Reler agora**; **Rec
 the name and "N arquivos"; double click opens). Without git, or for a new file, it shows the whole file and says
 why.
 
-**"Código que ele escreve" menu** (in the agent menu and on the code icon in the footer): turn on/off **Mostrar no
+**"Visor do código" menu** (in the agent menu and on the code icon in the footer): turn on/off **Mostrar no
 visor sozinho o que ele gravar**; **Mostrar o último arquivo mexido no visor**; **Árvores** ▸; collapse, open,
 gather beside the agent or **Fechar o visor e parar de abrir**; **Mostrar as linhas até os visores**.
 
@@ -450,7 +466,7 @@ there: two teams work on the same project without stepping on each other. The ma
   from the current branch, in a folder under `~/.orkester/andares/`. Without git, the floor is just a new canvas on
   the same folder.
 - **Entering**: the **Andares** pill (bottom right corner) opens the 3D view with one pill per floor ("3 commits ·
-  2 alterados" or "em dia", updated every 5 s). Click enters; right click opens the menu. Also through the
+  2 alterados" or "em dia", updated every 5 s, also while the window is minimised). Click enters; right click opens the menu. Also through the
   background menu, the palette and the space list. Off the ground floor, the indicator in the top left corner goes
   back to the ground floor.
 - **Floor menu**: **Ir para este andar**, **Renomear…**, **Status** ▸ (Trabalhando, Travado (precisa de você), Em
@@ -459,9 +475,13 @@ there: two teams work on the same project without stepping on each other. The ma
 - **Juntar ao principal** (merge into main): does a `--no-ff` merge of the floor's branch into the ground floor's
   branch, takes the floor off the canvas and deletes its folder (with an option to delete the branch too). It is
   refused if the ground floor has no branch (detached HEAD) or if the floor or the main one has uncommitted
-  changes.
-- **Apagar andar**: warns about losing whatever is uncommitted; deleting the branch is optional (the commits are
-  gone).
+  changes. **It is also refused while a terminal is open on the floor**: the folder would stay locked and Windows
+  would not let it be deleted. Close the floor's terminals and repeat; the confirmation says how many there are.
+- **Apagar andar**: with a terminal open on the floor it also refuses ("Nada foi apagado"): close its terminals and repeat. It warns about losing whatever is uncommitted; deleting the branch is optional (the commits are
+  gone). If a **Juntar** finished the merge but the floor's folder was left behind (it was locked), the floor stays as
+  a loose folder: **Apagar andar…** removes it (repeating the **Juntar** also finishes, if the branch is already in
+  main). A leftover folder with your files inside is only deleted with your confirmation; if it does not match the
+  floor, the app tells you to deal with it by hand.
 
 ## Spaces and windows
 
@@ -470,30 +490,104 @@ there: two teams work on the same project without stepping on each other. The ma
 - **Space list**: "Filtrar", **Nova janela** (Ctrl+Shift+N) and **Novo espaço de trabalho** at the top. Each space
   shows how many terminals it has and an icon when it is open in another window ("clique para ir até ela", click
   to go to it). Click opens; double click renames; the floors appear under each space.
-- **Space menu**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar pasta no Explorer, Novo
-  andar…, **Apagar espaço…** (the canvas, the sticky notes and the floors leave the app; the project folder and the
-  git branches are not touched; close its window first).
+- **Space menu**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar pasta no Explorer,
+  **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (the canvas, the sticky notes and the floors leave the app; the
+  project folder and the git branches are not touched; close its window first).
+- **Trocar a pasta…** (change the folder, 1.9.9): changes the space's project folder, from its menu (it works for the
+  space open here, for a closed one and for one open in another window). It opens the Windows folder picker and, once
+  you pick, it applies from then on: new cards open in it, and the Arquivos, the Leitor, the code viewer and new
+  routines start using it. The change is saved: it survives moving things on the canvas and closing and reopening the
+  app. Cases:
+  - **No terminal open:** it changes at once, without asking.
+  - **With open terminals:** the app asks `Trocar a pasta de "Name"?` and says `Os N terminais abertos continuam em
+    <old folder>. Os novos abrem em <new folder>.` (the N open terminals stay in the old folder, the new ones open in
+    the new one; `O terminal aberto continua…` when there is one). **Trocar a pasta** confirms; **Cancelar** changes
+    nothing. Only the ground-floor terminal cards that followed the space's folder count; a terminal that already had
+    its own folder does not change. Those terminals stay tied to the old folder, also after reopening the app, even if
+    you change the space's folder again.
+  - **A space with floors** (besides the ground floor): the app refuses, with `Este espaço tem andares (ramos da pasta
+    antiga). Pouse ou apague os andares antes de trocar a pasta.` (this space has floors, branches of the old folder:
+    land or delete the floors before changing the folder). The floors are branches of the old folder's git: use
+    **Juntar ao principal…** or **Apagar andar…** first. The refusal comes before the picker.
+  - Picking the folder it already has does nothing. Known limit: **Ctrl+Z** on the canvas after the change may release
+    the cards from the old folder; when the app reopens they open in the new folder (live terminals do not change).
+- **A wide or network folder: only with your permission** (1.9.9). You may use the whole `C:\`, `C:\Users` or a
+  network folder, but Orkester does not look into one of those until you say yes. It covers a **wide folder** (the
+  root of a drive, the folder of all users, or any folder above your user folder) and a **network folder**
+  (`\\server\x`). The question is a Windows dialog that nothing on screen can skip, with **Usar esta pasta** (use
+  this folder) and **Cancelar** (Cancel is the default button). It appears when you:
+  - **create a space** or **change the space's folder** (through the picker or `ork janela --novo "Name" --pasta P`);
+  - **add a folder to the Leitor** (**Adicionar pasta…** or dragging a folder; in the Leitor only the wide folder,
+    a network folder stays refused);
+  - put a **folder card** (a folder's tree) or a **terminal with a folder of its own** on the canvas.
+
+  The text says what changes: "Essa pasta é o disco C: inteiro. O quadro do Orkester e o visor de código vão poder
+  ler e abrir qualquer arquivo dentro dela. Usar mesmo assim?" (in the Leitor: "O Leitor vai poder ler os arquivos
+  .md de tudo o que estiver dentro dela."); for the network: "Essa pasta está na rede (\\server\x). O Orkester vai se
+  conectar a esse computador para ler o que está nela. Usar mesmo assim?". The answer counts **per folder and per
+  use** (Leitor × canvas) **until you close the app**: a yes for the canvas does not open the folder to the Leitor,
+  nor the other way round. **Cancel** changes nothing: the picker comes back with no folder, the space is not created
+  and `ork janela --novo` fails saying you did not confirm. A folder or terminal **card** whose folder you refused
+  **leaves the screen**, and a line says so: `Cartão não gravado: a pasta C:\ é ampla e você não confirmou.` (or
+  `…está na rede e você não confirmou.`; with several, "(e mais N)"). Network cards saved before 1.9.9 are not
+  reviewed now.
+- **The first opening** asks where the project is: see [First steps](#first-steps), step 2.
 - **Windows**: each space opens in a single window; asking for a space that is already open brings its window to
   the front. When the app reopens, the windows of the last session come back (up to 6), where they were.
 - The terminals stay alive when you switch spaces.
 
 ## The Leitor de Markdown page
 
-[//]: # "paginas/leitor/*, main/leitor.ts, main/leitorCaminhos.ts, shared/leitor.ts, shared/markdown.ts"
+[//]: # "paginas/leitor/* (Leitor.tsx, recentes.ts, atalhos.ts, pedido.ts), main/leitor.ts, main/leitorCaminhos.ts, main/abrirCom.ts, build/abrir-com.nsh, shared/leitor.ts, shared/markdown.ts. New 1.9.9 screen checked against the code on 01/12/2026; the Windows Open with can only be seen with the installed app"
 
-Reads `.md` files formatted, without editing anything.
+Reads `.md` files formatted, without editing anything. It opens a file from anywhere on the disk, not only from
+folders.
 
-- **On the left**: the folders of every space (tag *espaço*) and the ones you pinned; **Fixar pasta…** adds one
-  (the unpin icon removes it); the search **"Buscar por nome (Ctrl+F)"** (each word must be in the path, ignoring
-  accents); the tree (folders first).
-- **On the right**: the formatted file, with **Voltar (Alt+←)**, up to 50 files of history. Reloads on its own when
-  the file changes on disk, without losing the scroll.
-- **Links**: `http(s)` and `mailto` open in the system browser; a relative link to another `.md` opens in the
-  Leitor. Images appear only as their alt text, and HTML inside the file appears as text.
-- **Shortcuts**: **Ctrl+F** searches, **Esc** closes the notice and then clears the search, **Alt+←** goes back.
-- **Limits**: file up to 400 KB; tree up to 3000 files and 10 levels; ignores `node_modules`, `.git`, `dist`,
-  `out`, `build` and folders starting with a dot; up to 20 pinned folders. It does not accept a network folder, the
-  root of a drive or the whole user folder (a subfolder is fine).
+- **At the top of the side list**, two buttons: **Abrir arquivo…** (**Ctrl+O**) opens the Windows picker, only for
+  `.md` and `.markdown`; **Adicionar pasta…** (it used to be "Fixar pasta…") puts a folder on the list. Below, the
+  search **"Buscar por nome (Ctrl+F)"**: each word must be in the path, ignoring accents; it searches the chosen
+  folder and also the Recentes.
+- **Drag and drop**, anywhere on the page: a `.md` opens; a folder goes into **Suas pastas**; anything else shows
+  "O Leitor abre só arquivos .md." Drop several and the `.md` ones open, and the notice says how many were left out.
+- **Recentes**: the last 15 files opened, from wherever they came (the list, **Abrir arquivo…**, drag, the viewer's
+  **Abrir no Leitor**, the Windows **Abrir com**). Each line shows the name and the folder, in a soft tone. The **×**
+  takes the file off the list; **Limpar** empties it. A file that vanished from the disk shows "não existe mais", and
+  the × stays. Opening a recent gives access to that one file, not to its neighbours.
+- **Folders**, in two sections: **Dos espaços** (each space's folder, on its own) and **Suas pastas** (the ones you
+  added, up to 20; the × takes it off the list and the folder stays on the disk). Clicking a folder shows its tree
+  (folders first). With no space open the Leitor works the same, with files, Recentes and **Suas pastas**. Empty list:
+  "Abra um arquivo ou adicione uma pasta."
+- **On the right**: the formatted file, with the name and folder in the title, **Voltar (Alt+←)** (up to 50 files of
+  history) and the **⋯** button. It reloads on its own when the file changes on disk, without losing the scroll.
+  With nothing open the screen says "Abra um arquivo .md (Ctrl+O), arraste um para cá ou escolha um na lista." and
+  repeats the two buttons.
+- **⋯ of the file**: **Copiar caminho**, **Mostrar na pasta** (opens Explorer with the file selected) and, if the file
+  is loose (in none of the folders on the list), **Adicionar a pasta dele…**, which opens the picker already there.
+- **Links**: `http(s)` and `mailto` open in the system browser; a relative link to another `.md` opens in the Leitor.
+  Images appear only as their alt text, and HTML inside the file appears as text. In a loose file, a link to another
+  file **asks first**: "Esse link vai para fora do que você abriu." appears with a **Adicionar a pasta "X"…** button;
+  you confirm in the picker and only then it opens. Nothing opens on its own.
+- **Open with Orkester (Windows)**: once installed, right-click on a `.md` or `.markdown` shows Orkester under **Open
+  with**. The file opens in the Leitor, with the app closed, open or only in the tray; with several windows, it goes
+  to the one you used last. The installer does **not** change the default program: whatever opens your `.md` today
+  (VS Code, Obsidian, Notepad) keeps opening them. To make Orkester the default, tick "Always use this app" in
+  Windows. Uninstalling removes the entry. It only applies to the installed app (not to development mode).
+- **Shortcuts**: **Ctrl+O** opens a file, **Ctrl+F** searches, **Esc** closes the notice and then clears the search,
+  **Alt+←** goes back. They only work with the page on screen.
+- **Limits**: file up to 400 KB; tree up to 3000 files and 10 levels; ignores `node_modules`, `.git`, `dist`, `out`,
+  `build` and folders starting with a dot; up to 20 added folders and 15 recents.
+- **A wide folder asks for your permission**: the **root of a drive** (`C:\`), what sits **above your user folder**
+  (`C:\Users`) and any folder above it are not refused, but Orkester **asks** first, in a Windows dialog (**Usar esta
+  pasta** or **Cancelar**; Cancel is the default), because the tree could sweep the whole disk or other users' homes.
+  If you cancel, the folder does not go in, with no error message. The answer holds for the Leitor until you close
+  the app and does not open the folder to the canvas (see [Spaces and windows](#spaces-and-windows)). Your whole user
+  folder **is** allowed with no question.
+- **What stays refused**: a **network folder**, because reading gets slow and the Leitor cannot tell when something
+  changes there (`Pasta de rede não entra na lista. Abra o arquivo direto (Abrir arquivo…).`). A network **file**
+  opens normally through **Abrir arquivo…**.
+- **You decide what the Leitor reads**: what is in the spaces' folders, what went through the picker, what you
+  dragged in or opened through **Open with**. Folders and recents only get in by those ways, and the code viewer
+  cannot see the Leitor's folders. Agents and "+" pages gain no access through here.
 - From the canvas, the code viewer's **Abrir no Leitor** button opens a `.md` here.
 
 ## The Rotinas page
@@ -506,10 +600,11 @@ a question, finished, or you are typing in it, the routine **skips its turn** (i
 - Routines appear grouped by space. Each one shows the card, the frequency ("a cada 30 min", "todo dia às
   09:00", "toda terça às 09:00"), the next time, the last result ("rodou", "pulou: o terminal estava ocupado"…)
   and how many times it ran.
+- The list updates **at once** after you create, delete or test a routine: no need to leave the page.
 - Buttons: **Digitar agora (testar)**, **Pausar / Voltar a rodar**, **Apagar rotina** (only in this window's
   space).
 - **Nova rotina no espaço aberto**: name, the card (terminals of the floor on show), the text to type, and the
-  frequency: **a cada…** (every, 1 to 10080 minutes), **todo dia às…** (every day at) or **toda semana…** (every
+  frequency: **a cada…** (every, 1 to 10080 minutes; outside that the app refuses with "a cada N minutos vai de 1 a 10080 minutos (uma semana); para mais, use semanal" and keeps what you typed), **todo dia às…** (every day at) or **toda semana…** (every
   week, day and time) → **Criar rotina**. From the card menu, **Rotinas…** arrives with it already chosen.
 - **They only run with the space open in a window.** Those of other spaces appear here; pausing, turning on and
   testing work for them, creating and deleting do not.
@@ -555,8 +650,8 @@ The tasks of this window's space, in columns. "Tarefa" (task) belongs to the Kan
 canvas one.
 
 **Factory columns** (new space, no coordinator): **Demandas** → **Fazendo** → **Revisão** → **Feito**. With a coordinator, a
-delegate column comes after Demandas (**Com o Maestro** in spaces from before 1.9.8b, otherwise **→ Function**).
-Demandas, the delegate column and Revisão can be renamed but not deleted.
+delegate column comes after Demandas (**Com o Maestro** in spaces from before 1.9.8b, otherwise **→ <role name>**, for example **→ Revisor**).
+Demandas and Revisão can be renamed but not deleted. The delegate column cannot be deleted while there is a coordinator. Without one, it stays unused and can be deleted from **⋯ › Apagar coluna…** (only when empty); choosing a coordinator again brings it back.
 
 **Top**: the space list (switching there switches the window's space); **+ Demanda**; **⋯** with **Nova
 coluna…**, **Renomear coluna**, **Apagar coluna** (empty only; if a flow uses the
@@ -682,7 +777,7 @@ expressions, Code, HTTP, credentials, limits and recipes) is in [`fluxos.md`](fl
 - **Move and zoom**: the mouse wheel moves; **Ctrl+wheel** zooms at the pointer; dragging the background also moves;
   **Shift+drag** on the background selects an area. **1** shows everything.
 - **Add a node**: **+ Nó**, **Tab**, **N** or a double click on empty space open the node search ("Buscar nó (gatilho,
-  recado, Se…)"), with the groups **Gatilhos** (triggers), **Orkester**, **Lógica** (logic) and **Fora do Orkester**
+  recado, Se…)"), with the groups **Gatilhos** (triggers), **Orkester**, **Lógica** (logic), **Dados e Código** (data and code) and **Rede** (network)
   (outside Orkester).
 - **Link**: drag from a node's output dot to another node. Dropping on empty space opens the search for the next node
   ("Que nó vem depois?"), already linked. The **Se** (If) node has two outputs, true and false. A trigger takes no
@@ -704,7 +799,7 @@ expressions, Code, HTTP, credentials, limits and recipes) is in [`fluxos.md`](fl
 - A node with something missing shows **Falta: …** (missing), and **Salvar** refuses the flow, saying why.
 - A flow of a space open in another window opens with the badge "outro espaço: só olhar" (other space: view only).
 
-**The 14 nodes** (each one's settings are in the [guide](fluxos.md#the-nodes)):
+**The 15 nodes** (each one's settings are in the [guide](fluxos.md#the-nodes)):
 
 | Group | Node | What it does |
 |---|---|---|
@@ -713,16 +808,16 @@ expressions, Code, HTTP, credentials, limits and recipes) is in [`fluxos.md`](fl
 | | **Agente parou** | an agent became free, stopped at a question or exited |
 | | **Relógio** | every N minutes (at least 2), every day or every week |
 | | **Manual** | the **Rodar fluxo** button |
-| Orkester | **Recado** | sends a message to an agent (or to the coordinator, if the space has one), through the inbox |
+| Orkester | **Recado** | sends a message to an agent, through the inbox: the space's **coordinator** (if it has one) or the **agent with the role…** you pick (see the [guide](fluxos.md#who-receives-an-agent-or-a-role)) |
 | | **Tarefa** | creates a task in the Kanban (in the delegate column, it delivers) |
 | | **Comando no shell** | types a fixed command in a shell card of the space. **Sensitive** |
 | | **Avisar** | a notice to you, in the window corner or in a Windows notification |
 | | **Consultar o Orkester** | reads tasks, columns, agents, cards, floors, the space, flows or runs **of this space**, one ficha per item. Read only |
 | Logic | **Se** | splits the items into true and false, by conditions |
 | | **Definir campos** | sets or replaces fields on the items |
-| Outside Orkester | **Código** | isolated JavaScript, no disk and no network, 5 seconds. **Sensitive** |
+| Outside Orkester | **Código** | isolated JavaScript, no disk and no network, 5 seconds of run time. **Sensitive** |
 | | **HTTP** | calls an API on the internet, with the key of an API from Conexões › APIs if needed (the **API** field lists only the ones that cover the URL's host; **Criar API** opens the form with the host already filled in). With a "só lê" (read only) API, a writing method is flagged on screen and refused before it goes out. **Sensitive** |
-| | **Ferramenta MCP** | calls a tool of a server in Conexões › MCP › Servidores de fora: pick the server and the tool, and the fields come from its schema (1.9.7). A tool that changed is blocked until you review it. **Sensitive** |
+| | **Ferramenta MCP** | calls a tool of a server in Conexões › MCPs › Servidores de fora: pick the server and the tool, and the fields come from its schema (1.9.7). A tool that changed is blocked until you review it. **Sensitive** |
 
 **Turning on**. With the switch in the list or in the editor. It needs at least one trigger and no card or column "a
 escolher". A flow with a **sensitive** node (Code, HTTP, MCP tool or Shell command) first opens a confirmation showing
@@ -744,7 +839,7 @@ no addresses and turned off. More in the [guide](fluxos.md#the-http-node-and-the
 **Rodar fluxo** (run flow). Runs what is **saved**, once, now, entering through the **Manual** trigger (without one,
 the button says it is missing). It works with the flow turned off. With a sensitive node not yet approved, it opens the
 confirmation with those nodes and the button **Aprovar e rodar uma vez** (approve and run once): it runs now and
-approves the nodes, but does **not** turn the flow on. The run opens by itself on the drawing.
+approves the nodes, but does **not** turn the flow on. While no sensitive node changes, the next **Rodar fluxo** runs straight away, with no new confirmation (a flow that is off and has a permitted local-network address asks again on each run). The run opens by itself on the drawing.
 
 **Execuções** (runs; the tab at the top of the editor). The flow's last 50, newest first: the result (**ok**, **erro**,
 **barrado: laço**, **barrado: excesso**, **sem destino**), when, how long, what fired it (the trigger or Rodar fluxo)
@@ -777,7 +872,7 @@ left, four sections: **Geral** (general), **Aparência** (appearance), **Conexõ
 
 - **Sobre** (about): the Orkester version and those of Electron and Chromium.
 - **Onde ficam os dados** (where the data lives): the **Pasta de dados** (data folder) and the **Registro (log)**
-  (one `.jsonl` a day with `ork` commands, notes, deliveries and routines), each with **Abrir pasta**.
+  (one `.jsonl` a day with these `ork` commands: abrir, pedir, entregar, fechar, limpar, passar, sair and teclas; plus the inbox entries (`caixa-*`) and routine sends), each with **Abrir pasta**.
 - **Quadro**: **Linhas entre o agente e os visores dele** (lines between an agent and its viewers; the
   same option as "Mostrar as linhas até os visores").
 - **Aparência**: the theme in use and **Mudar o tema e a cor de destaque**.
@@ -807,43 +902,37 @@ Up to 50 themes and 30 plugins; `.css` file up to 64 KB.
 
 ### Conexões
 
-[//]: # "paginas/conexoes/Conexoes.tsx, paginas/conexoes/Credenciais.tsx, shared/chaves.ts, shared/ferramentasMcp.ts, shared/fluxos/credenciais.ts, main/portais.ts"
+[//]: # "paginas/conexoes/Conexoes.tsx, paginas/conexoes/Credenciais.tsx, paginas/conexoes/ServidoresDeFora.tsx, shared/chaves.ts, shared/ferramentasMcp.ts, shared/fluxos/credenciais.ts, main/portais.ts"
 
-What ties Orkester to what is outside it, in five tabs: **Chaves**, **MCP**, **Páginas**, **APIs** (it was
-**Credenciais** up to 1.9.6) and **Portais**.
+What ties Orkester to what is outside it. Since 1.9.9 the six tabs sit in **two groups**, with the group's name above
+each row:
+
+| Group | Tabs | The question the group answers |
+|---|---|---|
+| **Quem usa o Orkester** (who uses Orkester) | **Chaves** · **MCP do Orkester** · **Páginas** | who from outside gets into Orkester, and with which key |
+| **O que o Orkester usa** (what Orkester uses) | **APIs** · **MCPs** · **Portais** | what Orkester calls or opens out there, with your login |
+
+Going back to Conexões opens the last tab you used (until you close the app). The first time it opens on **Chaves**.
+Up to 1.9.8 there was a single tab called **MCP**, with both things inside; now Orkester's own server is in **MCP do
+Orkester** and other people's servers are in **MCPs**.
+
+#### Quem usa o Orkester
 
 **Chaves** (keys): for an outside program (your Claude, Codex) to work on the canvas as you. Give it a name
 ("Claude Desktop", "notebook") → **Gerar chave**. The key appears **once** ("Copie agora", copy it now), with the
-configuration block ready in tabs (**Claude Code**, **Claude Desktop**, **.mcp.json**, **Codex**) and **Copiar**;
+configuration block ready in three tabs (**Claude Code**, **Claude Desktop / .mcp.json**, **Codex**) and **Copiar**;
 **Já copiei** closes. Under **Suas chaves**, each one shows whether it is in use, its beginning, the date and the
 last use, and **Revogar** (immediate, no way back). Up to 20 keys.
 
-**MCP**, in two parts:
-
-- **Ligar programas ao Orkester** (connect programs to Orkester): the step by step to connect your program (have a
-  key, choose where to paste, replace `COLE_AQUI_SUA_CHAVE` with the key) and **Baixar a lista (.md)** of the tools.
-- **Servidores de fora** (external servers, 1.9.7): the MCP servers Orkester uses in the flows' **Ferramenta MCP** node
-  and in the "+" pages where you tick the server. **Adicionar servidor** (stdio: the command, arguments, folder and
-  variables, each as text or as a **Segredo**, with **Criar segredo** right there; or http: the URL and a header from
-  an API of **APIs**, https only), **Importar do Claude Code** and **Importar de um arquivo…** (reads `mcpServers`;
-  what is secret becomes an encrypted credential; you tick which ones come in; a server with a key in its arguments or
-  URL is not offered, and the warning says where it is so you move it to an environment variable or a header). Each card shows the status, the full
-  command with the warning "roda no seu PC com os seus poderes" (runs on your PC with your powers), and the buttons
-  **Testar** (lists the tools: "diz que só lê", says it only reads, or, in red, "pode mudar coisas", may change
-  things), **Rever ferramentas mudadas** (shows when a tool changed: it stays blocked until you accept), **Editar**,
-  **Pausar / Religar** and **Remover**. An HTTP server that signs in through a login (ClickUp's) gets the **Precisa de
-  login (ainda não suportado)** badge.
-- **Segredos dos servidores** (server secrets, 1.9.7): the value of an environment variable a stdio server reads. It
-  has no domain and never goes in a header or an HTTP request. **Guardar o valor de uma variável de ambiente** (save the
-  value of an environment variable) opens the form; each secret has the same card as the APIs (**Trocar o valor**,
-  **Editar**, **Apagar**, which asks `Apagar o segredo "Nome"?` and lists the servers that use it); the form's button
-  is **Guardar o segredo** (save the secret). The server cites the secret by id, so renaming does not break it. Same vault and same file
-  as the APIs; up to 1.9.6 it showed in the Credenciais tab.
-
-Details in [`mcp.md`](mcp.md) (both parts).
+**MCP do Orkester**: Orkester's **own** MCP server, and only it (other people's servers are in **MCPs**). The
+**Ligar programas ao Orkester** (connect programs to Orkester) part gives the step by step to connect your program
+(have a key, choose where to paste, replace `COLE_AQUI_SUA_CHAVE` with the key) and, under **Ferramentas**, the
+**Baixar a lista (.md)** button for everything the MCP can do. Details in [`mcp.md`](mcp.md).
 
 **Páginas**: the master switch **Ligar páginas próprias (experimental)**, **Adicionar página…** and one card per
 installed page (see [Own pages](#own-pages-)).
+
+#### O que o Orkester usa
 
 **APIs** (it was **Credenciais** up to 1.9.6): the key of each API that [own pages](#own-pages-), the **HTTP** node of
 the [flows](#the-fluxos-page) and the header of an http MCP server use without the value showing. Pages and flows call
@@ -864,10 +953,34 @@ for good, and the dialog lists who uses it ("Nada usa agora.", or the flows, pag
 their next request fails), with **Apagar assim mesmo** (delete anyway) when something uses it. If it cannot check who
 uses it, it does not delete. You can also create an API without coming here: the **Criar
 API** button is in a page's acceptance and in the HTTP node, with the domain already filled in. The MCP servers'
-secrets (environment variables) live in the **MCP** tab. They work in every space, only go over https and only to the
+secrets (environment variables) live in the **MCPs** tab, under **Segredos dos servidores**, not here.
+They work in every space, only go over https and only to the
 domains you marked, and are encrypted by the Windows vault; without the vault the tab is **Só leitura** (read-only) and
 saves nothing. The value never comes back to the screen, nor to `ork`, MCP or the Code node. Up to 100 (APIs and
 secrets added up). Details in the [flows guide](fluxos.md#credentials).
+
+**MCPs**, in two parts:
+
+- **Servidores de fora** (external servers, 1.9.7): the MCP servers Orkester uses in the flows' **Ferramenta MCP** node
+  and in the "+" pages where you tick the server. **Adicionar servidor** (stdio: the command, arguments, folder and
+  variables, each as text or as a **Segredo**, with **Criar segredo** right there; or http: the URL and a header from
+  an API of **APIs**, https only), **Importar do Claude Code** and **Importar de um arquivo…** (reads `mcpServers`;
+  what is secret becomes an encrypted credential; you tick which ones come in; a server with a key in its arguments or
+  URL is not offered, and the warning says where it is so you move it to an environment variable or a header). Each card shows the status, the full
+  command with the badge `roda no seu PC` (runs on your PC; the hover tip says the full sentence, "Roda no seu PC com os seus poderes: …"), and the buttons
+  **Testar** (lists the tools: "diz que só lê", says it only reads, or, in red, "pode mudar coisas", may change
+  things), **Rever ferramentas mudadas** (shows when a tool changed: it stays blocked until you accept), **Editar**,
+  **Pausar / Religar** and **Remover**. An HTTP server that signs in through a login (ClickUp's) gets the **Precisa de
+  login (ainda não suportado)** badge.
+- **Segredos dos servidores** (server secrets, 1.9.7; since 1.9.9 inside the **MCPs** tab, below the servers): the value
+  of an environment variable a stdio server reads. It has no domain and never goes in a header or an HTTP request.
+  **Guardar um segredo** (save a secret) opens the form; each secret has the same card as the APIs (**Trocar o valor**,
+  **Editar**, **Apagar**, which asks `Apagar o segredo "Nome"?` and lists the servers that use it); the form's button
+  is **Guardar o segredo**. The server cites the secret by id, so renaming does not break it. Same vault and same file
+  as the APIs; the **APIs** tab does not list secrets (up to 1.9.6 they showed in the Credenciais tab).
+
+Details in [`mcp.md`](mcp.md#external-servers). The app's own messages that send you here (the paused server, the
+tool that changed, the server that needs login) say **Conexões › MCPs**.
 
 **Portais**: the stored sign-in of the portal cards' browser ("Login guardado" or "Sem login", on how many sites)
 and **Limpar login**. The cookie values never appear.
@@ -896,7 +1009,7 @@ building one is in [`paginas.md`](paginas.md)**, and also inside the app: **+** 
 - **APIs and MCPs the page sees (1.9.7)**: you decide, not the manifest. The acceptance has two
   sections: **APIs que esta página enxerga** (all your APIs from Conexões › APIs, one box each; ticked, **também
   escreve**, also writes, shows in red, only if the API "lê e escreve"; with no API, **Criar API** with the domain
-  already filled in) and **MCPs que esta página enxerga** (the servers of Conexões › MCP, except the ones that need login; ticking one opens its tools,
+  already filled in) and **MCPs que esta página enxerga** (the servers of Conexões › MCPs, except the ones that need login; ticking one opens its tools,
   each with a box and the label "diz que só lê" or, in red, "pode mudar coisas", with **marcar as que dizem só ler** and
   **marcar todas**). The page's manifest only **suggests**: the API or server that serves it comes ticked, with "atende ao
   pedido "…" da página" (it serves the page's request "…"). A page with `rede` or `local` sees no API or MCP (the sections show
@@ -947,7 +1060,7 @@ How a team usually works:
   tells whoever asked with `[ork · aviso do Orkester]`.
 - An agent only reaches whoever is linked to it (link or band) or whoever it opened.
 
-The full reference, with the thirty or so verbs, is in [`ork.md`](ork.md).
+The full reference, with the 37 verbs, is in [`ork.md`](ork.md).
 
 ## Connecting your own Claude from outside (MCP)
 
@@ -955,7 +1068,7 @@ The full reference, with the thirty or so verbs, is in [`ork.md`](ork.md).
 Desktop, Codex), generate a key in Configurações › Conexões › **Chaves** and paste the block the app gives you. The client can then
 read the canvas, open agents, raise scores, switch models, work on the Kanban and the flows, as if it were you (a flow with
 Code, HTTP, an MCP tool or a command only you turn on, on the page). Orkester needs to be open. Everything in
-[`mcp.md`](mcp.md). The other way round (Orkester using someone else's MCP server) is in [Conexões](#conexões), **MCP**
+[`mcp.md`](mcp.md). The other way round (Orkester using someone else's MCP server) is in [Conexões](#conexões), **MCPs**
 tab, **Servidores de fora** part.
 
 ## Where the data lives
@@ -973,17 +1086,17 @@ does not delete it.
 | Kanban | `espacos/<id>/kanban.json` |
 | the space's flows (one `.json` per flow, plus `indice.json` with folders and order) | `espacos/<id>/fluxos/` |
 | flow runs (the last 50 of each) | `espacos/<id>/fluxos/execucoes/` |
-| APIs and MCP servers' secrets (from Conexões › APIs and › MCP; each value encrypted by the Windows vault) | `credenciais.json` |
+| APIs and MCP servers' secrets (from Conexões › APIs and › MCPs; each value encrypted by the Windows vault) | `credenciais.json` |
 | external MCP servers (credential ids only, no value) | `mcp-servidores.json` |
 | key of the seal that approves sensitive nodes (encrypted) | `fluxos-selo.json` |
-| presets, roles, scores, theme base and accent, the Leitor's pinned folders | `preferencias.json` |
+| presets, roles, scores, theme base and accent, the Leitor's folders and recents | `preferencias.json` |
 | your themes and CSS plugins | `temas.json` |
 | MCP keys (fingerprint only) | `chaves.json` |
 | windows of the last session | `janelas.json` |
 | floor folders | `andares/` |
 | the portals' browser profile | `navegador/` |
 | own pages and their data | `paginas/`, `paginas.json`, `paginas-dados/` |
-| log: `ork` commands, notes, deliveries and routines | `registro/AAAA-MM-DD.jsonl` |
+| log: `ork` abrir, pedir, entregar, fechar, limpar, passar, sair, teclas; inbox entries (`caixa-*`); routine sends | `registro/AAAA-MM-DD.jsonl` |
 | your own model list (optional) | `modelos.json` |
 
 Unreadable files are not deleted: the app keeps a `.ruim` copy beside them before writing again.
@@ -999,8 +1112,8 @@ Unreadable files are not deleted: the app keeps a `.ruim` copy beside them befor
   the badge persists? Click it.
 - **"⚠ pedido?" in the header.** The first request may not have gone out. Read the screen before repeating. If the
   text says it is written in the field and went into the inbox, do not repeat: the app presses Enter when it is safe.
-- **"Saiu à mão" in a delivery.** The request left the field without the app's Enter, probably because someone pressed
-  Enter by hand. Read the screen with `ork ver` to see if it went.
+- **"Saiu à mão" in a delivery.** The request left the field without the app's Enter: probably someone pressed
+  Enter by hand, or erased the text. Read the screen with `ork ver` to see if it went.
 - **An agent cannot talk to another.** The link (or the band) is missing. Draw one, or open the second one with the
   first one's `ork abrir`.
 - **`ork` answers that it is not in the app.** It only runs in an Orkester terminal (`ORK_PIPE` exists). In Git
@@ -1015,11 +1128,15 @@ Unreadable files are not deleted: the app keeps a `.ruim` copy beside them befor
 - **I cannot drop on the delegate column.** Open a Claude or Codex agent with the coordinator's function in the space, or use **Entregar a…** in the task.
 - **The space does not open in this window.** It is already open in another one; the app takes you to it.
 - **"Juntar ao principal" refused.** Commit (or discard) the changes on the floor and on the ground floor, and
-  check that the ground floor is on a branch.
+  check that the ground floor is on a branch. If the message mentions an open terminal on the floor, close its
+  terminals and repeat. If the Juntar finished but the floor's folder was left behind, use **Apagar andar…** on it.
 - **A portal site asks for a passkey or an extension.** Use **Abrir esta aba na janela do Chrome**, sign in, and
   bring it back.
-- **The Leitor does not accept the folder.** A network folder, the root of a drive or the whole user folder are not
-  allowed; pin a subfolder.
+- **The Leitor does not accept the folder.** A network folder does not go in (for a network file, use **Abrir
+  arquivo…**). The root of a drive (`C:\`) and what sits above your user folder (`C:\Users`) go in **if you confirm**
+  the Windows question; if you cancelled, add it again and answer **Usar esta pasta**.
+- **"Cartão não gravado: a pasta … é ampla" (or "está na rede").** You cancelled the question for a wide or network
+  folder and the card left the canvas. Create the card again and answer **Usar esta pasta**, or pick another folder.
 - **An own page does not load.** The frame gives the reason and offers **Rever**, **Religar** or **Recarregar**. See
   [`paginas.md`](paginas.md#debugging).
 - **The terminal shows "fora da tela".** That is on purpose: the process continues; bring the screen back to it.

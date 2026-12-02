@@ -3,39 +3,49 @@ import type { Destaque } from '../../../shared/temas'
 import { type AvisoJanelas, type ResultadoDoPrimeiroPedido } from '../../../shared/api'
 import { pedidoParaDigitarAgora } from '../../../shared/pedidoPendente'
 import { aplicarPartitura, MAX_PARTITURAS, partituraDe } from '../../../shared/quadro/partituras'
+import { contarAntesDeTrocar, manterPastaDoEspaco, recusaDaTroca, trocarPastaNoEspaco, type AntesDeTrocarPasta } from '../../../shared/trocarPasta'
 import { podeSairAgora } from '../casca/paginas'
+import { avisar } from '../ui/Perguntas'
 import { irParaAndar } from './andares'
 import { atenderAgente } from './caixa'
 import { agora, novoId } from './nos'
-import { cancelarSalvamentoPendente, definir, estado, mudarEspaco, mudarPlano, NADA, planoAtual, registrarHistorico, salvando, salvarAgora, type StatusDoAviso, zerarHistorico } from './nucleo'
+import { aplicarRecusas, linhaDasRecusas } from '../../../shared/cartoesRecusados'
+import { cancelarSalvamentoPendente, definir, estado, mostrarAvisoNoQuadro, mudarEspaco, mudarPlano, NADA, planoAtual, registrarHistorico, salvando, salvarAgora, type StatusDoAviso, zerarHistorico } from './nucleo'
 import { anotarDisparo, aplicarPausa } from './rotinas'
 import { anotarSessoes } from './terminais'
+import { carregarEAnunciar } from '../../../shared/janelaPronta'
 
 // ---------- início e espaços ----------
 
 export async function iniciar(): Promise<void> {
   window.ork.janelas.aoAvisar(receberAviso)
   window.ork.terminal.aoDescobrirSessao((id, sessao) => anotarSessoes({ [id]: sessao }))
-  window.ork.agentes.aoPedir(atenderAgente)
+  // M-ORK-06 (1.9.9): o atendente é instalado já, mas a janela só se anuncia "pronta" ao main DEPOIS de carregar o
+  // espaço (`carregarEAnunciar` abaixo). Assim um `ork abrir --espaco X` com X sem janela espera dentro do `abrirJanelaPronta`
+  // (prazo limpo: "não ficou pronta em N s; nada foi feito") e nenhum pedido fica segurado aqui para rodar depois
+  // do prazo de quem pediu (revisão V1, item 2).
+  window.ork.agentes.aoPedir((pedido) => atenderAgente(pedido))
   window.ork.rotinas.aoAcontecer(anotarDisparo)
   window.ork.panorama.aoPausar(aplicarPausa)
-  const [preferencias, janela, espacos, inicio] = await Promise.all([
-    window.ork.dados.carregarPreferencias(),
-    window.ork.dados.carregarEstado(),
-    window.ork.dados.listarEspacos(),
-    window.ork.janelas.inicio()
-  ])
-  definir({
-    preferencias,
-    espacos,
-    lateralAberta: janela.lateralAberta,
-    emOutrasJanelas: inicio.abertosEmOutras,
-    explorador: { aberto: janela.explorador?.aberto ?? false, raizes: janela.explorador?.raizes ?? [], expandidas: [] }
-  })
-  // o espaço pedido para esta janela; senão o último usado, se estiver livre; senão o primeiro livre
-  const livre = (id: string | null): boolean => !!id && espacos.some((e) => e.id === id) && !inicio.abertosEmOutras.includes(id)
-  const ativo = [inicio.espacoId, janela.espacoAtivo, ...espacos.map((e) => e.id)].find(livre)
-  if (ativo) await abrirEspaco(ativo)
+  await carregarEAnunciar(async () => {
+    const [preferencias, janela, espacos, inicio] = await Promise.all([
+      window.ork.dados.carregarPreferencias(),
+      window.ork.dados.carregarEstado(),
+      window.ork.dados.listarEspacos(),
+      window.ork.janelas.inicio()
+    ])
+    definir({
+      preferencias,
+      espacos,
+      lateralAberta: janela.lateralAberta,
+      emOutrasJanelas: inicio.abertosEmOutras,
+      explorador: { aberto: janela.explorador?.aberto ?? false, raizes: janela.explorador?.raizes ?? [], expandidas: [] }
+    })
+    // o espaço pedido para esta janela; senão o último usado, se estiver livre; senão o primeiro livre
+    const livre = (id: string | null): boolean => !!id && espacos.some((e) => e.id === id) && !inicio.abertosEmOutras.includes(id)
+    const ativo = [inicio.espacoId, janela.espacoAtivo, ...espacos.map((e) => e.id)].find(livre)
+    if (ativo) await abrirEspaco(ativo)
+  }, () => window.ork.agentes.pronta())
   definir({ carregado: true })
 }
 
@@ -52,7 +62,16 @@ function receberAviso(aviso: AvisoJanelas): void {
       definir({ emOutrasJanelas: aviso.ids })
       return
     case 'renomear':
-      if (estado.espaco?.id === aviso.espacoId) void renomearEspaco(aviso.espacoId, aviso.nome)
+      if (estado.espaco?.id !== aviso.espacoId) return
+      if (aviso.nome) void renomearEspaco(aviso.espacoId, aviso.nome)
+      if (aviso.pasta) void trocarPastaDoEspaco(aviso.espacoId, aviso.pasta)
+      return
+    case 'cartoes-recusados':
+      // C1: o main não gravou esses cartões com a pasta ampla recusada; a tela fica igual ao disco (sem desfazer)
+      if (estado.espaco?.id !== aviso.espacoId || !aviso.recusas.length) return
+      mudarEspaco((e) => aplicarRecusas(e, aviso.recusas), false)
+      definir({ selecao: { ...estado.selecao, nos: estado.selecao.nos.filter((id) => !aviso.recusas.some((r) => r.noId === id && r.tipo === 'pasta' && !r.volta)) } })
+      mostrarAvisoNoQuadro(linhaDasRecusas(aviso.recusas))
       return
     case 'preferencias':
       void window.ork.dados.carregarPreferencias().then((preferencias) => definir({ preferencias }))
@@ -118,6 +137,37 @@ export async function renomearEspaco(id: string, nome: string): Promise<void> {
   }
   // aberto em outra janela ou fechado: o processo principal cuida (e avisa todas as janelas)
   await window.ork.dados.renomearEspaco(id, limpo)
+}
+
+// ---------- pasta do espaço (1.9.9) ----------
+
+/** O que conta antes de `Trocar a pasta…`: o espaço aberto aqui, pela janela (o disco pode estar atrasado); os outros, pelo disco. */
+export async function antesDeTrocarPasta(id: string): Promise<AntesDeTrocarPasta> {
+  return estado.espaco?.id === id ? contarAntesDeTrocar(estado.espaco) : window.ork.dados.antesDeTrocarPasta(id)
+}
+
+/**
+ * Troca a pasta pelo caminho do Renomear: aberto aqui, a janela muda e grava (o salvamento automático não desfaz);
+ * aberto em outra janela ou fechado, o principal cuida (e avisa todas). Quem pergunta antes é o menu.
+ */
+export async function trocarPastaDoEspaco(id: string, nova: string): Promise<void> {
+  if (estado.espaco?.id === id) {
+    // a janela dona pode ter andares que o disco (e a janela que pediu) ainda não viram: recusa dizendo o motivo
+    const recusa = recusaDaTroca(contarAntesDeTrocar(estado.espaco))
+    if (recusa) return avisar('Trocar a pasta', recusa)
+    mudarEspaco((e) => trocarPastaNoEspaco(e, nova), false)
+    definir({ espacos: estado.espacos.map((r) => (r.id === id ? { ...r, pasta: nova } : r)) })
+    await salvarAgora()
+    return
+  }
+  await window.ork.dados.renomearEspaco(id, '', nova)
+}
+
+/** 1ª abertura, `Usar <pasta>`: fica a pasta de agora e a pergunta não volta. */
+export async function manterPastaDoEspacoAberto(): Promise<void> {
+  if (!estado.espaco?.escolherPasta) return
+  mudarEspaco(manterPastaDoEspaco, false)
+  await salvarAgora()
 }
 
 /** Apaga o espaço do app. Se era o aberto, abre outro (ou fica vazio). */

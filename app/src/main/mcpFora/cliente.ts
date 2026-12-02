@@ -265,8 +265,9 @@ export class ClienteMcpFora {
 
   // ------------------------------------------------------------ público
 
-  async ferramentas(id: string): Promise<FerramentaMcp[]> {
-    return this.usar(id, (c) => this.listar(c))
+  /** `fresca`: pede `tools/list` de novo mesmo com o servidor vivo (o "Testar" de Conexões, CF-26). */
+  async ferramentas(id: string, fresca = false): Promise<FerramentaMcp[]> {
+    return this.usar(id, (c) => this.listar(c, fresca))
   }
 
   async chamar(id: string, ferramenta: string, argumentos: Record<string, unknown> = {}, opcoes: OpcoesDaChamada = {}): Promise<ResultadoMcp> {
@@ -467,7 +468,7 @@ export class ClienteMcpFora {
     const existente = this.conexoes.get(id)
     if (existente) return existente
     if (this.pausados.has(id)) {
-      return Promise.reject(new ErroMcpFora('pausado', 'o servidor caiu 3 vezes em 10 minutos e está pausado: retome em Conexões › MCP'))
+      return Promise.reject(new ErroMcpFora('pausado', 'o servidor caiu 3 vezes em 10 minutos e está pausado: retome em Conexões › MCPs'))
     }
     const p = this.subir(id)
     this.conexoes.set(id, p)

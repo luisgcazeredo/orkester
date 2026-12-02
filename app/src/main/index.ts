@@ -1,7 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, type Rectangle } from 'electron'
+import { statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { CANAIS_APP } from '../shared/api'
+import { CANAIS_APP, CANAIS_LEITOR } from '../shared/api'
+import { mdsDoArgv } from './abrirCom'
 import { lerRespostaAoFechar, perguntaAoFechar, type Fechamento } from './fecharJanela'
 import { registrarAndares } from './andares'
 import { pararRotinas, registrarRotinas } from './rotinas'
@@ -18,7 +20,7 @@ import { registrarPortais } from './portais'
 import { registrarTemas } from './temas'
 import { registrarKanban } from './kanban'
 import { registrarCodigo } from './codigo'
-import { registrarLeitor } from './leitor'
+import { concederArquivo, registrarLeitor } from './leitor'
 import { registrarComandos } from './comandos'
 import { fecharCano } from './cano'
 import { fecharCorreio } from './correio'
@@ -47,6 +49,16 @@ const medindo = process.argv.includes('--medir')
 // (outra pasta de dados = outro perfil do Chromium = outra trava de instância e outro pipe), então convive com o
 // Orkester instalado. Só muda a janela: título "PRÉVIA" e abrir maximizada na tela que não é a principal.
 const previa = process.env.ORK_PREVIA === '1'
+// Bancada da verificação de fora (scripts/bancada.mjs): a prévia com a depuração remota do Chromium aberta, para um
+// script mexer na tela. Só liga com as TRÊS condições juntas: ORK_PREVIA=1, ORK_CDP com uma porta válida e app NÃO
+// empacotado, e sempre em 127.0.0.1. O instalado nunca passa daqui (isPackaged), e o ambiente sozinho não basta.
+const portaCdp = Number(process.env.ORK_CDP)
+if (previa && !app.isPackaged && Number.isInteger(portaCdp) && portaCdp >= 1024 && portaCdp <= 65535) {
+  app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+  app.commandLine.appendSwitch('remote-debugging-port', String(portaCdp))
+}
+// O que vai antes do " · Orkester" no título da janela da prévia (`previa.mjs --titulo`); a bancada usa VERIFICAÇÃO.
+const tituloDaPrevia = (process.env.ORK_TITULO ?? '').trim().slice(0, 30) || 'PRÉVIA'
 // No autoteste a janela pode ficar atrás de outras; sem isto o Windows para de desenhá-la e o print sai velho.
 if (autoteste) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 // E o autoteste usa um perfil do Chromium só dele: com o app instalado aberto, os dois disputavam o mesmo
@@ -145,7 +157,7 @@ function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectan
     ...posicao,
     minWidth: 640,
     minHeight: 420,
-    title: previa ? 'PRÉVIA · Orkester' : 'Orkester',
+    title: previa ? `${tituloDaPrevia} · Orkester` : 'Orkester',
     // instalado, o ícone vem do próprio .exe
     icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#1E1E1E',
@@ -171,7 +183,7 @@ function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectan
   if (previa) {
     janela.on('page-title-updated', (evento, titulo) => {
       evento.preventDefault()
-      janela.setTitle(`PRÉVIA · ${titulo}`)
+      janela.setTitle(`${tituloDaPrevia} · ${titulo}`)
     })
   }
   const idConteudo = janela.webContents.id
@@ -307,21 +319,67 @@ registrarEsquemas()
 // Sem o menu padrão do Electron: os atalhos dele (zoom da página, recarregar) brigam com os do quadro.
 Menu.setApplicationMenu(null)
 
+// ---- "Abrir com" do Windows (1.9.9 T4): um .md na linha de comando abre no Leitor ----
+// O instalador só põe o Orkester na lista "Abrir com" (build/abrir-com.nsh), sem tomar o padrão do .md. O caminho
+// chega no argv da 1ª abertura e no `second-instance` das outras; `mdsDoArgv` (abrirCom.ts) só deixa passar .md
+// absoluto que existe, e `concederArquivo` (leitor.ts) confere o caminho real e o põe nos Recentes.
+
+/** A janela do app que esteve em foco por último: é ela que recebe o arquivo quando há várias. */
+let ultimaEmFoco: BrowserWindow | null = null
+app.on('browser-window-focus', (_evento, janela) => {
+  if (janelasDoApp.has(janela)) ultimaEmFoco = janela
+})
+
+function janelaDoPedido(): BrowserWindow | undefined {
+  if (ultimaEmFoco && !ultimaEmFoco.isDestroyed() && janelasDoApp.has(ultimaEmFoco)) return ultimaEmFoco
+  return [...janelasDoApp].at(-1)
+}
+
+const ehArquivo = (caminho: string): boolean => {
+  try {
+    return statSync(caminho).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** Concede cada arquivo e pede à janela que o abra no Leitor; se ela ainda está carregando, espera (o preload guarda). */
+function abrirNoLeitorDaJanela(janela: BrowserWindow | undefined, arquivos: string[]): void {
+  if (!janela || arquivos.length === 0) return
+  const conteudo = janela.webContents
+  for (const caminho of arquivos) {
+    const r = concederArquivo(caminho)
+    if ('erro' in r) {
+      console.warn(`[abrir com] ${r.erro} ${JSON.stringify(caminho)}`)
+      continue
+    }
+    const enviar = (): void => {
+      if (!conteudo.isDestroyed()) conteudo.send(CANAIS_LEITOR.pedirAbrir, r.caminho)
+    }
+    if (conteudo.isLoading() || !conteudo.getURL()) conteudo.once('did-finish-load', enviar)
+    else enviar()
+  }
+}
+
 // Um processo só: abrir o atalho de novo traz a janela que já está aberta (mais janelas: Ctrl+Shift+N).
 if (!autoteste && !medindo && !app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_evento, argv) => {
+    const arquivos = autoteste || medindo ? [] : mdsDoArgv(argv, ehArquivo)
     // só na bandeja (sem janela do app): o atalho reabre a sessão, como o "Abrir" do ícone
     if (janelasDoApp.size === 0) {
-      if (bandeja?.ativa() && !bandeja.saindo()) abrirAsJanelasDaSessao()
+      if (!bandeja?.ativa() || bandeja.saindo()) return
+      abrirAsJanelasDaSessao()
+      abrirNoLeitorDaJanela(janelaDoPedido(), arquivos)
       return
     }
-    const janela = [...janelasDoApp][0]
+    const janela = arquivos.length ? janelaDoPedido() : [...janelasDoApp][0]
     if (janela) {
       if (janela.isMinimized()) janela.restore()
       janela.focus()
     }
+    abrirNoLeitorDaJanela(janela, arquivos)
   })
 
   app.whenReady().then(() => {
@@ -369,7 +427,11 @@ if (!autoteste && !medindo && !app.requestSingleInstanceLock()) {
     registrarPaginas()
     quandoApagarEspaco(encerrarDoEspaco)
     if (medindo) void rodarMedicao()
-    else abrirAsJanelasDaSessao()
+    else {
+      abrirAsJanelasDaSessao()
+      // "Abrir com" com o app fechado: o arquivo veio no argv desta abertura
+      if (!autoteste) abrirNoLeitorDaJanela(janelaDoPedido(), mdsDoArgv(process.argv.slice(1), ehArquivo))
+    }
   })
 }
 
@@ -411,8 +473,10 @@ function sairDoApp(): void {
   pararRotinas()
   pararFluxos()
   encerrarTodos()
-  // os servidores MCP de fora depois dos agentes. É síncrono, mas com prazo (Revisão C, R1): um taskkill em lote e,
-  // só se precisar, uma lista do sistema (2,5 s, N2); o pior caso fica em 4,5 s, dentro do prazo duro acima
+  // os servidores MCP de fora depois dos agentes. É síncrono, com prazo (Revisão C, R1): um taskkill em lote e, só se
+  // precisar, uma lista do sistema (2,5 s, N2). Pior caso 4,5 s (`PIOR_CASO_NA_SAIDA_MS`), menos que os 5 s do prazo duro,
+  // mas a chamada trava o processo e o timer de cima só dispara depois dela: no caminho anormal a janela congela até
+  // 4,5 s e o `encerrarNavegador` abaixo fica só com o que sobrar dos 5 s
   registroMcpFora.encerrarTudoJa()
   // o Chrome do app fecha direito antes (sem o aviso de "não foi fechado corretamente" na próxima vez)
   void encerrarNavegador().finally(() => app.quit())

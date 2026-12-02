@@ -1,18 +1,44 @@
 import { ipcMain } from 'electron'
 import { createServer } from 'node:net'
-import { CANAIS, CANAIS_AGENTES, CANAIS_CHAVES, primeiroPedidoDoCartao, type ResultadoDoPrimeiroPedido, type RespostaAoAgente, type ResumoContextoTerminal } from '../shared/api'
+import { CANAIS, CANAIS_AGENTES, CANAIS_CHAVES, primeiroPedidoDoCartao, type MotivoNaoPronto, type ResultadoDoPrimeiroPedido, type RespostaAoAgente, type ResumoContextoTerminal } from '../shared/api'
 import type { ComandoDoMcp } from '../shared/chaves'
 import { donoDe } from './janelas'
 import { abrirCorreio } from './correio'
 import { registroDoEnvio } from './envio'
 import { esperarSessao, esquecerRascunho, sessaoPorId, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { PIPE, instalarComando, comandoDoMcp } from './instalarOrk'
-import { respostas, janelasProntas } from './quadroDoAgente'
+import { respostas, janelasProntas, esperar } from './quadroDoAgente'
+import { prontoDepoisDaPergunta, PRAZO_DA_PERGUNTA_DA_ABERTURA } from './respostaDaJanela'
 import { situacaoNaTela, contextoNaTela, aguardarPronto, digitarPedido, registrar, caixa, fecharCartoesDepoisDaResposta } from './espera'
 import { responderAoPedido, atender, publicarCano } from './cano'
 
 const MAX_PEDIDO = 512 * 1024
 const MAX_CONEXOES = 128
+
+/**
+ * A espera do primeiro pedido de um cartão da interface que abriu numa pergunta (1.9.9, U-obs2): a pergunta respondida
+ * (`prontoDepoisDaPergunta`, provada) e, como na caixa, ninguém escrevendo no cartão — quem respondeu pode já estar
+ * digitando nele, e colar por cima juntaria os dois textos. Tudo dentro do mesmo prazo.
+ */
+async function primeiroPedidoDepoisDaPergunta(s: Sessao): Promise<'pronto' | MotivoNaoPronto> {
+  const limite = Date.now() + PRAZO_DA_PERGUNTA_DA_ABERTURA
+  // 1.9.9 (A2): presa ao processo do começo; trocar o agente do cartão acaba a espera como `encerrado` (o pedido era do
+  // agente antigo e não vai ao novo; o cartão ganha o selo de "não digitado")
+  const geracao = s.geracao
+  const mesmoProcesso = (): boolean => s.geracao === geracao
+  const r = await prontoDepoisDaPergunta(() => aguardarPronto(s, 90_000, () => false), { prazoMs: PRAZO_DA_PERGUNTA_DA_ABERTURA, agora: Date.now, esperar, mesmoProcesso })
+  if (r === 'pergunta-sem-resposta') return 'confirmar'
+  if (r === 'trocado') return 'encerrado'
+  if (r !== 'pronto') return r as MotivoNaoPronto
+  for (let motivo = await caixa.motivoAgora(s.id); motivo; motivo = await caixa.motivoAgora(s.id)) {
+    if (motivo === 'encerrado' || !mesmoProcesso()) return 'encerrado'
+    if (Date.now() >= limite) return motivo === 'pergunta' ? 'confirmar' : 'tempo'
+    await esperar(1000)
+  }
+  return mesmoProcesso() ? 'pronto' : 'encerrado'
+}
+
+const comOuvinteDeFim = new WeakSet<object>()
 
 export function registrarComandos(): void {
   instalarComando()
@@ -21,8 +47,25 @@ export function registrarComandos(): void {
   ipcMain.on(CANAIS_AGENTES.pronta, (evento) => {
     janelasProntas.add(evento.sender.id)
     // Recarregar preserva o WebContents, mas derruba o atendente do renderer; até ele se anunciar de novo não enviamos pedidos.
-    evento.sender.once('did-start-loading', () => janelasProntas.delete(evento.sender.id))
-    evento.sender.once('destroyed', () => janelasProntas.delete(evento.sender.id))
+    const conteudo = evento.sender
+    // Ouvintes uma vez por WebContents: recarregar anuncia `pronta` de novo e não pode empilhar ouvintes (MaxListeners).
+    // O 'pronta' só cai quando a navegação do quadro principal é EFETIVADA (`did-navigate`: só o quadro principal, só outro
+    // documento, inclusive recarga) ou o renderer cai. Não vale `did-start-loading` (dispara também quando um subquadro,
+    // página '+' ou iframe, carrega: apagava o 'pronta' e todo `ork abrir` esperava 10 s e recusava) nem
+    // `did-start-navigation` (vem ANTES do `will-navigate`, que cancela soltar arquivo no quadro e `<a href>`: a página
+    // fica, não se anuncia de novo e a janela ficava sem 'pronta' para sempre). Ordem confirmada no cenário `janela-pronta`.
+    if (!comOuvinteDeFim.has(conteudo)) {
+      comOuvinteDeFim.add(conteudo)
+      const cair = (): void => void janelasProntas.delete(conteudo.id)
+      conteudo.on('did-navigate', cair)
+      // Página de erro efetivada (vite caído, index.html que não carrega) emite `did-fail-load`, não `did-navigate`.
+      // ERR_ABORTED (navegação cancelada) não emite `did-fail-load`: não derruba.
+      conteudo.on('did-fail-load', (_e, _codigo, _texto, _url, principal) => {
+        if (principal) cair()
+      })
+      conteudo.on('render-process-gone', cair)
+      conteudo.once('destroyed', cair)
+    }
   })
 
   /**
@@ -34,9 +77,12 @@ export function registrarComandos(): void {
       id,
       texto,
       acharSessao: (sid) => esperarSessao(sid, 5000),
-      // falhou em ficar pronto (pergunta de confiar na pasta, por exemplo): não digita nada, o cartão
-      // fica lá esperando o usuário — melhor do que escrever o papel no meio de um diálogo
+      // nunca digita no meio de um diálogo (pergunta de confiar na pasta, por exemplo)
       aguardarPronto: (s) => aguardarPronto(s, 90_000, () => false),
+      // 1.9.9 (U-obs2): parado numa pergunta, o pedido fica guardado até ela ser respondida (até 10 min); não deu, o
+      // cartão ganha o selo de "não digitado" (o aviso da interface), como antes
+      esperarAPergunta: (s) => primeiroPedidoDepoisDaPergunta(s),
+      aoGuardar: (s) => registrar(s, null, 'primeiro-pedido-guardado', 'parou numa pergunta; o primeiro pedido espera a resposta'),
       digitar: digitarPedido,
       // o chamador recebe o status; o registro e o log continuam, e nada é reenviado
       registrar: (s, r) => {

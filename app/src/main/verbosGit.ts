@@ -8,6 +8,8 @@
 //   `--no-ext-diff`/`--no-textconv` onde o git aceita: nada da config do repositório executa.
 // - Opções que gravam, leem arquivo de fora ou mudam de repositório são recusadas, também abreviadas (`--outp=`),
 //   com `=` ou coladas (`-Ox`). Caminho fora da pasta do cartão (`..`, absoluto, `:/`) é recusado.
+// - (1.9.9 R1) `--ignore-submodules=none|untracked` (e abreviações, com `=` ou espaço) é recusado: o `gitSeguro` passa
+//   `--ignore-submodules=all` no diff e no status, e o git não entra no submódulo nem roda a config dele.
 // - A saída volta com no máximo 200 KB, com aviso de corte.
 //
 // Sem `electron` de propósito: a prova roda em Node puro.
@@ -28,15 +30,16 @@ const PRAZO_MS = 20_000
 /**
  * Opções longas que gravam arquivo (`output`), leem arquivo de fora (`contents`, `*-file`, `*-from`, `orderfile`),
  * mudam de repositório ou de pasta (`git-dir`, `work-tree`, `no-index`) ou rodam programa (`ext-diff`, `textconv`,
- * `exec`). O git aceita abreviação única, então `--outp=` também é recusado.
+ * `exec`), ou entram em submódulo (`recurse-submodules`). O git aceita abreviação única, então `--outp=` também é
+ * recusado. (1.9.9) A comparação é com o nome inteiro ou com a abreviação dele: `--output-indicator-new` passa.
  */
 const LONGAS_PROIBIDAS = [
   'output', 'output-directory', 'ext-diff', 'textconv', 'git-dir', 'work-tree', 'exec', 'exec-path', 'no-index', 'contents',
   'ignore-revs-file', 'exclude-from', 'exclude-per-directory', 'orderfile', 'pathspec-from-file', 'upload-pack',
-  'receive-pack', 'config-env', 'namespace', 'super-prefix', 'open-files-in-pager', 'paginate'
+  'receive-pack', 'config-env', 'namespace', 'super-prefix', 'open-files-in-pager', 'paginate', 'recurse-submodules'
 ]
 /** Opções de verdade que são começo de uma proibida (o git não abrevia quando o nome é exato). */
-const LONGAS_EXATAS_PERMITIDAS = new Set(['text', 'exclude'])
+const LONGAS_EXATAS_PERMITIDAS = new Set(['text', 'exclude', 'ignore-rev'])
 /** `-c`/`-C` (config e pasta, como opção global; no log/diff, diff combinado e cópias) e `-O` (lê arquivo de ordem). */
 const CURTAS_PROIBIDAS = new Set(['c', 'C', 'O'])
 /** Curtas que levam valor colado: depois delas, o resto é valor (`-Sdois`, `-n5`). */
@@ -71,12 +74,27 @@ function saiDaPasta(pasta: string, arg: string): boolean {
   return temVolta(caminho) && !dentroDe(pasta, caminho)
 }
 
-function recusaDaLonga(arg: string): string | null {
-  const nome = arg.slice(2).split('=')[0].toLowerCase()
+/** `--ignore-submodules` com `none`/`untracked` manda o git calcular o estado do submódulo (roda git lá dentro, com a config dele). */
+const IGNORAR_SUBMODULO_QUE_ENTRA = new Set(['none', 'untracked'])
+const ehIgnorarSubmodulo = (nome: string): boolean => nome !== '' && 'ignore-submodules'.startsWith(nome)
+const RECUSA_IGNORAR_SUBMODULO = '--ignore-submodules=none|untracked não vale no ork git (entra no submódulo e roda com a config dele); use =all ou =dirty'
+
+function recusaDaLonga(arg: string, seguinte?: string): string | null {
+  const [nomeBruto, ...doValor] = arg.slice(2).split('=')
+  const nome = nomeBruto.toLowerCase()
   if (!nome) return null
+  // (1.9.9 R1) com `=` (`--ignore-submodules=none`, `--ignore-sub=untracked`) ou com espaço (`--ignore-submodules none`)
+  if (ehIgnorarSubmodulo(nome)) {
+    const valor = (doValor.length ? doValor.join('=') : (seguinte ?? '')).toLowerCase()
+    if (IGNORAR_SUBMODULO_QUE_ENTRA.has(valor)) return RECUSA_IGNORAR_SUBMODULO
+  }
   if (LONGAS_EXATAS_PERMITIDAS.has(nome)) return null
-  const proibida = LONGAS_PROIBIDAS.find((p) => p === nome || nome.startsWith(`${p}-`) || nome.startsWith(`${p}=`) || p.startsWith(nome))
-  return proibida ? `--${nome} não vale no ork git (grava arquivo, lê arquivo de fora, muda de repositório ou roda programa)` : null
+  // (1.9.9) `--submodule` (= `log`), `=log` e `=diff` rodam o git dentro do submódulo, com a config dele; só `=short` passa
+  if ('submodule'.startsWith(nome) && arg.slice(2).split('=')[1]?.toLowerCase() !== 'short') {
+    return `--${nome} não vale no ork git (entra no submódulo e roda com a config dele); use --submodule=short`
+  }
+  const proibida = LONGAS_PROIBIDAS.find((p) => p.startsWith(nome))
+  return proibida ? `--${nome} não vale no ork git (grava arquivo, lê arquivo de fora, muda de repositório, entra em submódulo ou roda programa)` : null
 }
 
 function recusaDaCurta(sub: SubcomandoGit, arg: string): string | null {
@@ -96,14 +114,14 @@ export function conferirPedidoGit(pasta: string, pedido: readonly string[]): { a
   const resto = pedido.slice(1)
   if (resto.length > MAX_ARGUMENTOS) return { erro: `no máximo ${MAX_ARGUMENTOS} argumentos` }
   let soCaminhos = false
-  for (const arg of resto) {
+  for (const [i, arg] of resto.entries()) {
     if (typeof arg !== 'string' || arg.length > MAX_TAMANHO_DO_ARGUMENTO || /[\0\r\n]/.test(arg)) return { erro: 'argumento inválido (uma linha, até 4 KB)' }
     if (!soCaminhos && arg === '--') {
       soCaminhos = true
       continue
     }
     if (!soCaminhos && arg.startsWith('--')) {
-      const recusa = recusaDaLonga(arg)
+      const recusa = recusaDaLonga(arg, resto[i + 1])
       if (recusa) return { erro: recusa }
       continue
     }

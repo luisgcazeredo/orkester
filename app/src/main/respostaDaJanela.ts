@@ -87,11 +87,26 @@ export interface DepoisDoAbrir<S> {
   pedido: (s: S, papel: string) => string
   registrar: (s: S, pedido: string) => void
   pronto: (s: S) => Promise<string>
-  /** o pedido na fila do cartão, de quem abriu: o `concluir` da caixa abre a pendência quando ele entra */
+  /**
+   * o pedido na fila do cartão, de quem abriu: o `concluir` da caixa abre a pendência quando ele entra. "Quem abriu" é
+   * resolvido NA HORA (1.9.9, A1: `quemAbriuAgora`), porque um `ork passar` durante a espera muda o dono do cartão
+   */
   enfileirarPedido: (s: S, texto: string) => void
-  /** um aviso do Orkester a quem abriu */
-  avisar: (texto: string) => void
+  /** um aviso do Orkester a quem abriu (o dono atual de `sobre`, se houver: ver `quemAbriuAgora`) */
+  avisar: (texto: string, sobre?: S) => void
+  /** o cartão foi fechado de propósito (`ork fechar`, botão): a espera que acaba por isso não avisa ninguém (A3) */
+  fechadoDeProposito?: (s: S) => boolean
   rodada: () => void
+}
+
+/**
+ * Quem responde agora pelo cartão que `abriu` abriu (1.9.9, A1). O `ork passar` muda o dono (`criadoPor`) dos cartões
+ * do antigo para o sucessor, mas uma espera de até 10 min guardava o id de quem abriu no começo: o pedido entrava com
+ * `de` = antigo (a entrega ia para um cartão fechado) e o aviso não chegava a ninguém. Vale o dono de agora, se ele
+ * ainda existe e não é o próprio cartão (passar o papel ao próprio filho tira o dono dele); senão, quem abriu.
+ */
+export function quemAbriuAgora(d: { abriu: string; cartao: string; dono: string | undefined; existe: (id: string) => boolean }): string {
+  return d.dono && d.dono !== d.cartao && d.existe(d.dono) ? d.dono : d.abriu
 }
 
 /**
@@ -113,14 +128,89 @@ export async function abertoDepoisDoPrazo<S>(r: RespostaDaJanela, d: DepoisDoAbr
   const pedido = d.pedido(novo, r.texto ?? '')
   d.registrar(novo, pedido)
   if (!pedido) return
-  const pronto = await d.pronto(novo)
-  if (pronto === 'pronto') d.enfileirarPedido(novo, pedido)
-  else {
+  await pedidoQuandoPronto(novo, pedido, d, 'abriu depois do prazo da janela')
+}
+
+/** Quanto o primeiro pedido espera alguém responder à pergunta da abertura (1.9.9, U-obs2) antes de quem abriu ser avisado. */
+export const PRAZO_DA_PERGUNTA_DA_ABERTURA = 10 * 60_000
+
+/**
+ * A espera de pronto de um cartão recém-aberto que **atravessa perguntas** (1.9.9, U-obs2): enquanto a leitura diz
+ * `confirmar` (diálogo no pé: confiar na pasta, servidores MCP, atualização…), alguém pode responder (`ork teclas`, o
+ * usuário), e ela lê de novo. Devolve a primeira leitura que não é pergunta (`pronto`, `encerrado`, `tempo`…), ou
+ * `pergunta-sem-resposta` passado o `prazoMs`. Genérica: não sabe o texto de pergunta nenhuma, só o estado.
+ */
+export async function prontoDepoisDaPergunta(
+  ler: () => Promise<string>,
+  p: {
+    prazoMs: number
+    agora: () => number
+    esperar: (ms: number) => Promise<void>
+    intervaloMs?: number
+    /**
+     * O cartão ainda roda o processo do começo da espera (1.9.9, A2: a geração da sessão). Trocar o agente do cartão
+     * reabre o processo no mesmo objeto e no mesmo instante, e a espera seguia com o agente novo: o pedido montado para
+     * o antigo era digitado nele. Mudou: `trocado`, e nada é digitado.
+     */
+    mesmoProcesso?: () => boolean
+  }
+): Promise<string> {
+  const desde = p.agora()
+  for (;;) {
+    if (p.mesmoProcesso && !p.mesmoProcesso()) return 'trocado'
+    const estado = await ler()
+    // a troca pode ter acontecido durante a leitura (que então leu o agente novo)
+    if (p.mesmoProcesso && !p.mesmoProcesso()) return 'trocado'
+    if (estado !== 'confirmar') return estado
+    if (p.agora() - desde >= p.prazoMs) return 'pergunta-sem-resposta'
+    await p.esperar(p.intervaloMs ?? 1000)
+  }
+}
+
+/**
+ * O primeiro pedido de um cartão recém-aberto que ainda não pode recebê-lo (1.9.8 janela lenta; 1.9.9 pergunta na
+ * abertura): espera `d.pronto` e põe o pedido na fila do cartão (a caixa digita, e o `concluir` dela abre a pendência
+ * de quem abriu). Não ficou pronto: quem abriu recebe um aviso com o começo do pedido. **Nunca some calado.**
+ */
+export async function pedidoQuandoPronto<S>(
+  novo: S,
+  pedido: string,
+  d: Pick<DepoisDoAbrir<S>, 'nome' | 'pronto' | 'enfileirarPedido' | 'avisar' | 'fechadoDeProposito' | 'rodada'>,
+  /** o que aconteceu na abertura, para o aviso: "abriu depois do prazo da janela", "abriu parado numa pergunta" */
+  oQue: string
+): Promise<void> {
+  // A4: nada aqui pode lançar para fora (quem chama faz `void`): o que lançar vira o aviso, e o pedido nunca some calado
+  let pronto: string
+  try {
+    pronto = await d.pronto(novo)
+    if (pronto === 'pronto') {
+      d.enfileirarPedido(novo, pedido)
+      d.rodada()
+      return
+    }
+  } catch (e) {
+    pronto = `erro: ${e instanceof Error ? e.message : String(e)}`
+  }
+  // A3: fechado de propósito (por quem abriu, pelo usuário) não é falha a avisar; a caixa faz o mesmo com a pendência
+  if (pronto === 'encerrado' && d.fechadoDeProposito?.(novo)) return
+  try {
     const nome = d.nome(novo)
     const comeco = pedido.length > 160 ? `${pedido.slice(0, 160)}…` : pedido
+    const porque =
+      pronto === 'pergunta-sem-resposta'
+        ? `ficou ${Math.round(PRAZO_DA_PERGUNTA_DA_ABERTURA / 60_000)} min parado numa pergunta sem resposta`
+        : pronto === 'trocado'
+          ? 'o agente do cartão foi trocado antes de ele ficar pronto'
+          : pronto.startsWith('erro: ')
+            ? `a espera deu ${pronto}`
+            : `não ficou pronto (${pronto})`
     d.avisar(
-      `"${nome}" abriu depois do prazo da janela, mas não ficou pronto (${pronto}); o primeiro pedido NÃO foi enviado. Veja com \`ork ver "${nome}"\` e mande com \`ork pedir\`. Começo do pedido: ${comeco}`
+      `"${nome}" ${oQue}, mas ${porque}; o primeiro pedido NÃO foi enviado. Veja com \`ork ver "${nome}"\` e mande com \`ork pedir\`. Começo do pedido: ${comeco}`,
+      novo
     )
+    d.rodada()
+  } catch (e) {
+    // sem caixa não há a quem avisar: fica no log do main, e não como rejeição sem dono
+    console.error('[orkester] o aviso do primeiro pedido não saiu:', e)
   }
-  d.rodada()
 }

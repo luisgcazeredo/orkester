@@ -80,10 +80,11 @@ To start from a ready example: [Finished task notifies an agent](#1-finished-tas
   leading to the same node). Branches are not merged: each arrival runs the node again, only with the items that came
   through it. Cycles are not allowed.
 - **Per item or all at once.** If and Set handle each item. Code runs once, with all of them. HTTP makes one request
-  per item (up to 20), and the MCP tool one call per item (up to 10 in the whole run). Message, Task, Command, Notify and Query act once per item (up to 5); with more, the node fails and asks
-  you to merge the items first, in a Code node. That way no flow sends 50 messages at once. The cap of HTTP, the MCP tool
-  and the four Orkester actions (Message, Task, Command and Notify) counts **per run and per node**, adding up every
-  time items arrive at it (two branches reaching the same node count together); Query counts per arrival.
+  per item (up to 20), and the MCP tool one call per item (up to 10 in the whole run). Message, Task, Command and Notify act once per item, up to 5 in the whole run (adding up every arrival); Query
+  takes up to 5 items per arrival and makes up to 10 queries in the whole run. With more, the node fails and asks
+  you to merge the items first, in a Code node. That way no flow sends 50 messages at once. The cap of HTTP, the MCP tool,
+  the four Orkester actions (Message, Task, Command and Notify) and Query (10 queries) counts **per run and per node**,
+  adding up every time items arrive at it (two branches reaching the same node count together).
 - **The first error stops everything.** The failed node turns red, the ones that did not run turn grey, and there is
   no retry. The run keeps the error message.
 - **One run at a time in each space.** Flows of the same space queue up. Different spaces run at the same time, so a
@@ -164,8 +165,55 @@ nothing links **into** a trigger; no repeated link and no cycle. To **turn on**,
 **Cards and columns** go as `{ "id": "…", "nome": "…" }`. You can send just the name (`"Revisão"` or
 `{ "nome": "Revisão" }`): the app looks it up by name, ignoring case and accents. That way a flow copied from another
 space fixes itself. If the name matches nothing, or more than one, the field becomes **to choose** (*a escolher*; the
-node shows a warning) and the flow does not turn on until you choose. As the target of a message, "the space's coordinator" (internally `"maestro"`) means the
-agent with the coordinator function (optional, chosen in the Kanban's **⋯**) that is open in the space at that moment.
+node shows a warning) and the flow does not turn on until you choose. Where a node talks to an agent, the target can be a card, **the agent with the role…** or the space's coordinator: see
+[Who receives](#who-receives-an-agent-or-a-role).
+
+### Who receives: an agent or a role
+
+Where a node talks to an agent, the field is a reference to it. This applies to **Recado** (message: `para` and
+`entregaPara`) and to **Consultar** (query: `agente`, and `responsavel` on tasks). There are three ways to point, and on
+screen they share one selector:
+
+| On screen | In the JSON | Who it is |
+|---|---|---|
+| the name of an open agent | `{ "id": "c-1b9e", "nome": "Revisor" }` | that card, and only it |
+| **função Revisor**, in the **O agente com a função…** group | `{ "id": "funcao", "nome": "Revisor" }` | whoever has the role "Revisor" **at the moment of the firing** |
+| **o coordenador do espaço** | `{ "id": "maestro", "nome": "…" }` | the agent with the space's coordinator role (if the space has one) |
+
+**The agent with the role…** is the way to not tie a flow to a card or a name: the flow says "the Revisor", and
+whoever is the Revisor at that moment receives it.
+
+- **Who is chosen.** An open, live Claude or Codex with that role (ignoring case and accents). **A shell does not
+  count**: a message only goes to Claude or Codex. With more than one with the same role, the one **not opened by
+  another agent** (the one you opened) wins; if all were opened by agents, the first. It is the same rule as the
+  coordinator's.
+- **What the list offers.** The roles saved on the Agentes page plus the roles of the cards open on this board, with
+  no repeats. The option reads `função Revisor`. A role that left the list (nobody has it any more) stays chosen and
+  shows as `função Revisor (nenhum agente aberto)`; the choice is not erased. Limit: the roles of the cards come from
+  the board of the window you are looking at; for a space open in **another window** the list brings only the saved
+  roles, and a role that only exists on a card over there shows as "(nenhum agente aberto)" even if one is open. That
+  is only what the screen shows: at firing time the app looks at every card of the space, and the flow runs right.
+- **Nobody open, at firing.** The message does not fail: the run line says `sem-destino: nenhum agente com a função
+  "Revisor" aberto neste espaço` (no agent with the role "Revisor" is open in this space; the node does not turn red)
+  and the flow stays on. In a Query for **one** agent it is a node error with the same text; in a task Query with a
+  `responsavel` by role, the list comes out empty.
+- **`maestro` still works** (every old flow uses it) and means the space's coordinator, if there is one. With no
+  coordinator (a new space, or "nenhum" in the Kanban's ⋯), the message gives `sem-destino: não há coordenador neste
+  espaço`. With a coordinator but nobody with the role open: `não há coordenador aberto neste espaço`. On screen,
+  **o coordenador do espaço** only shows in the list if the space has a coordinator, or if the node is already on it.
+- **"A entrega dele volta para"** (the Recado's `entregaPara`): takes the same three. If it is the recipient's own function, no delivery line appears (it does not deliver to itself). Empty (the default), it is the
+  space's coordinator; with no coordinator the message goes out anyway, with the line "Se for trabalho, deixe o
+  resultado na sua tela: este espaço não tem coordenador para receber a entrega." (if it is work, leave the result on
+  your screen: this space has no coordinator to receive the delivery). The empty option's text says which case you are
+  in: `o coordenador do espaço (padrão)` or `o padrão (este espaço não tem coordenador)`.
+- **A target by name.** A target that comes only by name (in a flow pasted from another space) is looked up among the
+  cards, like any card. To say "the role", write `{ "id": "funcao", "nome": "Revisor" }`: the id `funcao` is reserved
+  (card ids are generated and are never called that). **Known limit:** the name "Maestro" (in any case), with no id,
+  in an agent target always becomes "the space's coordinator", even if the space has no coordinator or a card has
+  that name.
+- **Export and import** do not change: the reference still has two fields, and a flow with `funcao` goes out and comes
+  back identical, from one space to another. A trigger that watches an agent (Entrega chegou, Agente parou) does not
+  take a role yet: only a card.
 
 ## The nodes
 
@@ -350,17 +398,17 @@ tool. Runs what is saved, even with the flow off.
 
 ### Recado · `orkester.recado`
 
-**What it does.** Sends a message to an agent (Claude or Codex) of the space, or to the space's coordinator (if it has one), through the inbox.
+**What it does.** Sends a message to an agent (Claude or Codex) of the space, through the inbox: a card, the **agent with the role…** you pick, or the space's coordinator (if it has one).
 Acts once per item, up to 5.
 
 **Settings.**
 
 | Field | What it is | takes `{{ }}` | Default |
 |---|---|---|---|
-| `para` | the agent that receives it, or `"maestro"` (the space's coordinator: the agent with the coordinator function open at that moment) | yes | none (the editor starts empty: "diga para quem") |
+| `para` | the agent that receives it: a card, `{ "id": "funcao", "nome": "Revisor" }` (the agent with that role, at the moment of the firing) or `"maestro"` (the space's coordinator). See [Who receives](#who-receives-an-agent-or-a-role) | no | none (the editor starts empty: "diga para quem") |
 | `texto` | the message, up to 2,000 characters | yes | (required) |
 | `juntarEvento` | `true` adds, after the text, a summary of the incoming item ("O que aconteceu:"), with the simple fields only (text, number, yes/no; the fichas are left out) | no | `false` |
-| `entregaPara` | who gets the agent's delivery, if the message is work | no | the coordinator |
+| `entregaPara` | who gets the agent's delivery, if the message is work; takes the same three ways as `para` | no | the space's coordinator (with no coordinator, nobody) |
 
 The agent receives it with the header `[ork · recado do fluxo "Name"]`. Anything from the item that spans more than
 one line goes in quoted (each line with `| `), and nothing from the item can imitate an Orkester header. Shells do
@@ -378,8 +426,9 @@ not receive messages: the text would run as a command (that is what the shell co
 - `{{ deNome }} delivered:\n{{ texto }}`
 
 **Common errors.**
-- `sem-destino: não há coordenador aberto neste espaço` (no coordinator open) → open an agent with the coordinator's function, or
-  choose an agent.
+- `sem-destino: não há coordenador aberto neste espaço` (no coordinator open) → the space has a coordinator but nobody with that role is open: open an agent with it, or choose another target.
+- `sem-destino: não há coordenador neste espaço` (the space has no coordinator) → the flow sends to `maestro` but the space has no coordinator (none, in ⋯ › Coordenador do espaço…, or a new install): choose an agent or a role.
+- `sem-destino: nenhum agente com a função "Revisor" aberto neste espaço` (no agent with the role is open) → nobody with that role is open (and live, and not a shell): open one, or choose another target. The flow stays on and tries again at the next firing.
 - `sem-destino: o cartão de destino não está aberto no espaço` / `… está encerrado` (not open / exited) → open the
   agent again. The node does not turn red, but the run shows as "sem destino".
 - "chegaram N itens e este nó age no máximo 5 vezes" (N items arrived, this node acts at most 5 times) / "nesta
@@ -490,7 +539,7 @@ notification. The text reads `Fluxo "Name" (who made the flow): …`. Acts once 
 **What it does.** Reads things **from this space** and emits one item per [ficha](#standard-fields-fichas): tasks,
 columns, agents, canvas cards, floors, the space, flows or runs. Read only: it changes nothing, and never reads another
 space. It is not sensitive; for the data to leave the app, the flow needs HTTP or Code, which only you turn on. It runs
-once per incoming item, up to 5, and the output of every run adds up, up to 100 items.
+once per incoming item, up to 5 per arrival and 10 per run (adding up the branches), and the output of every run adds up, up to 100 items.
 
 **Settings.**
 
@@ -503,9 +552,9 @@ once per incoming item, up to 5, and the output of every run adds up, up to 100 
 
 | Resource | `um` (required) | `varios` (all optional) |
 |---|---|---|
-| `tarefa` | `numero`: `12`, `#12` or `{{ numero }}` | `coluna`; `etiqueta` (label); `responsavel` (a card, or `"maestro"`); `contem` (in the title or description); `concluidas` (`true` also brings the finished ones) |
+| `tarefa` | `numero`: `12`, `#12` or `{{ numero }}` | `coluna`; `etiqueta` (label); `responsavel` (a card, `{ "id": "funcao", "nome": "…" }` or `"maestro"`); `contem` (in the title or description); `concluidas` (`true` also brings the finished ones) |
 | `coluna` | `coluna` | all (no filter) |
-| `agente` | `agente` (a card, or `"maestro"`) | `tipo` (`claude`, `codex`, `shell`); `estado` (`livre`, `trabalhando`, `pergunta`, `encerrado`, `fechado`); `funcao` (role) |
+| `agente` | `agente` (a card, `{ "id": "funcao", "nome": "…" }` or `"maestro"`) | `tipo` (`claude`, `codex`, `shell`); `estado` (`livre`, `trabalhando`, `pergunta`, `encerrado`, `fechado`); `funcao` (role) |
 | `cartao` | `nome` (the exact name) | `tipo` (`nota`, `texto`, `portal`, `arquivo`, `pasta`, `imagem`, `codigo`, `banda`); `andar` (the name; the ground floor is "Térreo"); `contem` (in the name or text) |
 | `andar` | `nome` | all (no filter) |
 | `espaco` | this flow's (no setting; `um` only) | (none) |
@@ -535,10 +584,15 @@ a column ficha.
   name, or use `varios`.
 - "N cartões se chamam "X": use "vários" com outro filtro" (N cards have that name) → the name is not unique; filter by
   type or floor.
-- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há coordenador aberto neste espaço" (no such
-  floor / no coordinator open) → check the floor's name, or open the coordinator.
+- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há coordenador aberto neste espaço" /
+  "não há coordenador neste espaço" / "nenhum agente com a função "X" aberto neste espaço" (no such floor / no
+  coordinator open / the space has no coordinator / no agent with that role is open) → check the floor's name, or open the
+  agent (`um` fails; the `responsavel` of tasks, with nobody, emits 0 items).
 - "chegaram N itens e este nó consulta no máximo 5 vezes: junte os itens antes, no nó Código" (at most 5 queries) →
   merge first, or link the query straight to the trigger.
+- "nesta execução este nó já consultou N vezes e chegaram mais M itens; ele consulta no máximo 10 vezes por execução"
+  (in this run the node already queried N times… at most 10 per run) → the cap of 10 adds up every arrival of the run,
+  from every branch that leads to the node; merge the items first.
 - A flow made by an agent is refused on save (the assignee or the queried agent is out of reach) → an agent only cites
   cards linked to it (see [Flows made by agents](#flows-made-by-agents)).
 
@@ -617,7 +671,7 @@ list; missing becomes `null`. Any other text becomes text.
 ### Código · `fora.codigo`
 
 **What it does.** Runs isolated JavaScript that gets **all** the items at once and returns a list of items. No disk,
-no network, 5 seconds. **Sensitive**: only you turn the flow on. The whole API is in [The Code node](#the-code-node).
+no network, 5 seconds of run time. **Sensitive**: only you turn the flow on. The whole API is in [The Code node](#the-code-node).
 
 **Settings.**
 
@@ -642,6 +696,8 @@ no network, 5 seconds. **Sensitive**: only you turn the flow on. The whole API i
   nodes on the path up to here; check the name.
 - "fetch não existe no nó Código: …" / "o Código passou de 5 s e foi parado" (fetch does not exist / over 5 s) → for
   the internet, use the HTTP node; make the code lighter.
+- "o Código não abriu em 5 s e foi parado" (the Code did not open in 5 s and was stopped) → the machine was too busy to
+  open the Code; run it again.
 
 ### HTTP · `fora.http`
 
@@ -732,19 +788,19 @@ server's secrets come out as `•••`.
 **Common errors.**
 - "escolha o servidor MCP no nó (o "X" não está ligado a um cadastro…)" (choose the MCP server) → the agent sent only
   the name: open the node and pick the server. Until then, the flow does not turn on.
-- "X: … está bloqueada: reveja em Conexões › MCP" (blocked: review it) → the tool changed (name, description, schema or
-  annotations) since you approved it. Open Conexões › MCP, click **Rever ferramentas mudadas** (review changed tools)
+- "X: … está bloqueada: reveja em Conexões › MCPs" (blocked: review it) → the tool changed (name, description, schema or
+  annotations) since you approved it. Open Conexões › MCPs, click **Rever ferramentas mudadas** (review changed tools)
   and accept; the other tools keep running.
 - "este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial" (this
   server needs an OAuth login, which Orkester does not support yet; edit it and add a credential header) → the HTTP server signs in
   through OAuth, which the app does not have yet; or give it a credential header.
 - "pausado" (paused) → the server crashed 3 times in 10 minutes, or you paused it: **Religar** (turn back on) in
-  Conexões › MCP.
+  Conexões › MCPs.
 - "os argumentos precisam ser um objeto JSON ({ ... })" (arguments must be a JSON object) → check the text under
   **Ver o texto dos argumentos**.
 - "não deu para conferir a ferramenta X antes de chamar (…); a chamada foi recusada" (could not check the tool before
   calling; refused) → the server did not return its tool list (it crashed, it was slow); check its card in
-  Conexões › MCP and run again.
+  Conexões › MCPs and run again.
 - "nesta execução a Ferramenta MCP já fez N chamadas…" (in this run the MCP tool already made N calls) / time limit →
   at most 10 calls per run, each up to 30 s, within the run's 60 s: merge the items first.
 
@@ -904,7 +960,7 @@ return itens.map((i) => ({ json: { ...i.json, checked: true } }))
 - You can use `await`: the code runs inside an async function.
 - **Isolated:** runs in a hidden Electron window, new every time, with no disk, no network (`fetch` and friends throw
   an error telling you to use the HTTP node), no `require` and no `ork`. Credentials do not reach it either.
-- **Limits:** 5 seconds, 256 MB of memory, up to 1000 items and 5 MB in and out, at most 2 Code nodes running at the
+- **Limits:** up to 5 seconds to open and 5 seconds for the code to run (counted from when it starts), 256 MB of memory, up to 1000 items and 5 MB in and out, at most 2 Code nodes running at the
   same time in the app.
 
 ## The HTTP node and the network
@@ -955,7 +1011,7 @@ different: they only work if you allow them, one by one, in each flow.
 
 A credential is a password, token or API key that the HTTP node carries **without the value entering the flow**.
 Since 1.9.7 the screen calls them **APIs** (the Credenciais tab became **APIs**), and the MCP servers' secrets live in
-Conexões › MCP. The same APIs serve the "+" pages you tick them for and the header of http MCP servers.
+Conexões › MCPs. The same APIs serve the "+" pages you tick them for and the header of http MCP servers.
 
 - **Where:** Configurações › Conexões › **APIs** → **Guardar uma API** (save an API): the name flows and pages will
   call it by ("ClickUp"), the type, the domains, the value and **O que ela pode fazer** (what it can do) → **Guardar a
@@ -1010,7 +1066,7 @@ or type into a terminal. A flow with any of them follows these rules:
   `ork fluxo ligar` (or `fluxo_ligar`) on it is refused.
 - **Only you turn it on, seeing the nodes.** Turning it on opens a confirmation with each sensitive node **in full**
   (the code, the URL, the command; for the MCP tool, the server, the tool and the full arguments text). The server
-  shows **by its registration** (the name its id has in Conexões › MCP); in red when the name saved in the node is
+  shows **by its registration** (the name its id has in Conexões › MCPs); in red when the name saved in the node is
   different ("vale o do cadastro", the registration wins), when the id does not exist or when the node has no server.
   Each one is marked: **igual ao que você aprovou** (same as you approved), **mudou** (changed) or **novo** (new), plus the name of
   the agent that created or touched it, if one did. The confirmation opens for any sensitive node in the catalog, even
@@ -1025,7 +1081,7 @@ or type into a terminal. A flow with any of them follows these rules:
   (sensitive node changed without approval). The seal is not an absolute barrier (a program running as you on Windows
   can recreate it); it is there to catch a change that went around the app.
 - **Rodar fluxo** with a sensitive node not yet approved opens the confirmation with the button **Aprovar e rodar uma
-  vez** (approve and run once): it runs now and approves the nodes, but does **not** turn the flow on.
+  vez** (approve and run once): it runs now and approves the nodes, but does **not** turn the flow on. While no sensitive node changes, the next Rodar flow runs straight away, with no new confirmation (a flow that is off and has a permitted local-network address asks again on each run).
 
 ## Guards and limits
 
@@ -1047,7 +1103,7 @@ or type into a terminal. A flow with any of them follows these rules:
 | folders | 100, up to 3 levels |
 | nodes / links per flow | 60 / 120 |
 | one run | 50 steps, 60 seconds, 1000 items and 5 MB per list |
-| items per node | Message, Task, Command and Notify: 5 per run, adding up the arrivals. Query: 5 coming in (it emits up to 100). HTTP: 20 requests per run, adding up the arrivals. MCP tool: 10 calls per run, adding up the arrivals (each call up to 30 s) |
+| items per node | Message, Task, Command and Notify: 5 per run, adding up the arrivals. Query: 5 coming in and 10 queries per run, adding up the arrivals (it emits up to 100 items). HTTP: 20 requests per run, adding up the arrivals. MCP tool: 10 calls per run, adding up the arrivals (each call up to 30 s) |
 | runs kept | the last 50 of each flow |
 | input and output kept per node | ~10 KB (beyond that, "Cortado" shows; the counts stay right) |
 | If conditions / Set fields | 10 / 30 |
@@ -1060,24 +1116,38 @@ tools (see [`mcp.md`](mcp.md)). The rules:
 - **Only in its own space.**
 - **It only cites who it reaches.** The message target, who receives the delivery, who the trigger watches and the
   command's shell must be linked to the agent by a string or band (or have been opened by it); in a Query node, also the
-  `responsavel` and `agente` it cites (checked on save). A message with no
-  `entregaPara` sends the delivery back to the agent itself. This is checked on create and on edit. At every firing, the check runs again only in a
-  flow with a Message node or a Task node that uses an expression: each message's target and delivery, and who the
-  trigger watches. Out of reach, the flow skips that turn and stays on (an event from a card out of reach is not even
+  `agente` it cites (the `responsavel` of tasks does not: it is only a filter over the kanban). This is checked on save;
+  for a role, the agent that has it **at that moment** counts, and with nobody open the flow is saved and the check is left for the firing. A message with no
+  `entregaPara` sends the delivery back to the agent itself. At every firing, the check runs again only in a
+  flow with a Message node, a Query of agents or a Task node that uses an expression: each message's target and delivery, the
+  agent of each "one" Query, and who the trigger watches. The message checks again at the moment its node runs (a slow
+  HTTP or Code node before it may have left another agent with the same role). Out of reach, the flow skips that turn and stays on (an event from a card out of reach is not even
   seen); if the agent's card leaves the board and the flow has a Message node, it turns off ("cartão sumiu"). The
   command's shell is not checked again: you saw it when turning the flow on.
 - **A task it creates carries the warning.** A Task node in a flow made or edited by an agent creates the task with the
   agent-written warning (the same one `ork kanban` shows, and `textoDeAgente` is `true` in the ficha), because the text
   came from an agent. That does not give the flow an agent's powers: it cannot assign, delete or act as "me". Editing
   the title or the description by hand removes the warning from what you wrote.
-- **Query lists only the agents it reaches.** In a flow made by an agent, the Query node with `recurso` `agente` and
-  `operacao` `varios` brings only the author agent itself and the agents linked to it, checked at every firing; if the
-  author has no open session then, the node fails with a message. The other resources (task, card, floor, flow, run) do
-  not filter by reach in this version.
+- **Query only sees the agents it reaches.** In a flow made by an agent, the Query node with `recurso` `agente` only
+  reads whoever the author reaches, and that is checked **at every firing**: `varios` brings only the author agent
+  itself and the agents linked to it; `um` reads the cited agent's ficha, and if its string left after the flow was
+  saved, the firing is **skipped** (`pulado: fora do alcance de "Autor" — …`, out of reach), with the flow still on. If the
+  author has no open session at that moment, the firing is also **skipped** (`pulado: fora do alcance — "Autor", o
+  agente do fluxo, está sem sessão (o fluxo continua ligado)`) instead of failing. **Only agents have this filter:** the
+  other resources (task, card, floor, flow, run) **do not filter by reach** in this version either, because the agent's
+  own `ork kanban` and `ork fluxo` already read all of that; the `responsavel` filter of tasks is not checked either.
+  Do not count on Query to hide something from an agent.
 - **Sensitive stays off** until you turn it on (see above).
 - **You get to know.** Creating, editing, turning on, turning off and deleting by an agent shows in the window corner
   ("Revisor criou o fluxo …").
-- **You adopt the flow** by editing it on the page: from then on it is yours, and the reach rules stop applying.
+- **You adopt the flow** by editing it on the page: from then on it is yours, and the reach rules stop applying (its new tasks go back to coming out without the authorship warning, and Query sees everything again).
+- **Authorship goes further than reach.** Every task created by an agent's flow carries the agent-written warning, even
+  with a fixed text (reach, on the other hand, only checks a task with an expression). Two agent flows with the same
+  name come out as one in the warning's sentence ("escrito pelo agente 'Fluxo X'"): the warning is the same.
+- **One role, more than one agent.** When an agent's flow cites a role that has two cards open, the app picks the one
+  **you** opened, and it may be out of the author's reach: the flow is refused on save, or skipped at firing, even
+  though another one with the role is within reach. In a task Query, `responsavel` by role filters by the chosen agent's
+  tasks, not those of everyone with the role. It is safe but may frustrate; cite the card by name.
 - The skill the app installs in the agents tells them to create or turn on a flow only when you ask, and never to ask
   for or write the value of a credential.
 
@@ -1136,6 +1206,8 @@ Output `1` of the If node (false) is not linked: deliveries without a problem st
 
 Every morning, fetch the open issues of a repository, join them into a list and send it to the coordinator.
 
+**Needs a coordinator:** the space must have one. Without it, the firing gives `sem-destino: não há coordenador neste espaço`; replace `"maestro"` with `{ "id": "funcao", "nome": "…" }` or a card.
+
 1. In Configurações › Conexões › APIs, save an API named **GitHub**, type **Token (Bearer)**, domain
    `api.github.com`, with a token of yours, **Só lê** (read only: the flow only does GET).
 2. Paste the flow below, replace `dono/repo` with your repository and save.
@@ -1180,6 +1252,8 @@ Every day at 18:00, reads the open tasks in the **Revisão** column and sends th
 The Query node emits one ficha per task; the Code node merges them into one item, because the Message node acts at most
 5 times. Since it has Code, only you turn it on, seeing that node. With no task in Revisão, the Query emits 0 items and
 nothing is sent.
+
+**Needs a coordinator:** the space must have one. Without it, the firing gives `sem-destino: não há coordenador neste espaço`; replace `"maestro"` with `{ "id": "funcao", "nome": "…" }` or a card.
 
 ```json
 {
@@ -1277,6 +1351,8 @@ linked to the Query node and use **Rodar fluxo**.
 Every morning, reads the tasks of a ClickUp list and sends the coordinator one line per task, with its status. It does not
 need the ClickUp MCP (which signs in through a login which Orkester does not support yet): the REST API takes the personal token.
 
+**Needs a coordinator:** the space must have one. Without it, the firing gives `sem-destino: não há coordenador neste espaço`; replace `"maestro"` with `{ "id": "funcao", "nome": "…" }` or a card.
+
 1. In ClickUp, generate your personal token (Settings › Apps). In Configurações › Conexões › APIs, save a
    **ClickUp** API, **Só lê**, type **Cabeçalho próprio** (custom header), header `Authorization`, domain
    `api.clickup.com`, with the token (the ClickUp API wants the bare token in that header, without "Bearer").
@@ -1311,10 +1387,10 @@ node and use **Rodar fluxo**.
 
 Reads a range of a Google spreadsheet through an MCP server's tool and sends the result to the coordinator. The Google
 login stays with the MCP server: pick a spreadsheet server that runs on your PC (stdio) and handles its own login. The
-Orkester only keeps the command and, if the server asks for one, a key as a **Segredo** (Conexões › MCP › Segredos
+Orkester only keeps the command and, if the server asks for one, a key as a **Segredo** (Conexões › MCPs › Segredos
 dos servidores).
 
-1. In Configurações › Conexões › MCP › **Servidores de fora**, register the server (or **Importar do Claude Code**, if
+1. In Configurações › Conexões › MCPs › **Servidores de fora**, register the server (or **Importar do Claude Code**, if
    it is already there). Click **Testar** (test): the app lists the tools and keeps each one's fingerprint.
 2. Build: **Manual** → **Ferramenta MCP** → **Message** to the coordinator. In the MCP node, pick the server and the read
    tool (the name changes from server to server; in this recipe, `ler_planilha`). The settings end up like this:
@@ -1332,7 +1408,7 @@ dos servidores).
 4. **Rodar fluxo** asks for the sensitive node's confirmation (server, tool and arguments): **Aprovar e rodar uma vez**
    (approve and run once). To run on its own, swap the Manual for a **Relógio** (clock) and turn it on.
 
-If the server changes the tool later (an update of its own), the node stops with "reveja em Conexões › MCP" until you
+If the server changes the tool later (an update of its own), the node stops with "reveja em Conexões › MCPs" until you
 approve the new version.
 
 ## When something goes wrong
@@ -1352,8 +1428,8 @@ approve the new version.
   `ork` or MCP, the warning comes afterwards, as before. Either way, the enabled flows that used the column turn off
   right away: open each one, choose another column and turn it on again.
 - **A field came out empty.** Open the run: the top strip says which `{{ }}` came out empty and in which node.
-- **MCP tool: "está bloqueada: reveja em Conexões › MCP"** (blocked: review it). The tool changed since you approved
-  it. Review it in Conexões › MCP › **Rever ferramentas mudadas**.
+- **MCP tool: "está bloqueada: reveja em Conexões › MCPs"** (blocked: review it). The tool changed since you approved
+  it. Review it in Conexões › MCPs › **Rever ferramentas mudadas**.
 - **"barrado: laço" or "barrado: excesso"** (blocked: loop / excess) in the runs: see
   [Guards and limits](#guards-and-limits).
 - **"junte os itens antes, no nó Código"** (merge the items first, in a Code node). More than 5 items reached an

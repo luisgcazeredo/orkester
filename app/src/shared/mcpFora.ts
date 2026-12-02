@@ -337,19 +337,25 @@ function pareceCaminho(t: string): boolean {
 
 /**
  * O valor não é segredo PARA ESTA OPÇÃO (1.9.8, N3), além do que `valorSemSegredo` já solta:
- * - contagem: só dígitos depois de um nome que termina em `tokens` ou começa com `max`/`min` (`--max-tokens 4096`);
- * - nome de campo: palavra curta (até 20), sem dígito, depois de `<algo>-key` em que o algo não é de segredo
+ * - contagem: até 8 dígitos depois de um nome que termina em `tokens` ou começa com `max`/`min` (`--max-tokens 4096`;
+ *   1.9.9: `--api-tokens 1234567890123456` é segredo);
+ * - nome de campo: palavra curta (até 15; 1.9.9: com 16 ou mais é segredo, mesmo só de letras, como
+ *   `--openai-key abcdefghijklmnop`), sem dígito, depois de `<algo>-key` em que o algo não é de segredo
  *   (`--cache-key resumo`, `--sort-key title`, `--primary-key id`). `--key`, `--api-key`, `--secret-key`,
  *   `--private-key`, `--access-key` e afins seguem alarmando qualquer valor.
+ * Limite conhecido: um segredo AWS de 40 caracteres que começa com `/` e tem 2 pedaços curtos passa como caminho sob
+ * `--api-key` (4 em 20 000 na Revisão M); um que termina em extensão de arquivo (`….json`) também.
  */
+const MAX_DIGITOS_DE_CONTAGEM = 8
+const MAX_LETRAS_DE_CAMPO = 15
 const PREFIXO_DE_CHAVE_SECRETA = /(?:api|secret|private|access|auth|client|master|signing|encryption|license|session|ssh|gpg|pgp|app|service|account|bearer|token|pass|password)$/
 function valorSemSegredoPara(nome: string, v: string): boolean {
   const t = v.trim()
   if (valorSemSegredo(t)) return true
   const n = nome.replace(/^-+/, '').replace(/[-_.]/g, '').toLowerCase()
-  if (/^\d+$/.test(t) && (/tokens$/.test(n) || /^(?:max|min)/.test(n))) return true
+  if (t.length <= MAX_DIGITOS_DE_CONTAGEM && /^\d+$/.test(t) && (/tokens$/.test(n) || /^(?:max|min)/.test(n))) return true
   const chave = /^(.+?)keys?$/.exec(n)
-  if (chave && !PREFIXO_DE_CHAVE_SECRETA.test(chave[1]) && t.length <= 20 && /^[A-Za-z_.-]+$/.test(t)) return true
+  if (chave && !PREFIXO_DE_CHAVE_SECRETA.test(chave[1]) && t.length <= MAX_LETRAS_DE_CAMPO && /^[A-Za-z_.-]+$/.test(t)) return true
   return false
 }
 /** Formatos conhecidos de token (prefixos de provedores e JWT). */

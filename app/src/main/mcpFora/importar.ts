@@ -216,7 +216,7 @@ export function criarImportador(dep: DependenciasDaImportacao): Importador {
           continue
         }
         if (valor.trim().length < MIN_VALOR) {
-          avisos.push(`${c.pedido.nome}: a variável ${variavel} tem valor curto demais para um segredo e ficou de fora; defina-a em Conexões › MCP`)
+          avisos.push(`${c.pedido.nome}: a variável ${variavel} tem valor curto demais para um segredo e ficou de fora; defina-a em Conexões › MCPs`)
           continue
         }
         if (valorDeVariavel(valor)) avisos.push(`${c.pedido.nome}: a variável ${variavel} usa \${…} do Claude Code; o Orkester guardou o texto como está, confira em Conexões`)

@@ -247,7 +247,7 @@ function SecaoDeMcps({ acessos, mudar, sugestoes, semAcessos, fontes, semAtender
         <>
           <p className="suave extra-aceite-origem">Só as ferramentas marcadas ficam liberadas. O segredo do servidor nunca chega à página.</p>
           {!servidores && <p className="suave">Lendo os servidores…</p>}
-          {servidores && !servidores.length && <p className="suave">Nenhum servidor MCP cadastrado. Cadastre ou importe um em Configurações › Conexões › MCP.</p>}
+          {servidores && !servidores.length && <p className="suave">Nenhum servidor MCP cadastrado. Cadastre ou importe um em Configurações › Conexões › MCPs.</p>}
           {!!servidores?.length && (
             <ul className="extra-acessos-lista">
               {servidores.map((s) => {
@@ -316,7 +316,7 @@ function Ferramentas({
   return (
     <div className="extra-acesso-ferramentas" data-ferramentas-do-servidor={servidorId}>
       {conhecidas?.length === 0 && (
-        <p className="suave extra-acesso-nota">Este servidor ainda não listou as ferramentas dele. Use Testar em Conexões › MCP para ver o que cada uma diz.</p>
+        <p className="suave extra-acesso-nota">Este servidor ainda não listou as ferramentas dele. Use Testar em Conexões › MCPs para ver o que cada uma diz.</p>
       )}
       {!!conhecidas?.length && (
         <div className="extra-acessos-acoes">

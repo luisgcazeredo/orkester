@@ -31,7 +31,10 @@ export type CategoriaDoNo = 'gatilho' | 'orkester' | 'logica' | 'fora'
 /**
  * Um cartão ou uma coluna do espaço: o id e o nome (o nome é o que resolve um fluxo colado em outro espaço).
  * `id: ''` = "a escolher" (o nome não bateu com nada do espaço): o fluxo não liga enquanto houver um.
- * Em destino de recado, `id: 'maestro'` é o Maestro vivo do espaço na hora.
+ * Em destino de agente (Recado `para` e `entregaPara`, Consultar `agente` e `responsavel`), dois ids reservados:
+ *  - `{ id: 'funcao', nome: 'Revisor' }`: o agente com essa função, vivo no espaço na hora (Claude ou Codex; shell
+ *    não conta; com mais de um, a regra do coordenador, `escolherMaestro`). O nome (acento e espaço valem) vai no `nome`;
+ *  - `{ id: 'maestro' }` (legado): o coordenador do espaço, se ele tiver um.
  */
 export interface Referencia {
   id: string
@@ -84,13 +87,13 @@ export interface AjustesDaConsulta {
   coluna?: Referencia
   /** tarefa "vários": tem esta etiqueta. `{{ }}`. */
   etiqueta?: string
-  /** tarefa "vários": este cartão está nela. */
+  /** tarefa "vários": este cartão está nela (aceita `funcao` e o coordenador). */
   responsavel?: Referencia
   /** tarefa "vários" (título ou descrição) e cartão "vários" (nome ou texto): contém, sem diferenciar maiúsculas. `{{ }}`. */
   contem?: string
   /** tarefa "vários": entram também as concluídas. */
   concluidas?: boolean
-  /** agente "um" (aceita o Maestro). */
+  /** agente "um" (aceita `funcao` e o coordenador). */
   agente?: Referencia
   /** agente "vários" (claude, codex, shell) e cartão "vários" (nota, texto, portal…). */
   tipo?: string
@@ -120,7 +123,7 @@ export interface AjustesPorTipo {
   'gatilho.parou': { agente?: Referencia; como: ComoParou[] }
   'gatilho.relogio': { quando: QuandoDaRotina }
   'gatilho.manual': Record<string, never>
-  /** `para` aceita `maestro`. `entregaPara` padrão: o Maestro. */
+  /** `para` e `entregaPara` aceitam `funcao` e `maestro`. `entregaPara` ausente: o coordenador do espaço. */
   'orkester.recado': { para: Referencia; texto: string; juntarEvento: boolean; entregaPara?: Referencia }
   /** `coluna` ausente = a de papel `entrada`. */
   'orkester.tarefa': { titulo: string; descricao?: string; coluna?: Referencia }
@@ -137,7 +140,7 @@ export interface AjustesPorTipo {
   /** `credencial`: só o NOME da credencial global; o valor nunca entra no fluxo. Sensível. */
   'fora.http': { metodo: MetodoHttp; url: string; consulta: ParNomeValor[]; cabecalhos: ParNomeValor[]; corpo: CorpoHttp; credencial?: string }
   /**
-   * (1.9.7, C3a) Chama UMA ferramenta de um servidor MCP de fora (Conexões › MCP). `servidor`: o id do cadastro e o nome
+   * (1.9.7, C3a) Chama UMA ferramenta de um servidor MCP de fora (Conexões › MCPs). `servidor`: o id do cadastro e o nome
    * (`id: ''` = "a escolher": o agente disse só o nome, e o usuário escolhe no nó). `ferramenta`: fixa. `argumentos`:
    * um objeto JSON com `{{ }}` (escapadas como no corpo JSON do HTTP). Sensível: só o usuário liga, vendo os três.
    */

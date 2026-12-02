@@ -1513,7 +1513,10 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
         const coluna = colunaOuErro(a.colunas, o.coluna)
         if (typeof coluna === 'string') return erro(coluna)
         if (a.colunas.length <= 1) return erro('o kanban precisa de pelo menos uma coluna')
-        if (coluna.papel) return erro(`a coluna "${coluna.nome}" é a de ${PAPEL_EM_TEXTO[coluna.papel]}: pode renomear, mas não apagar`)
+        // KB-31: sem coordenador, a coluna de delegar não serve a nada e se apaga (vazia, como as outras); ao escolher um
+        // coordenador de novo, `colunasComCoordenador` a recria
+        const delegarSemUso = coluna.papel === 'delegar' && funcaoCoordenadora === null
+        if (coluna.papel && !delegarSemUso) return erro(`a coluna "${coluna.nome}" é a de ${PAPEL_EM_TEXTO[coluna.papel]}: pode renomear, mas não apagar`)
         // a final (Feito) é o OK do usuário: só ele a apaga, vazia ou não (o resto da regra vale para ele também)
         if (coluna.final && por.id) return erro(`a coluna "${coluna.nome}" é a final: só o usuário a apaga`)
         const quantas = tarefasDa(a, coluna.id).length

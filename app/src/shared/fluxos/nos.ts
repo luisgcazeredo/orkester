@@ -46,7 +46,7 @@ export interface DefinicaoDoNo<T extends TipoDeNo = TipoDeNo> {
   categoria: CategoriaDoNo
   /** O rótulo de cada saída (o Se tem 2; os outros, 1 sem rótulo). */
   saidas: readonly string[]
-  /** Código, HTTP e comando: o agente cria, mas só o usuário liga, vendo o nó inteiro. */
+  /** Código, HTTP, Ferramenta MCP e comando: o agente cria, mas só o usuário liga, vendo o nó inteiro. */
   sensivel: boolean
   /** Campos (de primeiro nível, ou `lista[].campo`) em que vale `{{ }}`. O comando não tem nenhum. */
   expressoes: readonly string[]
@@ -90,18 +90,27 @@ function erroDeExpressao(texto: string, campo: string): string | null {
   return e ? `${campo}: ${e}` : null
 }
 
+/** Ids reservados de destino de agente (tipos.ts, `Referencia`): o agente com a função `nome`, e o coordenador. */
+export const REF_FUNCAO = 'funcao'
+export const REF_COORDENADOR = 'maestro'
+
+/** A referência aponta para "quem for, na hora" (função ou coordenador), e não para um cartão fixo? */
+export const ehRefNaHora = (ref: Pick<Referencia, 'id'> | undefined): boolean => ref?.id === REF_FUNCAO || ref?.id === REF_COORDENADOR
+
 /**
  * Referência a cartão ou coluna: `{ id, nome }`. Aceita também só o nome (texto, ou `{ nome }` sem id): vira
- * "a escolher" (`id: ''`) até `resolverReferencias` achar pelo nome. `maestro` só onde `comMaestro`.
+ * "a escolher" (`id: ''`) até `resolverReferencias` achar pelo nome. Só onde `comFuncao` (destino de agente):
+ * `{ id: 'funcao', nome }` (nome não vazio) e `maestro`. Fora dele, o id de cartão `funcao` é recusado.
  */
-function referencia(v: unknown, de: 'cartao' | 'coluna', comMaestro = false): Referencia | null {
+function referencia(v: unknown, de: 'cartao' | 'coluna', comFuncao = false): Referencia | null {
   if (typeof v === 'string') v = { nome: v }
   const x = objeto(v)
   if (!x) return null
   const nome = linha(x.nome, MAX_NOME)
   const id = x.id === undefined ? '' : x.id
   if (typeof id !== 'string') return null
-  if (comMaestro && (id === 'maestro' || (!id && nome.toLocaleLowerCase('pt-BR') === 'maestro'))) return { id: 'maestro', nome: 'Maestro' }
+  if (id === REF_FUNCAO && de === 'cartao') return comFuncao && nome ? { id: REF_FUNCAO, nome } : null
+  if (comFuncao && (id === REF_COORDENADOR || (!id && nome.toLocaleLowerCase('pt-BR') === 'maestro'))) return { id: REF_COORDENADOR, nome: 'Maestro' }
   if (!id) return nome ? { id: '', nome } : null
   if (!(de === 'coluna' ? ID_DE_COLUNA : ID).test(id)) return null
   return { id, nome: nome || id }
@@ -187,7 +196,8 @@ const FILTROS_COM_EXPRESSAO: readonly string[] = ['numero', 'etiqueta', 'contem'
 /** Um texto curto opcional, com a expressão conferida (`undefined` = vazio). */
 function filtroDeTexto(v: unknown, campo: string, max: number): string | undefined | { erro: string } {
   if (v === undefined || v === null || v === '') return undefined
-  const t = linha(v, max + 1)
+  // JSON de agente/MCP manda número (1): vale como o texto ("1") (NO-10)
+  const t = linha(typeof v === 'number' && Number.isFinite(v) ? String(v) : v, max + 1)
   if (t.length > max) return { erro: `${campo} passa de ${max} letras` }
   const e = erroDeExpressao(t, campo)
   return e ? { erro: e } : t || undefined
@@ -377,7 +387,7 @@ const CATALOGO_: { [T in TipoDeNo]: DefinicaoDoNo<T> } = {
       const x = objeto(b)
       if (!x) return 'ajustes ausentes'
       const para = referencia(x.para, 'cartao', true)
-      if (!para) return 'diga para quem (um agente do espaço ou o coordenador)'
+      if (!para) return 'diga para quem (um agente do espaço, o agente com uma função ou o coordenador)'
       const entregaPara = x.entregaPara === undefined ? undefined : referencia(x.entregaPara, 'cartao', true)
       if (entregaPara === null) return '"entregar para" não é um cartão'
       const texto = textoComExpressao(x.texto, 'o texto', MAX_TEXTO)
@@ -579,7 +589,7 @@ const CATALOGO_: { [T in TipoDeNo]: DefinicaoDoNo<T> } = {
   'fora.mcp': {
     tipo: 'fora.mcp',
     rotulo: 'Ferramenta MCP',
-    descricao: 'Chama uma ferramenta de um servidor MCP de fora (Conexões › MCP). A ferramenta que mudou fica bloqueada até você rever. Só você liga.',
+    descricao: 'Chama uma ferramenta de um servidor MCP de fora (Conexões › MCPs). A ferramenta que mudou fica bloqueada até você rever. Só você liga.',
     categoria: 'fora',
     saidas: [''],
     sensivel: true,
@@ -592,7 +602,7 @@ const CATALOGO_: { [T in TipoDeNo]: DefinicaoDoNo<T> } = {
       const s = objeto(typeof x.servidor === 'string' ? { nome: x.servidor } : x.servidor)
       const nome = linha(s?.nome, MAX_NOME_DO_SERVIDOR_MCP + 1)
       const id = s?.id === undefined ? '' : s.id
-      if (!s || typeof id !== 'string' || (id && !ID.test(id))) return 'servidor: escolha um servidor de Conexões › MCP'
+      if (!s || typeof id !== 'string' || (id && !ID.test(id))) return 'servidor: escolha um servidor de Conexões › MCPs'
       if (!id && !nome) return 'escolha o servidor MCP'
       if (nome.length > MAX_NOME_DO_SERVIDOR_MCP) return `servidor: o nome passa de ${MAX_NOME_DO_SERVIDOR_MCP} letras`
       const ferramenta = linha(x.ferramenta, 129)
@@ -656,12 +666,12 @@ export interface EspacoDasReferencias {
 }
 
 /**
- * O id da referência ainda existe no espaço? `maestro` sempre; "a escolher" (`id: ''`) e sem referência, não. Para o
- * seletor da tela marcar "(apagada)" uma coluna ou um cartão que saiu (D1).
+ * O id da referência ainda existe no espaço? `funcao` e `maestro` sempre (quem é, se vê no disparo); "a escolher"
+ * (`id: ''`) e sem referência, não. Para o seletor da tela marcar "(apagada)" uma coluna ou um cartão que saiu (D1).
  */
 export function referenciaExiste(ref: Pick<Referencia, 'id'> | undefined, de: 'cartao' | 'coluna', espaco: Partial<EspacoDasReferencias>): boolean {
   if (!ref || !ref.id) return false
-  if (ref.id === 'maestro') return true
+  if (de === 'cartao' && ehRefNaHora(ref)) return true
   const lista = de === 'coluna' ? espaco.colunas : espaco.cartoes
   return !lista || lista.some((c) => c.id === ref.id)
 }
@@ -717,7 +727,7 @@ const normalizarNome = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ
 /**
  * As referências do nó contra o espaço: id que existe fica (e ganha o nome de agora); id que não existe, ou "a
  * escolher", é procurado pelo nome exato (sem caixa nem acento); nenhum ou mais de um = "a escolher" (`id: ''`).
- * `maestro` fica sempre. Devolve um nó novo; o original não muda.
+ * `funcao` e `maestro` ficam sempre. Devolve um nó novo; o original não muda.
  */
 export function resolverReferenciasDoNo<N extends Pick<NoDoFluxo, 'tipo' | 'ajustes'>>(
   no: N,
@@ -728,7 +738,7 @@ export function resolverReferenciasDoNo<N extends Pick<NoDoFluxo, 'tipo' | 'ajus
   const ajustes = { ...no.ajustes }
   for (const r of refs) {
     const atual = lerRef(ajustes, r.campo)
-    if (!atual || atual.id === 'maestro') continue
+    if (!atual || (r.de === 'cartao' && ehRefNaHora(atual))) continue
     const lista = r.de === 'coluna' ? espaco.colunas : espaco.cartoes
     const peloId = atual.id ? lista.find((c) => c.id === atual.id) : undefined
     if (peloId) {

@@ -84,24 +84,40 @@ const eRegua = (linha: string): boolean => {
   const m = REGUA.exec(linha)
   return !!m && (m[0].match(/─/g)?.length ?? 0) >= 10
 }
+const ROLADO_PARA_BAIXO = /↓\s*\d+\s+more/
+
+/** A régua de baixo do campo do Claude: a última régua, com só o rodapé (até 4 linhas com texto) embaixo; -1 se não há. */
+function reguaDeBaixo(linhas: string[]): number {
+  for (let k = linhas.length - 1, rodape = 0; k >= 0; k--) {
+    if (eRegua(linhas[k])) return k
+    if (linhas[k].trim() && ++rodape > 4) return -1
+  }
+  return -1
+}
+
+/**
+ * O campo do Claude rolado **sem o fim** à vista (1.9.9): a régua de baixo diz `↓ N more` (o cursor subiu para o meio ou
+ * o começo do texto). Conta como **sem campo** (`campoNaTela` dá null): o fim do pedido, que é a marca, está fora da
+ * tela, e o que se vê não prova nada. Lido como campo, dava `saiu` falso (o campo de antes tinha o fim) e deixava colar o
+ * próximo recado por cima do texto que continua lá (Revisão Q §4). Por isso quem cola e quem aperta Enter também param
+ * aqui: há texto no campo, e colar junta os dois numa mensagem só.
+ */
+export function campoSemOFim(tela: string): boolean {
+  const linhas = tela.split('\n')
+  const baixo = reguaDeBaixo(linhas)
+  return baixo >= 0 && ROLADO_PARA_BAIXO.test(linhas[baixo])
+}
 
 /**
  * O campo do Claude **rolado** (1.9.8), achado pela moldura: o que fica entre as duas últimas réguas, a de baixo com só
  * o rodapé (até 4 linhas) embaixo, e a de cima com `↑ N more`. Visto em 24/11/2026 (Claude Code 2.1.33x): com um pedido
  * mais alto que o campo, o Claude rola o campo até o fim (onde está o cursor) e o `❯` sai da tela; sem `❯` o app não
  * via o campo, não apertava Enter e o pedido ficava parado. Só a régua com `↑ N more` vale aqui: uma moldura sem ela
- * (e sem `❯`) pode ser uma caixa de diálogo, e continua sem campo. O campo rolado **no meio** (`↓ N more` na régua de
- * baixo) também é devolvido: é o campo, só que sem o fim do pedido, e por isso nenhum Enter vai.
+ * (e sem `❯`) pode ser uma caixa de diálogo, e continua sem campo. O campo rolado **sem o fim** (`↓ N more` na régua de
+ * baixo) não é lido aqui: ver `campoSemOFim`.
  */
 function campoPelaMoldura(linhas: string[]): string | null {
-  let baixo = -1
-  for (let k = linhas.length - 1, rodape = 0; k >= 0; k--) {
-    if (eRegua(linhas[k])) {
-      baixo = k
-      break
-    }
-    if (linhas[k].trim() && ++rodape > 4) return null
-  }
+  const baixo = reguaDeBaixo(linhas)
   let cima = -1
   for (let k = baixo - 1; k >= 0; k--) {
     if (eRegua(linhas[k])) {
@@ -127,6 +143,8 @@ function campoPelaMoldura(linhas: string[]): string | null {
  * O app dizia "ficou" de um pedido que tinha saído, e na caixa de entrada isso faz quem mandou repetir.
  */
 export function campoNaTela(tela: string): string | null {
+  // rolado sem o fim (1.9.9): sem campo, e sem cair no ❯ do histórico lá em cima
+  if (campoSemOFim(tela)) return null
   const linhas = tela.split('\n')
   // o campo rolado do Claude (1.9.8): sem ❯ na tela, achado pela moldura
   const rolado = campoPelaMoldura(linhas)
@@ -165,6 +183,9 @@ export function evidenciaDeEnvio(p: {
   perguntaNova: boolean
 }): EvidenciaDeEnvio {
   const marca = marcaDoPedido(p.texto)
+  // O campo do Claude rolado sem o fim (1.9.9): há texto no campo, e o fim do pedido está fora da tela. A posição a
+  // contar do pé daria "sumiu" = `saiu`; não se sabe (Revisão Q §4).
+  if (campoSemOFim(p.depois)) return 'indeterminado'
 
   // Primeiro, o próprio campo de entrada, quando a tela o mostra: é a prova direta.
   const campoDepois = campoNaTela(p.depois)
@@ -199,6 +220,19 @@ export function evidenciaDeEnvio(p: {
 export function marcaNoCampo(tela: string, texto: string): boolean {
   const campo = campoNaTela(tela)
   return campo !== null && campoTemPedido(campo, marcaDoPedido(texto))
+}
+
+/**
+ * Os bytes que vão ao terminal para escrever o pedido no campo (sem o Enter, que vai depois e separado). Pura, para ter
+ * prova do que `digitarPedido` manda. `colagem`: o terminal ligou a colagem delimitada (`ESC[?2004h`).
+ * - shell: cada quebra vira Enter (`\r`), uma linha por comando;
+ * - agente com colagem delimitada: o texto entre `ESC[200~` e `ESC[201~` (os delimitadores tirados do texto);
+ * - agente sem ela: as quebras viram espaço (uma quebra solta seria um Enter no meio).
+ */
+export function bytesDaColagem(texto: string, p: { agente: 'claude' | 'codex' | 'shell'; colagem: boolean }): string {
+  if (p.agente === 'shell') return texto.replace(/\n/g, '\r')
+  if (!p.colagem) return texto.replace(/\n/g, ' ')
+  return `\x1b[200~${texto.replace(/\x1b\[20[01]~/g, '')}\x1b[201~`
 }
 
 export type ResultadoDoEnvio = 'saiu' | 'ficou' | 'incerto'
@@ -293,6 +327,9 @@ export async function confirmarEnvio(dep: DependenciasDoEnvio): Promise<Resultad
   // A tela de referência vem ANTES de a colagem ser escrita: o PTY pode renderizar o texto antes da primeira
   // leitura, e aí "a tela mudou" nunca seria visto (e o Enter nunca iria).
   const antesDaColagem = await d.tela()
+  // O campo do Claude rolado sem o fim (1.9.9): tem texto (um recado parado, o rascunho de alguém). Colar por cima junta
+  // os dois numa mensagem só: não cola, e `ficou` (nada foi escrito) deixa quem chama tentar de novo depois.
+  if (!d.shell && campoSemOFim(antesDaColagem)) return 'ficou'
   // **Uma colagem só, nunca repetida.** Em 12/11/2026 os cartões recém-abertos (Claude Code 2.1.322, Codex)
   // guardaram a colagem e só a mostraram vários segundos depois. Com 1,5 s de prazo o app desistia sem Enter
   // (1.4.1); colando de novo quando a tela não mudava (1.4.2), as duas apareceram juntas, duplicadas. O
@@ -317,7 +354,8 @@ export async function confirmarEnvio(dep: DependenciasDoEnvio): Promise<Resultad
     if (agora === antesDaColagem) continue
     telaMudou = true
     const campo = campoNaTela(agora)
-    if (campo !== null) viuCampo = true
+    // o campo rolado sem o fim também é um campo visto (sem ele, o Enter de reserva "a tela mudou" iria)
+    if (campo !== null || campoSemOFim(agora)) viuCampo = true
     // Sem campo nesta leitura: num shell (que não tem campo) a tela ter mudado basta; num agente, é só um
     // redesenho — logo depois de responder, o Claude esconde o campo por um instante, e tomar isso pela
     // colagem levava o Enter para um campo vazio (12/11/2026).
@@ -375,6 +413,8 @@ async function apertarEnter(d: Omit<DependenciasDoEnvio, 'escreverColagem'>, mar
     // Enter de novo só com o pedido ainda no campo. Saiu (ou o campo agora tem outra coisa — o usuário pode ter
     // começado a escrever), um Enter a mais enviaria o que não é nosso: para por aqui e decide pela prova.
     if (tentativa > 1 && !d.shell) {
+      // o campo rolado sem o fim (1.9.9): o fim do pedido não está à vista, então nenhum Enter a mais
+      if (campoSemOFim(antesDesteEnter)) return 'incerto'
       const campo = campoNaTela(antesDesteEnter)
       if (campo !== null && !campoTemPedido(campo, marca)) {
         const prova = evidenciaDeEnvio({

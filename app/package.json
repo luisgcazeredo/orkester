@@ -1,7 +1,7 @@
 {
   "name": "orkester",
   "productName": "Orkester",
-  "version": "1.9.8-b",
+  "version": "1.9.9",
   "private": true,
   "description": "Quadro infinito para orquestrar agentes de código",
   "author": "Luís Azeredo",
@@ -99,6 +99,7 @@
       "createStartMenuShortcut": true,
       "runAfterFinish": false,
       "deleteAppDataOnUninstall": false,
+      "include": "build/abrir-com.nsh",
       "artifactName": "Orkester-Instalador-${version}.${ext}"
     },
     "electronFuses": {

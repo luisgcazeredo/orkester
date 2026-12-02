@@ -269,10 +269,10 @@ export function faltaParaLigar(fluxo: Pick<FluxoExportado, 'nos'>, espaco?: Part
   return null
 }
 
-/** Código, HTTP ou comando. */
+/** Código, HTTP, Ferramenta MCP ou comando. */
 export const noSensivel = (no: Pick<NoDoFluxo, 'tipo'>): boolean => CATALOGO[no.tipo].sensivel
 export const nosSensiveis = <N extends Pick<NoDoFluxo, 'tipo'>>(fluxo: { nos: readonly N[] }): N[] => fluxo.nos.filter(noSensivel)
-/** O fluxo tem Código, HTTP ou comando: o agente cria e edita, mas só o usuário liga. */
+/** O fluxo tem Código, HTTP, Ferramenta MCP ou comando: o agente cria e edita, mas só o usuário liga. */
 export const ehSensivel = (fluxo: { nos: readonly Pick<NoDoFluxo, 'tipo'>[] }): boolean => fluxo.nos.some(noSensivel)
 
 /** JSON com as chaves em ordem (igual para o mesmo conteúdo, venha na ordem que vier). */

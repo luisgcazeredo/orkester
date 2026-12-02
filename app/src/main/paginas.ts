@@ -9,7 +9,7 @@
  * Dono do registro (`paginas.json`): este arquivo. A janela só lista, propõe e decide (CANAIS_PAGINAS, protegidos pelo
  * ipcSeguro); a página só fala por `pagina:chamar` no `guest.ipc` dela, que a janela nem alcança.
  */
-import { app, BrowserWindow, dialog, ipcMain, session, type IpcMainInvokeEvent, type Session, type WebContents, type WebFrameMain, type WebPreferences } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, webContents, type IpcMainInvokeEvent, type Session, type WebContents, type WebFrameMain, type WebPreferences } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -72,6 +72,7 @@ import {
 } from '../shared/paginasAcessos'
 import { PASTA_DADOS, idsDosEspacos, resumosDosEspacos } from './dados'
 import { cofreDeCredenciais } from './fluxos'
+import { derrubarRenderer, processoCompartilhado } from './fluxos/codigo'
 import { registroMcpFora } from './mcpFora'
 import { apisDoCofre, criarApiDasPaginas, criarCorte, type CorteDosPedidos, type PaginaParaApi, type RedeDaApi } from './paginasApi'
 import { avisar, avisarTodas, espacoDaJanela } from './janelas'
@@ -766,7 +767,9 @@ function derrubar(a: Aberta, motivo: MotivoDeQueda): void {
   if (a.guest.isDestroyed() || a.derrubada) return
   a.derrubada = motivo
   try {
-    a.guest.forcefullyCrashRenderer()
+    // 1.9.9: pelo pid (o forcefullyCrashRenderer trava o main ~1,5 s no Windows); se a mesma página aberta em outro lugar
+    // divide o processo, o caminho antigo (derrubarRenderer, main/fluxos/codigo.ts)
+    derrubarRenderer(a.guest, (pid) => process.kill(pid), (pid) => processoCompartilhado(a.guest, pid, webContents.getAllWebContents()))
   } catch {
     a.derrubada = undefined
   }

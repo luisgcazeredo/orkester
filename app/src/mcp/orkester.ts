@@ -20,7 +20,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { metaDaFerramenta } from '../shared/ferramentasMcp'
-import { corpoDoPedido, opcoesDoKanban, pedidoDeEdicao, quemChama, type QuemChama } from './quemChama'
+import { corpoDoPedido, opcoesDoKanban, pedidoDeEdicao, quemChama, type OpcaoDeFerramenta, type QuemChama } from './quemChama'
 
 const PASTA = process.env.ORK_DADOS || join(homedir(), '.orkester')
 const CANO = join(PASTA, 'cano.json')
@@ -57,7 +57,7 @@ function chave(): string {
 function pedir(
   comando: string,
   posicionais: string[] = [],
-  opcoes: Record<string, string | number | true> = {},
+  opcoes: Record<string, OpcaoDeFerramenta> = {},
   quem: QuemChama = { tipo: 'usuario' },
   texto = ''
 ): Promise<string> {
@@ -111,7 +111,7 @@ const falha = (e: unknown): { content: Array<{ type: 'text'; text: string }>; is
 })
 
 /** Toda ferramenta passa por aqui: erro vira texto marcado, nunca derruba o servidor. */
-const rodar = async (comando: string, posicionais: string[] = [], opcoes: Record<string, string | number | true> = {}) => {
+const rodar = async (comando: string, posicionais: string[] = [], opcoes: Record<string, OpcaoDeFerramenta> = {}) => {
   try {
     return texto(await pedir(comando, posicionais, opcoes))
   } catch (e) {
@@ -287,7 +287,7 @@ servidor.registerTool(
     inputSchema: {
       titulo: z.string().describe('Título curto (até 120 letras).'),
       descricao: z.string().optional().describe('Markdown, até 8 KB.'),
-      coluna: z.string().optional().describe('Coluna onde nasce. Sem isto, a primeira.'),
+      coluna: z.string().optional().describe('Coluna onde nasce. Sem isto: pela chave do usuário, a coluna de entrada (Demandas, no kanban padrão); por um agente, a primeira de trabalho (Fazendo, no padrão), como o `ork kanban criar`.'),
       responsavel: z.string().optional().describe('Nome do agente (Claude ou Codex) do espaço.'),
       etiquetas: z.array(z.string()).optional().describe('Até 8, de até 24 letras.'),
       pasta: z.string().optional().describe('Pasta (grupo recolhível) da coluna, até 40 letras. Uma tarefa de versão leva a etiqueta da versão: em Feito ela vai sozinha para a pasta dela.'),

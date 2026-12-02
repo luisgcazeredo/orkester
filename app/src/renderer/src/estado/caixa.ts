@@ -307,7 +307,8 @@ function atenderQuadroDoAgente(pedido: Extract<PedidoDoAgente, { tipo: 'quadro' 
 export function atenderAgente(pedido: PedidoDoAgente): RespostaAoAgente {
   // Este atendimento precisa continuar síncrono: o resultado puro abaixo parte do espaço lido agora.
   const e = estado.espaco
-  if (!e || e.id !== pedido.espacoId) return { ok: false, erro: 'o espaço deste terminal não está aberto nesta janela' }
+  // o espaço do pedido pode não ser o do terminal (`ork abrir --espaco`); chegar aqui é a janela ter trocado de espaço no meio
+  if (!e || e.id !== pedido.espacoId) return { ok: false, erro: 'o espaço do pedido não está mais à mostra na janela dele (ela trocou de espaço agora); veja `ork espacos` e tente de novo' }
   // as árvores de código não mexem na topologia dos terminais: a loja desta janela resolve sozinha
   if (pedido.tipo === 'arvore') return atenderArvore(pedido)
   if (pedido.tipo === 'quadro') return atenderQuadroDoAgente(pedido)

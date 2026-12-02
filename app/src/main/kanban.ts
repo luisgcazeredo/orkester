@@ -377,9 +377,9 @@ export function definirCoordenador(espacoId: string, pedida: unknown): { ok: tru
     })
     coluna = r.ok ? ` ${r.texto}` : ` A coluna não foi criada: ${r.erro}.`
   } else if (funcao === null) {
-    // a coluna de delegar fica (é do usuário), mas sem coordenador ninguém aceita tarefa nela
+    // a coluna de delegar fica até o usuário apagar (vazia, pelo ⋯); sem coordenador ninguém aceita tarefa nela
     const sobra = colunaDoPapel(ler(espacoId).arquivo.colunas, 'delegar')
-    if (sobra) coluna = ` A coluna "${sobra.nome}" fica sem uso: apague-a no ⋯ do Kanban, se não quiser mais.`
+    if (sobra) coluna = ` A coluna "${sobra.nome}" fica sem uso: apague-a no ⋯ do Kanban (Apagar coluna), se não quiser mais; ao escolher um coordenador de novo, ela volta.`
   }
   avisarTodas({ tipo: 'kanban', espacoId })
   return {

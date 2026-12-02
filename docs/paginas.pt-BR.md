@@ -58,7 +58,7 @@ Ideias que cabem no contrato:
 - **Usar uma API que pede token** (ClickUp, GitHub, a sua): você cadastra a API em Conexões › APIs e marca, no aceite
   ou no cartão da página, quais ela enxerga; quem chama é o app, o token nunca entra na página e o CORS do servidor
   não importa.
-- **Usar ferramentas de um servidor MCP** cadastrado em Conexões › MCP (o n8n-mcp, um de planilhas), só as que você
+- **Usar ferramentas de um servidor MCP** cadastrado em Conexões › MCPs (o n8n-mcp, um de planilhas), só as que você
   marcar para a página.
 - **Juntar as coisas acima**: um painel que mostra o time e manda um pedido ao agente certo.
 
@@ -456,7 +456,7 @@ if (r.status === 200) mostrar(JSON.parse(r.corpo))
 `disponiveis` devolve os servidores que você marcou para a página: `[{ nome, atende?, ferramentas, bloqueadas }]`, com as
 ferramentas marcadas que o servidor tinha na última conexão e que não estão bloqueadas (não liga o servidor).
 `bloqueadas` vem sempre: a lista de nomes (vazia se não há) das ferramentas marcadas que o servidor mudou e que ficam
-fora de `ferramentas` até você rever em Conexões › MCP. A página pode mostrar "N ferramentas esperando revisão" em vez
+fora de `ferramentas` até você rever em Conexões › MCPs. A página pode mostrar, por exemplo, uma frase como "N ferramentas esperando revisão" (exemplo seu, não é texto do app) em vez
 de parecer que o servidor as perdeu.
 `ferramentas(nome)` lê a lista de novo no servidor e devolve só as marcadas e não bloqueadas:
 `[{ nome, descricao, esquema, dizQueSoLe }]` (`dizQueSoLe` é a palavra do servidor, não uma garantia). `chamar` roda
@@ -507,7 +507,7 @@ parar()
 | `caminho inválido` | siga a regra do `caminho` (a consulta vai em `consulta`) |
 | `no máximo 60 pedidos por minuto: espere um pouco` | o balde é um só para `api` e `mcp` |
 | `a ferramenta "x" de y não está marcada para esta página: marque em Conexões › Páginas` | marque a ferramenta no cartão da página |
-| `… está bloqueada: reveja em Conexões › MCP` | a ferramenta mudou no servidor; você revê em Conexões › MCP |
+| `… está bloqueada: reveja em Conexões › MCPs` | a ferramenta mudou no servidor; você revê em Conexões › MCPs |
 | `não deu para conferir a ferramenta x antes de chamar…` | o servidor não devolveu a lista; tente de novo |
 | `a página fechou antes da resposta` | a página foi recarregada, desligada, removida ou teve a permissão revogada no meio do pedido |
 
@@ -613,7 +613,7 @@ em vez de ficar em `orkPagina.dados`. Para uma API que pede chave, prefira `api.
 ## APIs e MCPs que a página enxerga
 
 **Quem decide é você, não o manifesto.** Uma API (cadastrada em Configurações › Conexões › **APIs**) ou um servidor
-MCP (Conexões › **MCP**) só chega à página se você marcar, no aceite ou depois no cartão dela. O manifesto pode
+MCP (Conexões › **MCPs**) só chega à página se você marcar, no aceite ou depois no cartão dela. O manifesto pode
 **sugerir** (`api` e `mcp`, veja [Permissões](#permissões)); a sugestão só pré-marca a caixa e guarda o nome que a
 página usa. A página nunca vê o token, o id nem a configuração do servidor.
 
@@ -631,11 +631,11 @@ permite **e** você marcou "também escreve".
   (**Guardar a API** ou **Não criar**) com o domínio da sugestão preenchido, e a nova já vem marcada; ele só abre
   sozinho quando a página sugere uma API e você não tem nenhuma. Enquanto ele está aberto, o botão do aceite fica
   desligado: "termine ou feche a API nova".
-- **MCPs que esta página enxerga**: os servidores de Conexões › MCP. Um que precisa de login aparece desligado, "(precisa
+- **MCPs que esta página enxerga**: os servidores de Conexões › MCPs. Um que precisa de login aparece desligado, "(precisa
   de login: ainda não dá para usar)"; um pausado pode ser marcado. Marcar um servidor abre as ferramentas dele, cada uma com caixa e rótulo: "diz que só lê (palavra do
   servidor)" ou, em vermelho, "pode mudar coisas". Nenhuma vem marcada, salvo as sugeridas; há **marcar as que dizem
   só ler**, **marcar todas** e **desmarcar todas**. Uma ferramenta sugerida que o servidor não tem aparece sem caixa
-  e fora da conta: "a página pede, mas o servidor não tem: fica de fora"; se ele ainda não listou nenhuma, use **Testar** em Conexões › MCP. O aceite espera a lista de
+  e fora da conta: "a página pede, mas o servidor não tem: fica de fora"; se ele ainda não listou nenhuma, use **Testar** em Conexões › MCPs. O aceite espera a lista de
   ferramentas de cada servidor marcado ser lida.
 - **Sugestões do manifesto**: ao lado da API ou do servidor que atende, a linha "atende ao pedido "eco" da página". Uma
   candidata única (nome igual, API cujos domínios cobrem os hosts sugeridos, ou o único servidor marcado) já vem
@@ -669,7 +669,7 @@ erro "a página não enxerga a API 'x'". Dois nomes que colidem: erro, o app nã
 - Limites: 60 pedidos por minuto por página (somando `api` e `mcp`), 20 s por pedido, resposta até 2 MB.
 
 **A chamada pela `mcp`.** Vai ao servidor que você marcou, pelo mesmo cadastro dos fluxos: as mesmas regras de
-impressão (ferramenta que mudou fica de fora até você rever em Conexões › MCP), os mesmos prazos e os segredos do
+impressão (ferramenta que mudou fica de fora até você rever em Conexões › MCPs), os mesmos prazos e os segredos do
 servidor como `•••`. Só as ferramentas marcadas. Entra no mesmo balde de 60 por minuto.
 
 **Na moldura**, "usa: ClickUp, Eco de teste" mostra as APIs e os servidores que a página enxerga, pelo nome. Fica em
@@ -1203,7 +1203,7 @@ escreve" no aceite ou no cartão da página; aí use `metodo: 'POST'`. A moldura
 
 ### 8. Página que usa um MCP
 
-Lê um intervalo de uma planilha por um servidor MCP cadastrado em Conexões › MCP. O login do Google fica com o
+Lê um intervalo de uma planilha por um servidor MCP cadastrado em Conexões › MCPs. O login do Google fica com o
 servidor; a página só conhece o nome e a ferramenta (o nome da ferramenta muda de servidor para servidor; aqui,
 `ler_planilha`). O manifesto sugere a ferramenta, para ela vir marcada no aceite.
 
@@ -1232,7 +1232,7 @@ async function iniciar() {
   // confere se a ferramenta está disponível (marcada, não bloqueada, servidor de pé)
   const ferramentas = await orkPagina.mcp.ferramentas('planilhas')
   if (!ferramentas.some((f) => f.nome === 'ler_planilha')) {
-    $('situacao').textContent = 'A ferramenta não está disponível: veja Configurações › Conexões › Páginas e › MCP.'
+    $('situacao').textContent = 'A ferramenta não está disponível: veja Configurações › Conexões › Páginas e › MCPs.'
     $('ler').disabled = true
   }
 }
@@ -1254,7 +1254,7 @@ iniciar().catch((e) => { $('situacao').textContent = e.message })
 
 No aceite, marque o servidor na seção **MCPs que esta página enxerga**: `ler_planilha` já vem marcada, e a linha "atende ao
 pedido "planilhas" da página" liga o nome. Se o servidor mudar a ferramenta depois, ela some de `ferramentas()` até
-você rever em Conexões › MCP.
+você rever em Conexões › MCPs.
 
 ## Depurar
 

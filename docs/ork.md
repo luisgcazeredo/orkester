@@ -44,7 +44,7 @@ still the permission.
 |---|---|
 | `ork quem` | who you are, who you are linked to, and the last known context |
 | `ork orcamento` | how much window Claude has left; Codex declares that it does not expose this |
-| `ork espacos` | lists every workspace, with window, cards, and marks yours |
+| `ork espacos` | lists every workspace, with window, terminals, and marks yours |
 | `ork ajuda` | the full help, straight from the app |
 
 ## Working with other agents
@@ -57,7 +57,7 @@ still the permission.
 | `ork pagina responder "<page>" "text"` | answers a "+" page linked to your card (open: arrives at once; closed: kept until it opens). Also `--arquivo answer.md`. See [`docs/paginas.md`](paginas.md) |
 | `ork esperar <name>` | waits for the other one to finish what it is doing |
 | `ork ver <name>` | reads its screen without sending anything |
-| `ork teclas <name> <key>…` | answers menus and prompts: `enter`, `esc`, `tab`, `shift-tab`, arrows, `ctrl-c`, `y`, `n`, numbers |
+| `ork teclas <name> <key>…` | answers menus and prompts: `enter`, `esc`, `tab`, `shift-tab`, arrows, `ctrl-c`, `y`, `n`, numbers. An unknown key: ork lists the valid ones |
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | reads git in your own folder, through the app; nothing that writes. See [Reading git](#reading-git) |
 | `ork limpar <name>` | clears the session's context (`/clear` on Claude, `/new` on Codex) |
 | `ork fechar <name>` | closes a session **you** opened; what it opened is handed to you |
@@ -74,7 +74,7 @@ Options for `ork abrir`:
 --preset "Name"     overrides the preset for this one session ("Claude forte")
 --modelo M          the model (see `ork modelos`); overrides the role
 --esforco E         the effort (low … max; ultra is Codex only); overrides the role
---tarefa N          puts the agent to work on kanban task #N
+--tarefa N          puts the agent to work on kanban task #N (Claude or Codex only; with `shell` it is refused and nothing opens)
 --pedido "text"     the first request, already typed
 --arquivo p.md      the first request, read from a file
 --esperar           only return when it has finished
@@ -88,7 +88,25 @@ field without the Enter (a warning on screen, for example). Then `ork abrir` doe
 the request is already written in the field and went into the new card's inbox, that the app sends it by itself when
 it is safe (it presses only Enter, with no new paste), and that you must not repeat it. Use `ork ver "Name"` if you
 want to look. A long request that does not fit in the field (Claude shows "↑ N more") is found and sent on its own, with
-no need for `ork teclas "Name" enter`.
+no need for `ork teclas "Name" enter`. The opposite holds since 1.9.9: if the field is **scrolled with the end of the
+request out of sight** (Claude shows "↓ N more" on the bottom rule), the app does not know what is there: it does not
+paste the next message on top or press an extra Enter, and the message waits (after 3 min with the field still like that, whoever sent it gets the "NÃO foi enviado" (not sent)
+alarm). Look at the screen with `ork ver "Name"`.
+
+**The card size.** A card opened by `ork abrir` (or the MCP `abrir_cartao`) is born at 800×500, like the one the
+**Terminal** button opens.
+
+**An agent that opens stopped at a question** (for example, "trust this folder?"). `ork abrir` does not give up on the
+`--pedido`: the reply says "O pedido ainda NÃO foi digitado… mas ficou guardado: entra sozinho assim que a pergunta
+for respondida" (do not repeat it with `ork pedir`); it waits for the answer and is typed only then (up to 10 min). If the question gets no answer in
+10 min, the card is closed or its agent is swapped before the answer, you get "…o primeiro pedido NÃO foi enviado". If
+you passed your role on with `ork passar` in the meantime, the request and the warning go to the new owner. Closing
+the card yourself with `ork fechar` gives no warning.
+
+**A wide or network folder.** `ork janela --novo "Name" --pasta P` with `P` being a whole drive, `C:\Users` or a
+network folder asks the user in the app (a Windows dialog, Cancel as the default) before creating the space. If the
+user cancels, the command fails saying it was not confirmed and nothing is created. More in the manual, "Spaces and
+windows".
 
 **When the window is slow.** If the app's window does not answer within the time limit (30 s to open, 10 s for the
 rest), `ork abrir` does not fail: it says the window is slow, that the card will open and that the first request enters
@@ -107,7 +125,7 @@ cleared the field and the badge insists, click it.
 **"Saiu à mão" (sent by hand).** If the app saw the request written in the field and then the field lost it without the
 app having pressed Enter — you or an agent pressed it, for example with `ork teclas "Name" enter` — the app does not
 raise the "NÃO foi enviado" alarm. About 2 s later it closes the message as *uncertain* with the line "saiu do campo sem
-o Enter do app (Enter à mão?)" and a short copy of the screen; whoever asked gets a short note, not a failure. If it was
+o Enter do app (Enter à mão, ou apagado)" (the app's Enter was not pressed: by hand, or the text was erased) and a short copy of the screen; whoever asked gets a short note, not a failure. If it was
 the app's own Enter and the text only left later, the line is "saiu do campo depois do Enter do app (demorou a sair)".
 If the request never left the field, the old alarm still applies.
 
@@ -137,6 +155,12 @@ ork git blame src/api.ts
 - **Also refused**, before git runs: `--output`, `--ext-diff`, `--textconv`, `--no-index`, `--contents`, `-c`, `-C`, `-O`,
   `--git-dir`, `--work-tree` and `--exec` (also abbreviated, with `=` or glued), and a path outside the card's folder
   (`..`, an absolute path, `:/`, `:(top)`).
+- **Submodules (1.9.9).** Entering a submodule would run git inside it, with its own configuration: so
+  `--recurse-submodules` is refused, and `--submodule` only works as `--submodule=short` (`--submodule`, `=log` and
+  `=diff` are refused). The app already runs git with `diff.submodule=short` and `status.submoduleSummary=false`: a
+  submodule shows only as a commit hash, and `status` does not summarize what changed inside it. Options that merely
+  start with the name of a refused one (`--output-indicator-new=x`, `--ignore-rev abc` on `blame`) pass: the comparison is
+  with the whole name or with `=`. For the same reason, `--ignore-submodules=none` and `=untracked` (also abbreviated, with `=` or a space) are refused with "use =all ou =dirty"; `=dirty` and `=all` pass. The app already runs `diff` and `status` with `--ignore-submodules=all`.
 - **Output:** up to 200 KB; beyond that it is cut with a note saying how much was left out. 20 s per call.
 - It is a verb for agents. The user's `ork` (key or MCP) does not get it.
 
@@ -182,7 +206,7 @@ You review every change before it is pushed. …
 
 | Command | What it does |
 |---|---|
-| `ork quadro` | reads the canvas: every card with number, name, place and size, and the links |
+| `ork quadro` | reads the canvas: every card with number, name, place and size, and the links. `#n` follows the position: moving a card changes its number; the name is what stays |
 | `ork mover <card>… --x N --y N` | places cards; with `--dx/--dy`, moves them from where they are |
 | `ork arrumar [card]… --colunas N` | lays cards out in a grid, starting from the corner they were in |
 | `ork nome <card> "New name"` | renames an agent card |
@@ -235,7 +259,7 @@ goes into each task's history.
 | `ork kanban apagar <n> --confirmar` | sends it to the bin (the page restores it) |
 | `ork kanban coluna criar "Name"` | also `renomear "Old" "New"` and `apagar "Name"` |
 
-`ork abrir --tarefa N` and `ork pedir --tarefa N` put the agent to work on task #N and quote the task in the request.
+`ork abrir --tarefa N` and `ork pedir --tarefa N` put the agent to work on task #N and quote the task in the request. `ork abrir shell --tarefa N` is refused: nothing opens.
 
 **Folders (1.9.7).** Each column can group its tasks into collapsible folders (one per version, for example). An agent
 puts a task into a folder with `ork kanban pasta` or `--pasta`. A task without a folder that reaches the final column
@@ -264,8 +288,13 @@ space. A flow is found by its name (case-insensitive) or by the start of it.
 
 Rules for the agent:
 
-- **Code, HTTP or Shell command:** the flow is born (or stays, when edited) off, and `ligar` is refused. Only the user
+- **Code, HTTP, MCP tool or Shell command:** the flow is born (or stays, when edited) off, and `ligar` is refused. Only the user
   turns it on, on the page, seeing those nodes. `rodar` also refuses while the user has not approved those nodes.
+- **Who receives:** where a node talks to an agent (message `para` and `entregaPara`, Query `agente` and `responsavel`), the
+  JSON takes a card id, `{ "id": "maestro", "nome": "…" }` (the space's coordinator, if there is one) or, since 1.9.9,
+  `{ "id": "funcao", "nome": "Revisor" }`: the live agent (Claude or Codex) with that role **at the moment of the firing**.
+  With nobody open, the message gives `sem-destino` and the flow stays on. Details in
+  [`fluxos.md`](fluxos.md#who-receives-an-agent-or-a-role).
 - **Reach:** the flow only cites cards the agent reaches (link, band or one it opened): the message target, who gets
   the delivery, who the trigger watches and the command's shell. A message with no `entregaPara` sends the delivery
   back to the agent itself. At every firing, messages and the trigger are checked again (the command's shell is not:

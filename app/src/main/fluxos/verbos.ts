@@ -1,6 +1,6 @@
 // `ork fluxo` (agente, pelo crachá) e as ferramentas `fluxo_*` do MCP (usuário, pela chave; agente, pelo crachá).
 // Tudo passa pelo serviço (main/fluxos/servico.ts), que já tem as regras de sensível: agente e cliente MCP gravam,
-// mas o fluxo com Código, HTTP ou comando fica desligado, e só o usuário o liga, pela página.
+// mas o fluxo com Código, HTTP, Ferramenta MCP ou comando fica desligado, e só o usuário o liga, pela página.
 //
 // Aqui fica o que é do agente: o alcance nó a nó ao gravar (`prenderFluxoAoAlcance`) e o `foraDoAlcance` do motor,
 // com quem está ligado a quem vindo das sessões vivas. O serviço chega como parâmetro (não importamos main/fluxos/index,
@@ -9,18 +9,19 @@ import type { AutorDaMudanca, EventoDeAutomacao, VereditoDoAlcance } from '../..
 import { nomeNoCabecalho } from '../../shared/automacoes'
 import type { ResumoDeFluxo } from '../../shared/api'
 import { chaveDoNome, ehSensivel, exportar, faltaParaLigar, lerExportado, resolverReferencias, type Execucao, type FluxoGravado, type ResumoDaExecucao } from '../../shared/fluxos/formato'
-import { CATALOGO } from '../../shared/fluxos/nos'
+import { CATALOGO, REF_COORDENADOR, REF_FUNCAO } from '../../shared/fluxos/nos'
 import { alcanceDaSessao } from '../alcanceDoCartao'
 import { rotinasSalvas } from '../dados'
 import { ligadosA } from '../espera'
-import { colunasDoKanban, maestroDo } from '../kanban'
+import { colunasDoKanban } from '../kanban'
 import { sessaoPorId, sessoesDoEspaco, type Sessao } from '../terminais'
 import { prenderFluxoAoAlcance, vereditoDoAlcance } from './alcance'
+import { resolverAgente } from './resolver'
 import { DESLIGADO_POR_NO_SENSIVEL, type FluxoGravadoComAviso, type ServicoDeFluxos } from './servico'
 
 // ---------- quem é quem no espaço ----------
 
-const nomeDoCartao = (espacoId: string, id: string): string => sessaoPorId(id)?.espec.nome ?? rotinasSalvas(espacoId).nomes[id] ?? 'cartão que sumiu'
+const nomeDoCartao = (espacoId: string, id: string): string | undefined => sessaoPorId(id)?.espec.nome ?? rotinasSalvas(espacoId).nomes[id]
 
 /** Os cartões do espaço (guardados e vivos), para resolver um fluxo mandado só com nomes. */
 function cartoesDoEspaco(espacoId: string): { id: string; nome: string }[] {
@@ -37,7 +38,8 @@ export function foraDoAlcance(espacoId: string, fluxo: FluxoGravado, evento: Eve
   return vereditoDoAlcance(fluxo, evento, {
     alcanceDe: (agente) => alcanceDoCartao(espacoId, agente),
     saiuDoQuadro: (agente) => !sessaoPorId(agente) && !(agente in rotinasSalvas(espacoId).nomes),
-    destino: (d) => (d === 'maestro' ? maestroDo(espacoId)?.id : d),
+    destino: (d) => resolverAgente(espacoId, { id: d, nome: '' }),
+    funcao: (nome) => resolverAgente(espacoId, { id: REF_FUNCAO, nome }),
     nome: (id) => nomeDoCartao(espacoId, id)
   })
 }
@@ -62,7 +64,8 @@ function presoAoAlcance(espacoId: string, bruto: unknown, eu: Sessao | undefined
   const r = prenderFluxoAoAlcance(resolvido, {
     agente: eu.id,
     alcance: new Set(ligadosA(eu).map((s) => s.id)),
-    maestro: maestroDo(espacoId)?.id,
+    maestro: resolverAgente(espacoId, { id: REF_COORDENADOR, nome: '' }),
+    funcao: (nome) => resolverAgente(espacoId, { id: REF_FUNCAO, nome }),
     nome: (id) => nomeDoCartao(espacoId, id)
   })
   if (typeof r === 'string') throw new Error(r)
@@ -98,7 +101,7 @@ function linhaDoResumo(f: ResumoDeFluxo, pastas: Map<string, string>): string {
     `gatilhos: ${f.gatilhos.map(rotulo).join(', ') || 'nenhum'}`
   ]
   if (f.pasta) partes.push(`pasta "${pastas.get(f.pasta) ?? '?'}"`)
-  if (f.sensivel) partes.push('sensível (Código, HTTP ou comando)')
+  if (f.sensivel) partes.push('sensível (Código, HTTP, Ferramenta MCP ou comando)')
   if (f.ultima) partes.push(`última: ${f.ultima.resultado} em ${f.ultima.inicio}`)
   return partes.join(' · ')
 }
@@ -108,7 +111,7 @@ function textoDoFluxo(f: FluxoGravado): string {
   const autor = [f.criadoPor ? `criado por ${f.criadoPor.nome}` : '', f.editadoPor ? `editado por ${f.editadoPor.nome}` : ''].filter(Boolean).join(', ')
   const linhas = [
     `"${f.nome}" · ${f.ligado ? 'ligado' : 'desligado'} · até ${f.limite.porHora} disparos por hora${autor ? ` · ${autor}` : ''}`,
-    ...(ehSensivel(f) ? ['Sensível (Código, HTTP ou comando): só o usuário liga, pela página Fluxos.'] : []),
+    ...(ehSensivel(f) ? ['Sensível (Código, HTTP, Ferramenta MCP ou comando): só o usuário liga, pela página Fluxos.'] : []),
     'Nós:',
     // a credencial do HTTP é só o nome dela: o valor nunca entra no fluxo
     ...f.nos.map((n) => `  ${n.id} "${n.nome}" · ${rotulo(n.tipo)} · ${curto(JSON.stringify(n.ajustes), 200)}`),
@@ -141,7 +144,7 @@ function comoFicou(g: FluxoGravadoComAviso, autor: AutorDaMudanca): string {
   if (g.ligado) return 'ligado'
   // o usuário (chave) mudou um nó sensível de um fluxo ligado: aprovar de novo é na página (D8)
   if (g.desligado === DESLIGADO_POR_NO_SENSIVEL) return `${g.desligado}, na página Fluxos`
-  if (ehSensivel(g) && autor.tipo !== 'usuario') return 'desligado: tem Código, HTTP ou comando, e só o usuário liga, na página Fluxos'
+  if (ehSensivel(g) && autor.tipo !== 'usuario') return 'desligado: tem Código, HTTP, Ferramenta MCP ou comando, e só o usuário liga, na página Fluxos'
   const falta = faltaParaLigar(g)
   return falta ? `desligado; para ligar: ${falta}` : `desligado; ligue com \`ork fluxo ligar "${g.nome}"\``
 }

@@ -37,7 +37,7 @@ export function argumentosParaItem(modelo: string, json: Record<string, unknown>
 export function criarAcaoMcp(dep: DependenciasDoMcp): AcoesDoFluxo['mcp'] {
   return async (ajustes, item, ctx) => {
     const { servidor, ferramenta } = ajustes
-    if (!servidor.id) throw new ErroDoMcp(`escolha o servidor MCP no nó (o "${servidor.nome}" não está ligado a um cadastro de Conexões › MCP)`)
+    if (!servidor.id) throw new ErroDoMcp(`escolha o servidor MCP no nó (o "${servidor.nome}" não está ligado a um cadastro de Conexões › MCPs)`)
     const registro = dep.registro()
     const modelo = (ctx.no.ajustes as { argumentos?: unknown }).argumentos
     const argumentos = argumentosParaItem(typeof modelo === 'string' ? modelo : ajustes.argumentos, item.json, ctx.contexto)

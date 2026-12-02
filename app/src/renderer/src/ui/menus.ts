@@ -18,6 +18,7 @@ import {
   FileCode,
   ExternalLink,
   FileText,
+  FolderInput,
   FolderOpen,
   FolderTree,
   GitMerge,
@@ -124,6 +125,8 @@ import { abrirNovoAndar, apagarAndarComConfirmacao, juntarAndar } from './acoesA
 import { enquadrarTudo } from './Controles'
 import type { ItemMenu } from './MenuContexto'
 import { avisar, confirmar, perguntarTexto } from './Perguntas'
+import { antesDeTrocarPasta, trocarPastaDoEspaco } from '../estado/espacos'
+import { decidirTrocaDePasta, recusaDaTroca } from '../../../shared/trocarPasta'
 
 const NOMES_POSTIT: Record<NoPostIt['cor'], string> = {
   amarelo: 'Amarelo',
@@ -716,6 +719,44 @@ export function itensDoDesenho({ id, cor: corAtual, grupo }: Desenho): ItemMenu[
 
 // ---------- lateral: espaços e andares ----------
 
+/** A mensagem de um erro do processo principal, sem o "Error invoking remote method…" do Electron. */
+function mensagemDoPrincipal(erro: unknown): string {
+  return String((erro as Error)?.message ?? erro).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
+}
+
+/**
+ * `Trocar a pasta…` (1.9.9): com andares, recusa antes do seletor; depois de escolher, com terminais abertos avisa
+ * (Cancelar não muda nada); sem nenhum, troca direto. A troca vai pelo caminho do Renomear (`trocarPastaDoEspaco`).
+ */
+async function trocarPastaPeloMenu(r: ResumoEspaco): Promise<void> {
+  const recusa = recusaDaTroca(await antesDeTrocarPasta(r.id))
+  if (recusa) return avisar('Trocar a pasta', recusa)
+  const nova = await window.ork.dados.escolherPasta()
+  if (!nova) return
+  const aberto = lerEstado().espaco
+  const antiga = aberto?.id === r.id ? aberto.pasta : (lerEstado().espacos.find((e) => e.id === r.id)?.pasta ?? r.pasta)
+  // conta de novo: enquanto o seletor estava aberto, um terminal ou um andar pode ter nascido
+  const decisao = decidirTrocaDePasta(await antesDeTrocarPasta(r.id), antiga, nova)
+  if (decisao.tipo === 'nada') return
+  if (decisao.tipo === 'recusar') return avisar('Trocar a pasta', decisao.texto)
+  if (decisao.tipo === 'perguntar') {
+    const resposta = await confirmar({
+      titulo: `Trocar a pasta de "${r.nome}"?`,
+      mensagem: decisao.texto,
+      botoes: [
+        { rotulo: 'Cancelar', valor: 'cancelar' },
+        { rotulo: 'Trocar a pasta', valor: 'trocar', primario: true }
+      ]
+    })
+    if (resposta.botao !== 'trocar') return
+  }
+  try {
+    await trocarPastaDoEspaco(r.id, nova)
+  } catch (erro) {
+    await avisar('Não deu para trocar a pasta', mensagemDoPrincipal(erro))
+  }
+}
+
 export function itensDoEspaco(r: ResumoEspaco): ItemMenu[] {
   const ativo = lerEstado().espaco?.id === r.id
   const fora = lerEstado().emOutrasJanelas.includes(r.id)
@@ -737,6 +778,7 @@ export function itensDoEspaco(r: ResumoEspaco): ItemMenu[] {
       }
     },
     { rotulo: 'Mostrar pasta no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(r.pasta) },
+    { rotulo: 'Trocar a pasta…', icone: FolderInput, acao: () => void trocarPastaPeloMenu(r) },
     ...(fora
       ? []
       : [

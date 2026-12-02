@@ -78,6 +78,11 @@ export function Quadro() {
 
   // arrastando, desenhando ou ligando: portais não podem pegar o mouse no caminho
   useEffect(() => marcarGesto(emGesto), [emGesto])
+  // só o gesto de ponteiro (não o Space segurado) autoriza o Esc a ser engolido pela captura (Casca.tsx)
+  useEffect(() => {
+    document.body.classList.toggle('gesto-ponteiro', gesto !== null)
+    return () => document.body.classList.remove('gesto-ponteiro')
+  }, [gesto])
 
   // tamanho da área, para zoom pelos botões e mini-mapa
   useLayoutEffect(() => {

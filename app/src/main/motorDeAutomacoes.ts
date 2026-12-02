@@ -25,6 +25,8 @@ import { proximaDe } from '../shared/rotinas.ts'
 // @ts-expect-error idem
 import { executarFluxo } from '../shared/fluxos/executor.ts'
 // @ts-expect-error idem
+import { ehRefNaHora } from '../shared/fluxos/nos.ts'
+// @ts-expect-error idem
 import { MAX_RESUMO_DO_GATILHO } from '../shared/fluxos/formato.ts'
 import type { EventoDeAutomacao, Gatilho, NomesDaFrase, SituacaoDoAgente, VereditoDoAlcance, VistaDeParada } from '../shared/automacoes'
 import type { AjustesPorTipo, Execucao, FluxoGravado, Item, MotivoDoDesligado, NoDoFluxo, ResultadoDaExecucao } from '../shared/fluxos/formato'
@@ -57,8 +59,11 @@ export interface DependenciasDoMotor {
   nomes?(espacoId: string): NomesDaFrase
   /** O barramento (main/eventosDeAutomacao.ts). */
   tirarEventos(): EventoNoEspaco[]
-  /** O cartão a que um destino de recado chega agora (`maestro` → o Maestro vivo). Sem isto, `maestro` não resolve. */
-  destino?(espacoId: string, para: string): string | undefined
+  /**
+   * O cartão a que um destino de recado chega agora: `maestro` → o coordenador vivo; `funcao` → o agente vivo com a
+   * função `nome`. Sem isto, os dois não resolvem.
+   */
+  destino?(espacoId: string, para: string, nome?: string): string | undefined
   /** O fluxo de agente ainda alcança o que o evento e os nós tocam? Sem isto, sempre. */
   foraDoAlcance?(espacoId: string, fluxo: FluxoGravado, evento: EventoDeAutomacao): VereditoDoAlcance
   /**
@@ -326,8 +331,9 @@ export function criarMotor(d: DependenciasDoMotor): Motor {
     }
     return fluxo.nos.some((n) => {
       if (n.tipo !== 'orkester.recado' || !alcancaveis.has(n.id)) return false
-      const para = (n.ajustes as AjustesPorTipo['orkester.recado']).para.id
-      return (para === 'maestro' ? d.destino?.(espacoId, para) : para) === e.agente
+      // função e coordenador: quem for agora, pela regra do resolvedor (main/fluxos/agente.ts)
+      const { id, nome } = (n.ajustes as AjustesPorTipo['orkester.recado']).para
+      return (ehRefNaHora({ id }) ? d.destino?.(espacoId, id, nome) : id) === e.agente
     })
   }
 

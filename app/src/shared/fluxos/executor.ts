@@ -69,6 +69,8 @@ export interface ResultadoDaConsulta {
 
 /** O Consultar solta no máximo isto de itens por execução do nó (somadas as vezes); o resto é cortado, com nota no log. */
 export const MAX_SAIDA_DA_CONSULTA = 100
+/** (1.9.9) O Consultar consulta no máximo isto por execução, somadas as chegadas de ramos diferentes (5 por chegada). */
+export const MAX_CONSULTAS_POR_EXECUCAO = 10
 
 export interface OpcoesDoExecutor {
   /** Faltou uma ação: o nó dá erro "ainda não roda aqui" (ex.: Código e HTTP antes da onda 2). */
@@ -346,7 +348,7 @@ export async function executarFluxo(
   const filhos = (id: string): Ligacao[] => fluxo.ligacoes.filter((l) => l.de === id)
   const caminho: string[] = []
   const brutos = new Map<string, Bruto>()
-  /** (Revisão C, achado 4; 1.9.8 F1) Itens já agidos por nó de ação NESTA execução (HTTP, MCP e Orkester): o teto vale para a soma das chegadas. */
+  /** (Revisão C, achado 4; 1.9.8 F1; 1.9.9 Consultar) Itens já agidos por nó de ação NESTA execução (HTTP, MCP, Orkester e Consultar): o teto vale para a soma das chegadas. */
   const feitasPorNo = new Map<string, number>()
   const controle = new AbortController()
   let erro: { no: string; mensagem: string } | null = null
@@ -393,6 +395,13 @@ export async function executarFluxo(
         const acao = opcoes.acoes.consultar
         if (!acao) throw new ErroDoNo('o nó Consultar ainda não roda aqui')
         if (entrada.length > MAX_ITENS_ORKESTER) throw new ErroDoNo(`chegaram ${entrada.length} itens e este nó consulta no máximo ${MAX_ITENS_ORKESTER} vezes: junte os itens antes, no nó Código`)
+        const jaConsultas = feitasPorNo.get(no.id) ?? 0
+        if (jaConsultas + entrada.length > MAX_CONSULTAS_POR_EXECUCAO) {
+          throw new ErroDoNo(
+            `nesta execução este nó já consultou ${jaConsultas} vezes e chegaram mais ${entrada.length} itens; ele consulta no máximo ${MAX_CONSULTAS_POR_EXECUCAO} vezes por execução: junte os itens antes, no nó Código`
+          )
+        }
+        feitasPorNo.set(no.id, jaConsultas + entrada.length)
         const saida: Item[] = []
         let casaram = 0
         for (const item of entrada) {

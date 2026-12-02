@@ -74,10 +74,11 @@ Para começar de um exemplo pronto: [Tarefa pronta avisa um agente](#1-tarefa-pr
   levando ao mesmo nó). Os ramos não se juntam: cada chegada roda o nó de novo, só com os itens que chegaram por ela.
   Ciclo não vale.
 - **Item a item ou de uma vez.** Se e Definir tratam cada item. O Código roda uma vez só, com todos. HTTP faz um
-  pedido por item (até 20), e a Ferramenta MCP, uma chamada por item (até 10 na execução inteira). Recado, Tarefa, Comando, Avisar e Consultar agem uma vez por item (até 5); com mais, o nó dá erro
+  pedido por item (até 20), e a Ferramenta MCP, uma chamada por item (até 10 na execução inteira). Recado, Tarefa, Comando e Avisar agem uma vez por item, até 5 na execução inteira (somando todas as chegadas); o
+  Consultar aceita até 5 itens por chegada e faz até 10 consultas na execução inteira. Com mais, o nó dá erro
   pedindo para juntar os itens antes, num nó Código. Assim nenhum fluxo manda 50 recados de uma vez. O teto do HTTP, da
-  Ferramenta MCP e das quatro ações do Orkester (Recado, Tarefa, Comando e Avisar) vale **por execução e por nó**, somando
-  todas as vezes que chegam itens a ele (dois ramos que chegam ao mesmo nó contam juntos); o Consultar conta por chegada.
+  Ferramenta MCP, das quatro ações do Orkester (Recado, Tarefa, Comando e Avisar) e do Consultar (10 consultas) vale
+  **por execução e por nó**, somando todas as vezes que chegam itens a ele (dois ramos que chegam ao mesmo nó contam juntos).
 - **O primeiro erro para tudo.** O nó que falhou fica vermelho, os que não chegaram a rodar ficam cinza, e não há
   nova tentativa. A execução guarda a mensagem do erro.
 - **Uma execução por vez em cada espaço.** Fluxos do mesmo espaço entram numa fila. Espaços diferentes rodam ao
@@ -158,8 +159,53 @@ liga **em** um gatilho; sem ligação repetida e sem ciclo. Para **ligar**, o fl
 **Cartões e colunas** vão como `{ "id": "…", "nome": "…" }`. Pode mandar só o nome (`"Revisão"` ou
 `{ "nome": "Revisão" }`): o app procura pelo nome, sem ligar para maiúsculas nem acento. Assim um fluxo copiado de
 outro espaço se acerta sozinho. Se o nome não bater com nada, ou bater com mais de um, o campo fica **a escolher**
-(o nó mostra um aviso) e o fluxo não liga até você escolher. No destino de um recado, "o coordenador do espaço" (por dentro, `"maestro"`) quer dizer o
-agente com a função de coordenador (opcional, escolhida no ⋯ do Kanban) que estiver aberto no espaço na hora.
+(o nó mostra um aviso) e o fluxo não liga até você escolher. Onde o nó fala com um agente, o destino pode ser um cartão, **o agente com a função…** ou o coordenador do espaço: veja
+[Quem recebe](#quem-recebe-um-agente-ou-uma-função).
+
+### Quem recebe: um agente ou uma função
+
+Onde um nó fala com um agente, o campo é uma referência a ele. Isso vale para o **Recado** (`para` e `entregaPara`) e
+para o **Consultar** (`agente`, e `responsavel` nas tarefas). São três jeitos de apontar, e na tela ficam no mesmo
+seletor:
+
+| Na tela | No JSON | Quem é |
+|---|---|---|
+| o nome de um agente aberto | `{ "id": "c-1b9e", "nome": "Revisor" }` | aquele cartão, e só ele |
+| **função Revisor**, no grupo **O agente com a função…** | `{ "id": "funcao", "nome": "Revisor" }` | quem tiver a função "Revisor" **na hora do disparo** |
+| **o coordenador do espaço** | `{ "id": "maestro", "nome": "…" }` | o agente com a função de coordenador do espaço (se o espaço tem um) |
+
+**O agente com a função…** é o jeito de não prender o fluxo a um cartão nem a um nome: o fluxo diz "o Revisor", e
+quem for o Revisor naquele momento recebe.
+
+- **Quem é escolhido.** Um Claude ou um Codex aberto e vivo com aquela função (sem ligar para maiúsculas nem acento).
+  **Shell não conta**: recado só vai a Claude ou Codex. Com mais de um com a mesma função, vale o que **não foi aberto
+  por outro agente** (o que você abriu); se todos foram abertos por agentes, o primeiro. É a mesma regra do
+  coordenador.
+- **O que a lista oferece.** As funções guardadas na página Agentes mais as dos cartões abertos neste quadro, sem
+  repetir. A opção aparece como `função Revisor`. Uma função que sumiu da lista (ninguém a tem mais) continua
+  escolhida e aparece como `função Revisor (nenhum agente aberto)`; a escolha não é apagada. Limite: as funções dos
+  cartões vêm do quadro da janela que você está olhando; num espaço aberto em **outra janela** a lista traz só as
+  guardadas, e uma função que só existe em cartão de lá aparece como "(nenhum agente aberto)" mesmo havendo um.
+  Isso é só o que a tela mostra: no disparo o app olha todos os cartões do espaço, e o fluxo roda certo.
+- **Sem ninguém aberto, no disparo.** O recado não falha: a linha da execução diz `sem-destino: nenhum agente com a
+  função "Revisor" aberto neste espaço` (o nó não fica vermelho) e o fluxo continua ligado. Num Consultar de **um**
+  agente, é erro do nó com o mesmo texto; num Consultar de tarefas com `responsavel` por função, a lista sai vazia.
+- **`maestro` continua valendo** (todo fluxo antigo o usa) e quer dizer o coordenador do espaço, se houver. Sem
+  coordenador (espaço novo, ou "nenhum" no ⋯ do Kanban), o recado dá `sem-destino: não há coordenador neste espaço`.
+  Com coordenador mas ninguém com a função aberto: `não há coordenador aberto neste espaço`. Na tela, **o coordenador
+  do espaço** só aparece na lista se o espaço tem coordenador, ou se o nó já está nele.
+- **"A entrega dele volta para"** (`entregaPara` do Recado): aceita os mesmos três. Se for a própria função do destinatário, a linha da entrega não aparece (ele não entrega a si mesmo). Vazio (o padrão), é o
+  coordenador do espaço; sem coordenador, o recado sai assim mesmo, com a linha "Se for trabalho, deixe o resultado na
+  sua tela: este espaço não tem coordenador para receber a entrega." O texto da opção vazia diz qual é o caso:
+  `o coordenador do espaço (padrão)` ou `o padrão (este espaço não tem coordenador)`.
+- **Destino pelo nome.** Um destino que vem só pelo nome (num fluxo colado de outro espaço) é procurado entre os
+  cartões, como qualquer cartão. Para dizer "a função", escreva `{ "id": "funcao", "nome": "Revisor" }`: o id `funcao`
+  é reservado (os ids de cartão são gerados e nunca se chamam assim). **Limite conhecido:** o nome "Maestro" (com
+  qualquer caixa), sem id, num destino de agente vira sempre "o coordenador do espaço", mesmo que o espaço não tenha
+  coordenador ou que exista um cartão com esse nome.
+- **Exportar e importar** não mudam: a referência continua com dois campos, e um fluxo com `funcao` sai e volta igual,
+  de um espaço para outro. Um gatilho que vigia um agente (Entrega chegou, Agente parou) ainda não aceita função: só
+  cartão.
 
 ## Os nós
 
@@ -342,17 +388,17 @@ Roda o que está salvo, mesmo com o fluxo desligado.
 
 ### Recado · `orkester.recado`
 
-**O que faz.** Manda um recado a um agente (Claude ou Codex) do espaço, ou ao coordenador do espaço (se houver), pela caixa de entrada. Age uma
+**O que faz.** Manda um recado a um agente (Claude ou Codex) do espaço, pela caixa de entrada: um cartão, o **agente com a função…** que você escolher ou o coordenador do espaço (se houver). Age uma
 vez por item, até 5.
 
 **Ajustes.**
 
 | Campo | O que é | aceita `{{ }}` | Padrão |
 |---|---|---|---|
-| `para` | o agente que recebe, ou `"maestro"` (o coordenador do espaço: o agente com a função de coordenador aberto na hora) | sim | nenhum (o editor começa vazio: "diga para quem") |
+| `para` | o agente que recebe: um cartão, `{ "id": "funcao", "nome": "Revisor" }` (o agente com essa função, na hora do disparo) ou `"maestro"` (o coordenador do espaço). Veja [Quem recebe](#quem-recebe-um-agente-ou-uma-função) | não | nenhum (o editor começa vazio: "diga para quem") |
 | `texto` | o recado, até 2000 letras | sim | (obrigatório) |
 | `juntarEvento` | `true` acrescenta, depois do texto, um resumo do item que chegou ("O que aconteceu:"), só com os campos simples (texto, número, sim/não; as fichas ficam de fora) | não | `false` |
-| `entregaPara` | para quem vai a entrega do agente, se o recado for trabalho | não | o coordenador |
+| `entregaPara` | para quem vai a entrega do agente, se o recado for trabalho; aceita os mesmos três jeitos de `para` | não | o coordenador do espaço (sem coordenador, ninguém) |
 
 O agente recebe com o cabeçalho `[ork · recado do fluxo "Nome"]`. O que veio do item e tem mais de uma linha entra
 citado (cada linha com `| `), e nada do item consegue imitar um cabeçalho do Orkester. Shell não recebe recado: o
@@ -370,7 +416,9 @@ texto seria rodado como comando (para isso existe o Comando no shell).
 - `{{ deNome }} entregou:\n{{ texto }}`
 
 **Erros comuns.**
-- `sem-destino: não há coordenador aberto neste espaço` → abra um agente com a função do coordenador, ou escolha um agente.
+- `sem-destino: não há coordenador aberto neste espaço` → o espaço tem coordenador, mas ninguém com essa função está aberto: abra um agente com ela, ou escolha outro destino.
+- `sem-destino: não há coordenador neste espaço` → o fluxo manda ao `maestro`, mas o espaço não tem coordenador (nenhum, em ⋯ › Coordenador do espaço…, ou uma instalação nova): escolha um agente ou uma função.
+- `sem-destino: nenhum agente com a função "Revisor" aberto neste espaço` → ninguém com essa função está aberto (e vivo, e não é shell): abra um, ou escolha outro destino. O fluxo continua ligado e tenta de novo no próximo disparo.
 - `sem-destino: o cartão de destino não está aberto no espaço` / `… está encerrado` → abra o agente de novo. O nó não
   fica vermelho, mas a execução aparece como "sem destino".
 - "chegaram N itens e este nó age no máximo 5 vezes" / "nesta execução este nó já agiu N vezes…" → junte os itens
@@ -473,7 +521,7 @@ texto sai como `Fluxo "Nome" (quem fez o fluxo): …`. Age uma vez por item, at�
 **O que faz.** Lê coisas **deste espaço** e solta um item por [ficha](#campos-padrão-fichas): tarefas, colunas,
 agentes, cartões do quadro, andares, o espaço, fluxos ou execuções. Só leitura: não muda nada, e nunca lê outro
 espaço. Não é sensível; para os dados saírem do app, o fluxo precisa de HTTP ou Código, que só você liga. Roda uma
-vez por item que chega, até 5, e a saída de todas as vezes se soma, até 100 itens.
+vez por item que chega, até 5 por chegada e 10 por execução (somando os ramos), e a saída de todas as vezes se soma, até 100 itens.
 
 **Ajustes.**
 
@@ -486,9 +534,9 @@ vez por item que chega, até 5, e a saída de todas as vezes se soma, até 100 i
 
 | Recurso | `um` (obrigatório) | `varios` (todos opcionais) |
 |---|---|---|
-| `tarefa` | `numero`: `12`, `#12` ou `{{ numero }}` | `coluna`; `etiqueta`; `responsavel` (um cartão, ou `"maestro"`); `contem` (no título ou na descrição); `concluidas` (`true` traz também as concluídas) |
+| `tarefa` | `numero`: `12`, `#12` ou `{{ numero }}` | `coluna`; `etiqueta`; `responsavel` (um cartão, `{ "id": "funcao", "nome": "…" }` ou `"maestro"`); `contem` (no título ou na descrição); `concluidas` (`true` traz também as concluídas) |
 | `coluna` | `coluna` | todas (sem filtro) |
-| `agente` | `agente` (um cartão, ou `"maestro"`) | `tipo` (`claude`, `codex`, `shell`); `estado` (`livre`, `trabalhando`, `pergunta`, `encerrado`, `fechado`); `funcao` |
+| `agente` | `agente` (um cartão, `{ "id": "funcao", "nome": "…" }` ou `"maestro"`) | `tipo` (`claude`, `codex`, `shell`); `estado` (`livre`, `trabalhando`, `pergunta`, `encerrado`, `fechado`); `funcao` |
 | `cartao` | `nome` (o nome exato) | `tipo` (`nota`, `texto`, `portal`, `arquivo`, `pasta`, `imagem`, `codigo`, `banda`); `andar` (o nome; o de baixo é "Térreo"); `contem` (no nome ou no texto) |
 | `andar` | `nome` | todos (sem filtro) |
 | `espaco` | o deste fluxo (sem ajuste; só `um`) | (não tem) |
@@ -515,10 +563,13 @@ na execução, mostra a nota ("cortado no limite do nó: 150 casaram, saíram 10
 - "a tarefa #N não existe neste espaço" / "o agente "X" não está neste espaço" / "nenhum cartão se chama "X" neste
   espaço" / "o fluxo "X" não existe neste espaço" → o `um` não achou; confira o número ou o nome, ou use `varios`.
 - "N cartões se chamam "X": use "vários" com outro filtro" → o nome não é único; filtre por tipo ou andar.
-- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há coordenador aberto neste espaço" →
-  confira o nome do andar, ou abra o coordenador.
+- "o andar "X" não existe neste espaço (o de baixo se chama "Térreo")" / "não há coordenador aberto neste espaço" /
+  "não há coordenador neste espaço" / "nenhum agente com a função "X" aberto neste espaço" → confira o nome do andar, ou
+  abra o agente (o `um` dá erro; o `responsavel` de tarefas, sem ninguém, solta 0 itens).
 - "chegaram N itens e este nó consulta no máximo 5 vezes: junte os itens antes, no nó Código" → junte antes, ou
   ligue o Consultar direto ao gatilho.
+- "nesta execução este nó já consultou N vezes e chegaram mais M itens; ele consulta no máximo 10 vezes por execução" →
+  o teto de 10 soma todas as chegadas da execução, de todos os ramos que levam ao nó; junte os itens antes.
 - Fluxo feito por agente recusado ao salvar (o responsável ou o agente consultado está fora do alcance) → o agente
   só cita cartões ligados a ele (veja [Fluxos feitos por agentes](#fluxos-feitos-por-agentes)).
 
@@ -595,7 +646,7 @@ lista; ausente vira `null`. Qualquer outro texto vira texto.
 ### Código · `fora.codigo`
 
 **O que faz.** Roda JavaScript isolado que recebe **todos** os itens de uma vez e devolve uma lista de itens. Sem
-disco, sem rede, 5 segundos. **Sensível**: só você liga o fluxo. A API inteira está em [O nó Código](#o-nó-código).
+disco, sem rede, 5 segundos de execução. **Sensível**: só você liga o fluxo. A API inteira está em [O nó Código](#o-nó-código).
 
 **Ajustes.**
 
@@ -618,6 +669,7 @@ disco, sem rede, 5 segundos. **Sensível**: só você liga o fluxo. A API inteir
 - "o nó "X" não rodou antes deste no caminho" → `$('X')` só vê nós do caminho até aqui; confira o nome.
 - "fetch não existe no nó Código: …" / "o Código passou de 5 s e foi parado" → para a internet, use o nó HTTP; deixe
   o código mais leve.
+- "o Código não abriu em 5 s e foi parado" → a máquina estava ocupada demais para abrir o Código; rode de novo.
 
 ### HTTP · `fora.http`
 
@@ -664,7 +716,7 @@ JSON; senão texto) e `url` (só quando houve redirecionamento: o endereço fina
 ### Ferramenta MCP · `fora.mcp`
 
 **O que faz.** Chama uma ferramenta de um **servidor MCP de fora** (um programa que você cadastrou em Configurações ›
-Conexões › MCP › **Servidores de fora**, à mão ou importado do Claude Code; veja [`mcp.pt-BR.md`](mcp.pt-BR.md#servidores-de-fora)).
+Conexões › MCPs › **Servidores de fora**, à mão ou importado do Claude Code; veja [`mcp.pt-BR.md`](mcp.pt-BR.md#servidores-de-fora)).
 Uma chamada por item, no máximo 10 por execução (somando todas as vezes que o nó roda nela). **Sensível**: só você
 liga o fluxo, e a confirmação mostra o servidor, a ferramenta e os argumentos inteiros. O valor das credenciais do
 servidor nunca entra no fluxo. Antes de cada chamada, o app relê a lista de ferramentas do servidor: uma ferramenta
@@ -702,15 +754,15 @@ Os segredos do servidor saem como `•••`.
 **Erros comuns.**
 - "escolha o servidor MCP no nó (o "X" não está ligado a um cadastro…)" → o agente mandou só o nome: abra o nó e
   escolha o servidor. Enquanto isso, o fluxo não liga.
-- "X: … está bloqueada: reveja em Conexões › MCP" → a ferramenta mudou (nome, descrição, esquema ou anotações) desde
-  que você aprovou. Abra Conexões › MCP, clique em **Rever ferramentas mudadas** e aceite; as outras ferramentas
+- "X: … está bloqueada: reveja em Conexões › MCPs" → a ferramenta mudou (nome, descrição, esquema ou anotações) desde
+  que você aprovou. Abra Conexões › MCPs, clique em **Rever ferramentas mudadas** e aceite; as outras ferramentas
   seguem rodando.
 - "este servidor precisa de login (OAuth), que o Orkester ainda não suporta; edite-o e ponha um cabeçalho com credencial" → o
   servidor HTTP entra por login (OAuth), que ainda não existe no app; ou ponha nele um cabeçalho de credencial.
-- "pausado" → o servidor caiu 3 vezes em 10 minutos, ou você o pausou: **Religar** em Conexões › MCP.
+- "pausado" → o servidor caiu 3 vezes em 10 minutos, ou você o pausou: **Religar** em Conexões › MCPs.
 - "os argumentos precisam ser um objeto JSON ({ ... })" → confira o texto em **Ver o texto dos argumentos**.
 - "não deu para conferir a ferramenta X antes de chamar (…); a chamada foi recusada" → o servidor não devolveu a lista
-  de ferramentas (caiu, demorou); veja o cartão dele em Conexões › MCP e rode de novo.
+  de ferramentas (caiu, demorou); veja o cartão dele em Conexões › MCPs e rode de novo.
 - "nesta execução a Ferramenta MCP já fez N chamadas…" / prazo → no máximo 10 chamadas por execução, cada uma até
   30 s, dentro dos 60 s da execução: junte os itens antes.
 
@@ -870,7 +922,7 @@ return itens.map((i) => ({ json: { ...i.json, conferido: true } }))
 - Pode usar `await`: o código roda dentro de uma função assíncrona.
 - **Isolado:** roda numa janela escondida do Electron, nova a cada vez, sem disco, sem rede (`fetch` e parecidos
   dão erro dizendo para usar o nó HTTP), sem `require` e sem `ork`. Credencial também não chega aqui.
-- **Limites:** 5 segundos, 256 MB de memória, até 1000 itens e 5 MB na entrada e na saída, no máximo 2 Códigos
+- **Limites:** até 5 segundos para abrir e 5 segundos para o código rodar (contados de quando ele começa), 256 MB de memória, até 1000 itens e 5 MB na entrada e na saída, no máximo 2 Códigos
   rodando ao mesmo tempo no app.
 
 ## O nó HTTP e a rede
@@ -918,7 +970,7 @@ diferentes: só funcionam se você permitir, um por um, em cada fluxo.
 
 Uma credencial é uma senha, token ou chave de API que o nó HTTP leva **sem que o valor entre no fluxo**. Desde a 1.9.7,
 na tela, elas se chamam **APIs** (a aba Credenciais virou **APIs**), e os segredos dos servidores MCP ficam em
-Conexões › MCP. As mesmas APIs servem às páginas "+" em que você as marcar e ao cabeçalho dos servidores MCP http.
+Conexões › MCPs. As mesmas APIs servem às páginas "+" em que você as marcar e ao cabeçalho dos servidores MCP http.
 
 - **Onde:** Configurações › Conexões › **APIs** → **Guardar uma API**: o nome com que fluxos e páginas vão chamá-la
   ("ClickUp"), o tipo, os domínios, o valor e **O que ela pode fazer** → **Guardar a API** (cifrada). Com ao menos uma
@@ -934,7 +986,7 @@ Conexões › MCP. As mesmas APIs servem às páginas "+" em que você as marcar
   - **Usuário e senha (Basic):** vai em `Authorization`, codificado como o HTTP Basic pede.
   - **Segredo, sem domínio** (1.9.7): só para a variável de ambiente de um servidor MCP de fora que roda no seu PC (a
     chave do n8n-mcp, por exemplo). Não tem domínio e **nunca vai em cabeçalho**: o nó HTTP não o lista e o app recusa
-    usá-lo num pedido. Não é API: é guardado e listado em Conexões › MCP › **Segredos dos servidores**. Ao importar
+    usá-lo num pedido. Não é API: é guardado e listado em Conexões › MCPs › **Segredos dos servidores**. Ao importar
     servidores do Claude Code, as variáveis secretas viram segredos.
 - **No nó:** o campo **Cabeçalhos** lembra "Senha e token vão numa API (abaixo), nunca aqui."
 - **Criar ali mesmo:** o nó HTTP tem o botão **Criar API**, que abre o formulário já com o host da URL nos
@@ -968,7 +1020,7 @@ programa de fora ou digitam num terminal. Um fluxo com qualquer um deles segue e
   `ork fluxo ligar` (ou `fluxo_ligar`) nele é recusado.
 - **Só você liga, vendo os nós.** Ao ligar, abre uma confirmação com cada nó sensível **inteiro** (o código, a URL, o
   comando; na Ferramenta MCP, o servidor, a ferramenta e o texto inteiro dos argumentos). O servidor aparece **pelo
-  cadastro** (o nome que o id tem em Conexões › MCP); em vermelho quando o nome gravado no nó é outro ("vale o do
+  cadastro** (o nome que o id tem em Conexões › MCPs); em vermelho quando o nome gravado no nó é outro ("vale o do
   cadastro"), quando o id não existe ou quando o nó não tem servidor. Cada um vem marcado: **igual
   ao que você aprovou**, **mudou** ou **novo**, e com o nome do agente que o criou ou mexeu, se foi um agente. A
   confirmação abre para qualquer nó sensível do catálogo, mesmo quando a Ferramenta MCP é o único.
@@ -982,7 +1034,7 @@ programa de fora ou digitam num terminal. Um fluxo com qualquer um deles segue e
   barreira absoluta (um programa rodando como você no Windows consegue refazê-lo); serve para pegar a mudança que
   passou por fora do app.
 - **Rodar fluxo** com nó sensível ainda não aprovado abre a confirmação com o botão **Aprovar e rodar uma vez**: roda
-  agora e aprova os nós, mas **não liga** o fluxo.
+  agora e aprova os nós, mas **não liga** o fluxo. Enquanto nenhum nó sensível mudar, o próximo Rodar fluxo roda direto, sem nova confirmação (fluxo desligado com endereço da rede local permitido pede de novo a cada Rodar).
 
 ## Travas e limites
 
@@ -1004,7 +1056,7 @@ programa de fora ou digitam num terminal. Um fluxo com qualquer um deles segue e
 | pastas | 100, até 3 níveis |
 | nós / ligações por fluxo | 60 / 120 |
 | uma execução | 50 passos, 60 segundos, 1000 itens e 5 MB por lista |
-| itens por nó | Recado, Tarefa, Comando e Avisar: 5 por execução, somando as chegadas. Consultar: 5 na entrada (solta até 100). HTTP: 20 pedidos por execução, somando as chegadas. Ferramenta MCP: 10 chamadas por execução, somando as chegadas (cada chamada até 30 s) |
+| itens por nó | Recado, Tarefa, Comando e Avisar: 5 por execução, somando as chegadas. Consultar: 5 na entrada e 10 consultas por execução, somando as chegadas (solta até 100 itens). HTTP: 20 pedidos por execução, somando as chegadas. Ferramenta MCP: 10 chamadas por execução, somando as chegadas (cada chamada até 30 s) |
 | execuções guardadas | as 50 últimas de cada fluxo |
 | entrada e saída guardadas por nó | ~10 KB (passou, aparece "Cortado"; as contagens continuam certas) |
 | condições do Se / campos do Definir | 10 / 30 |
@@ -1017,9 +1069,12 @@ com as ferramentas `fluxo_*` (veja [`mcp.pt-BR.md`](mcp.pt-BR.md)). As regras:
 - **Só no espaço dele.**
 - **Só cita quem alcança.** Destino do recado, quem recebe a entrega, quem o gatilho vigia e o shell do comando
   precisam estar ligados ao agente por corda ou banda (ou ter sido abertos por ele); no Consultar, também o
-  `responsavel` e o `agente` citados (conferidos ao salvar). Recado sem `entregaPara` devolve
-  a entrega ao próprio agente. Isso é conferido ao criar e ao editar. A cada disparo, a conferência volta só em fluxo
-  com Recado ou com Tarefa que usa expressão: o destino e a entrega de cada recado e quem o gatilho vigia. Fora do
+  `agente` citado (o `responsavel` das tarefas não: é só um filtro sobre o kanban). Isso é conferido ao salvar; para uma
+  função, vale o agente que a tem **na hora**, e sem ninguém aberto o fluxo é gravado e a conferência fica para o disparo. Recado sem `entregaPara` devolve
+  a entrega ao próprio agente. A cada disparo, a conferência volta só em fluxo
+  com Recado, com Consultar de agentes ou com Tarefa que usa expressão: o destino e a entrega de cada recado, o agente
+  de cada Consultar "um" e quem o gatilho vigia. O recado confere de novo na hora em que o nó roda (um HTTP ou um
+  Código lento antes dele pode ter deixado outro agente com a mesma função). Fora do
   alcance, o fluxo pula a vez e continua ligado (um evento de cartão fora do alcance nem é visto); se o cartão do
   agente sair do quadro e o fluxo tiver Recado, ele desliga ("cartão sumiu"). O shell do comando não é conferido de
   novo: você o viu ao ligar.
@@ -1027,14 +1082,26 @@ com as ferramentas `fluxo_*` (veja [`mcp.pt-BR.md`](mcp.pt-BR.md)). As regras:
   texto escrito por agente (o mesmo que o `ork kanban` mostra, e `textoDeAgente` vem `true` na ficha), porque o texto veio
   de um agente. Isso não dá ao fluxo os poderes de um agente: ele não atribui, não apaga nem age como "eu". Editar o
   título ou a descrição à mão tira o aviso do que você escreveu.
-- **O Consultar lista só os agentes que ele alcança.** Em fluxo feito por agente, o nó Consultar com `recurso` `agente`
-  e `operacao` `varios` traz só o próprio agente autor e os ligados a ele, conferidos a cada disparo; se o autor não
-  tiver sessão aberta nessa hora, o nó dá erro com uma mensagem. Os outros recursos (tarefa, cartão, andar, fluxo,
-  execução) não filtram por alcance nesta versão.
+- **O Consultar só enxerga os agentes que ele alcança.** Em fluxo feito por agente, o nó Consultar com `recurso`
+  `agente` só lê quem o autor alcança, e isso é conferido **a cada disparo**: o `varios` traz só o próprio agente
+  autor e os ligados a ele; o `um` lê a ficha do agente citado, e se a corda dele saiu depois de gravado, o disparo é
+  **pulado** (`pulado: fora do alcance de "Autor" — o Consultar "Nome" lê "Agente" não está ligado a ele por corda`),
+  com o fluxo ainda ligado. Se o autor não tem sessão aberta nessa hora, o disparo também é **pulado** (`pulado: fora
+  do alcance — "Autor", o agente do fluxo, está sem sessão (o fluxo continua ligado)`), em vez de dar erro. **Só os
+  agentes têm esse filtro:** os outros recursos (tarefa, cartão, andar, fluxo, execução) **não filtram por alcance** nem
+  nesta versão, porque o `ork kanban` e o `ork fluxo` do próprio agente já leem tudo isso; o filtro `responsavel` das
+  tarefas também não é conferido. Quem quer esconder algo de um agente não deve contar com o Consultar para isso.
 - **Sensível fica desligado** até você ligar (veja acima).
 - **Você fica sabendo.** Criar, editar, ligar, desligar e apagar por agente aparece no canto da janela ("Revisor criou
   o fluxo …").
-- **Você adota o fluxo** editando-o pela página: a partir daí ele é seu, e as regras de alcance deixam de valer.
+- **Você adota o fluxo** editando-o pela página: a partir daí ele é seu, e as regras de alcance deixam de valer (as tarefas novas dele voltam a sair sem o aviso de autoria, e o Consultar volta a ver tudo).
+- **A autoria vai mais longe que o alcance.** Toda tarefa criada por um fluxo de agente leva o aviso de texto escrito por
+  agente, mesmo com o texto fixo (o alcance, ao contrário, só confere a tarefa com expressão). Dois fluxos de agente com
+  o mesmo nome saem como um só na frase do aviso ("escrito pelo agente 'Fluxo X'"): o aviso é o mesmo.
+- **Uma função, mais de um agente.** Quando o fluxo de um agente cita uma função que tem dois cartões abertos, o app
+  escolhe o que **você** abriu, e esse pode estar fora do alcance do autor: o fluxo é recusado ao gravar, ou pulado no
+  disparo, mesmo havendo outro com a função ao alcance. No Consultar de tarefas, `responsavel` por função filtra pelas
+  tarefas do agente escolhido, não de todos que têm a função. É seguro, mas pode frustrar; cite o cartão pelo nome.
 - A skill que o app instala nos agentes manda criar ou ligar fluxo só quando você pedir, e nunca pedir nem escrever o
   valor de uma credencial.
 
@@ -1093,6 +1160,8 @@ A saída `1` do Se (falso) não está ligada: as entregas sem problema param ali
 
 Toda manhã, busca as issues abertas de um repositório, junta numa lista e manda ao coordenador.
 
+**Precisa de coordenador:** o espaço tem de ter um. Sem coordenador, o disparo dá `sem-destino: não há coordenador neste espaço`; troque `"maestro"` por `{ "id": "funcao", "nome": "…" }` ou por um cartão.
+
 1. Em Configurações › Conexões › APIs, guarde uma API **GitHub**, tipo **Token (Bearer)**, domínio
    `api.github.com`, com um token seu, **Só lê** (o fluxo só faz GET).
 2. Cole o fluxo abaixo, troque `dono/repo` pelo seu repositório e salve.
@@ -1136,6 +1205,8 @@ O Código devolve lista vazia quando não há issue: aí o recado não sai. Para
 Todo dia às 18h, lê as tarefas abertas da coluna **Revisão** e manda ao coordenador uma lista com quem está em cada uma.
 O Consultar solta uma ficha por tarefa; o Código junta tudo num item só, porque o Recado age no máximo 5 vezes. Como
 tem Código, só você liga, vendo o nó. Sem tarefa na Revisão, o Consultar solta 0 itens e nada é mandado.
+
+**Precisa de coordenador:** o espaço tem de ter um. Sem coordenador, o disparo dá `sem-destino: não há coordenador neste espaço`; troque `"maestro"` por `{ "id": "funcao", "nome": "…" }` ou por um cartão.
 
 ```json
 {
@@ -1233,6 +1304,8 @@ ao Consultar e use **Rodar fluxo**.
 Toda manhã, lê as tarefas de uma lista do ClickUp e manda ao coordenador uma linha por tarefa, com o status. Não precisa do
 MCP do ClickUp (que entra por login que o Orkester ainda não suporta): a API REST aceita o token pessoal.
 
+**Precisa de coordenador:** o espaço tem de ter um. Sem coordenador, o disparo dá `sem-destino: não há coordenador neste espaço`; troque `"maestro"` por `{ "id": "funcao", "nome": "…" }` ou por um cartão.
+
 1. No ClickUp, gere o seu token pessoal (Configurações › Apps). Em Configurações › Conexões › APIs, guarde uma
    API **ClickUp**, **Só lê**, tipo **Cabeçalho próprio**, cabeçalho `Authorization`, domínio `api.clickup.com`, com o
    token (a API do ClickUp quer o token puro nesse cabeçalho, sem "Bearer").
@@ -1266,10 +1339,10 @@ a confirmação mostra o HTTP e o Código inteiros. Para testar antes, ponha um 
 
 Lê um intervalo de uma planilha do Google pela ferramenta de um servidor MCP e manda o resultado ao coordenador. O login do
 Google fica com o servidor MCP: escolha um servidor de planilhas que rode no seu PC (stdio) e cuide do próprio login.
-O Orkester só guarda o comando e, se o servidor pedir, uma chave como **Segredo** (Conexões › MCP › Segredos dos
+O Orkester só guarda o comando e, se o servidor pedir, uma chave como **Segredo** (Conexões › MCPs › Segredos dos
 servidores).
 
-1. Em Configurações › Conexões › MCP › **Servidores de fora**, cadastre o servidor (ou **Importar do Claude Code**, se
+1. Em Configurações › Conexões › MCPs › **Servidores de fora**, cadastre o servidor (ou **Importar do Claude Code**, se
    ele já está lá). Clique em **Testar**: o app lista as ferramentas e guarda a impressão de cada uma.
 2. Monte: **Manual** → **Ferramenta MCP** → **Recado** ao coordenador. No nó MCP, escolha o servidor e a ferramenta de
    leitura (o nome muda de servidor para servidor; nesta receita, `ler_planilha`). Os ajustes ficam assim:
@@ -1287,7 +1360,7 @@ servidores).
 4. **Rodar fluxo** pede a confirmação do nó sensível (servidor, ferramenta e argumentos): **Aprovar e rodar uma
    vez**. Para rodar sozinho, troque o Manual por um Relógio e ligue.
 
-Se o servidor mudar a ferramenta depois (uma atualização dele), o nó para com "reveja em Conexões › MCP" até você
+Se o servidor mudar a ferramenta depois (uma atualização dele), o nó para com "reveja em Conexões › MCPs" até você
 aprovar a versão nova.
 
 ## Quando algo dá errado
@@ -1305,8 +1378,8 @@ aprovar a versão nova.
   o aviso vem depois, como antes. Nos dois casos, os fluxos ligados que usavam a coluna desligam na hora: abra cada
   um, escolha outra coluna e ligue de novo.
 - **Um campo saiu vazio.** Abra a execução: a faixa de cima diz qual `{{ }}` veio vazia e em que nó.
-- **Ferramenta MCP: "está bloqueada: reveja em Conexões › MCP".** A ferramenta mudou desde que você aprovou. Reveja
-  em Conexões › MCP › **Rever ferramentas mudadas**.
+- **Ferramenta MCP: "está bloqueada: reveja em Conexões › MCPs".** A ferramenta mudou desde que você aprovou. Reveja
+  em Conexões › MCPs › **Rever ferramentas mudadas**.
 - **"barrado: laço" ou "barrado: excesso"** nas execuções: veja [Travas e limites](#travas-e-limites).
 - **"junte os itens antes, no nó Código".** Chegaram mais de 5 itens a uma ação do Orkester (ou mais de 20 ao HTTP),
   somando todas as chegadas da execução. Ponha um Código antes que junte os itens num só.

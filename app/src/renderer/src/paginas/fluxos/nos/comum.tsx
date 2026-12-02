@@ -6,8 +6,10 @@ import { Plus, X } from 'lucide-react'
 import type { AgenteDoKanban, Coluna } from '../../../../../shared/kanban'
 import type { QuandoDaRotina } from '../../../../../shared/modelo'
 import type { ParNomeValor, Referencia } from '../../../../../shared/fluxos/tipos'
-import { referenciaExiste } from '../../../../../shared/fluxos/nos'
+import { REF_COORDENADOR, REF_FUNCAO, referenciaExiste } from '../../../../../shared/fluxos/nos'
+import { usarLoja } from '../../../estado/loja'
 import { usarKanban } from '../../kanban/usarKanban'
+import { funcaoNaLista, funcoesDoSeletor, nomeDaOpcaoDeFuncao, rotuloDaFuncao, rotuloDaFuncaoSemAgente, valorDaOpcaoDeFuncao } from './funcaoNaHora'
 import { textoAEscolher } from './semNome'
 
 export interface ContextoDoEspaco {
@@ -16,21 +18,38 @@ export interface ContextoDoEspaco {
   colunas: Coluna[]
   /** O kanban do espaço já chegou. Antes disso as listas estão vazias e nada pode ser dado como apagado. */
   carregado: boolean
+  /** O espaço tem coordenador (`leitura.coordenador`). Sem ele, "o coordenador do espaço" não é oferecido (1.9.9). */
+  temCoordenador: boolean
+  /** As funções do "o agente com a função…": as guardadas (`preferencias.funcoes`) e as dos cartões abertos, sem repetir. */
+  funcoes: string[]
 }
 
-const VAZIO: ContextoDoEspaco = { agentes: [], shells: [], colunas: [], carregado: false }
+const VAZIO: ContextoDoEspaco = { agentes: [], shells: [], colunas: [], carregado: false, temCoordenador: false, funcoes: [] }
+const SEM_NOMES: string[] = []
 
 export function usarContextoDoEspaco(espacoId: string | undefined): ContextoDoEspaco {
   const { leitura } = usarKanban(espacoId)
+  const guardadas = usarLoja((e) => e.preferencias.funcoes)
+  // a função de cada cartão vem do Quadro (a leitura do kanban não traz): só do espaço que a janela mostra
+  const espaco = usarLoja((e) => e.espaco)
+  const dosCartoes = useMemo(() => {
+    if (!espaco || espaco.id !== espacoId) return SEM_NOMES
+    const nomes: string[] = []
+    for (const plano of [espaco, ...espaco.andares]) for (const n of plano.nos) if (n.tipo === 'terminal' && n.agente !== 'shell' && n.funcao) nomes.push(n.funcao)
+    return nomes
+  }, [espaco, espacoId])
+  const funcoes = useMemo(() => funcoesDoSeletor((guardadas ?? []).map((f) => f.nome), dosCartoes), [guardadas, dosCartoes])
   return useMemo(() => {
-    if (!leitura) return VAZIO
+    if (!leitura) return { ...VAZIO, funcoes }
     return {
       agentes: leitura.agentes.filter((a) => a.agente !== 'shell'),
       shells: leitura.agentes.filter((a) => a.agente === 'shell'),
       colunas: leitura.arquivo.colunas,
-      carregado: true
+      carregado: true,
+      temCoordenador: leitura.coordenador != null,
+      funcoes
     }
-  }, [leitura])
+  }, [leitura, funcoes])
 }
 
 /**
@@ -82,19 +101,24 @@ export function Campo({ rotulo, nota, children }: { rotulo: string; nota?: React
 }
 
 /** Cartão "a escolher" (o nome não bateu com nada deste espaço): aparece como opção marcada até o usuário trocar. */
-const valorDaRef = (r: Referencia | undefined): string => (r ? (r.id ? r.id : `?${r.nome}`) : '')
+const valorDaRef = (r: Referencia | undefined): string =>
+  r ? (r.id === REF_FUNCAO ? valorDaOpcaoDeFuncao(r.nome) : r.id ? r.id : `?${r.nome}`) : ''
 
 /**
- * Seletor de cartão do espaço. `qualquer`: o texto da opção vazia (ausente = obrigatório). `maestro`: o coordenador do
- * espaço, se houver (a opção "o coordenador do espaço"; o id interno segue `maestro`). `shells`: `'junto'` põe os shells num grupo à parte, `'so'` mostra só eles.
+ * Seletor de cartão do espaço. `qualquer`: o texto da opção vazia (ausente = obrigatório). `maestro`: "o coordenador
+ * do espaço" (o id interno segue `maestro`), **só com coordenador no espaço ou com o nó já em `maestro`** (o Orkester não
+ * supõe Maestro). `funcao`: o grupo "O agente com a função…" (grava `{ id: 'funcao', nome }`; só em destino de agente).
+ * `shells`: `'junto'` põe os shells num grupo à parte, `'so'` mostra só eles.
  */
-export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, shells, somenteLer }: {
+export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, padraoCoordenador, funcao, shells, somenteLer }: {
   valor: Referencia | undefined
   mudar: (r: Referencia | undefined) => void
   ctx: ContextoDoEspaco
   rotulo: string
   qualquer?: string
   maestro?: boolean
+  padraoCoordenador?: boolean
+  funcao?: boolean
   shells?: 'junto' | 'so'
   somenteLer: boolean
 }) {
@@ -102,14 +126,23 @@ export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, 
   const todos = [...ctx.agentes, ...ctx.shells]
   const escolher = (id: string): void => {
     if (!id) return mudar(undefined)
-    if (id === 'maestro') return mudar({ id: 'maestro', nome: 'Maestro' })
+    if (id === REF_COORDENADOR) return mudar({ id: REF_COORDENADOR, nome: 'Maestro' })
+    const nomeDaFuncao = nomeDaOpcaoDeFuncao(id)
+    if (nomeDaFuncao !== undefined) return mudar({ id: REF_FUNCAO, nome: nomeDaFuncao })
     if (id.startsWith('?')) return
     const a = todos.find((x) => x.id === id)
     mudar(a ? { id: a.id, nome: a.nome } : undefined)
   }
-  const atual = valorDaRef(valor)
-  const conhecido = !valor || valor.id === 'maestro' || todos.some((a) => a.id === valor.id)
+  const eFuncao = valor?.id === REF_FUNCAO
+  // a opção da lista usa a grafia da lista (o fluxo pode ter 'revisor' e a função ser 'Revisor')
+  const daLista = eFuncao ? ctx.funcoes.find((f) => funcaoNaLista(valor.nome, [f])) : undefined
+  const atual = eFuncao ? valorDaOpcaoDeFuncao(daLista ?? valor.nome) : valorDaRef(valor)
+  const conhecido = !valor || valor.id === REF_COORDENADOR || eFuncao || todos.some((a) => a.id === valor.id)
   const apagado = apagadaNoEspaco(valor, 'cartao', ctx)
+  // função que não está nas guardadas nem em cartão aberto: a escolha fica na lista, dizendo que ninguém a tem aberta
+  const funcaoSemAgente = eFuncao && (!funcao || daLista === undefined)
+  // `padraoCoordenador`: a opção vazia já diz "o coordenador (padrão)"; a 2ª só aparece se o valor gravado já é `maestro`
+  const verCoordenador = !!maestro && (valor?.id === REF_COORDENADOR || (ctx.temCoordenador && !padraoCoordenador))
   return (
     <select
       aria-label={rotulo}
@@ -120,13 +153,23 @@ export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, 
       data-apagada={apagado ? '' : undefined}
     >
       {qualquer !== undefined ? <option value="">{qualquer}</option> : !valor && <option value="">(escolha)</option>}
-      {maestro && <option value="maestro">o coordenador do espaço</option>}
+      {verCoordenador && <option value={REF_COORDENADOR}>o coordenador do espaço</option>}
       {valor && !conhecido && <option value={atual}>{valor.id ? (apagado ? `${valor.nome} (apagado)` : valor.nome) : textoAEscolher(valor.nome)}</option>}
       {principais.map((a) => (
         <option key={a.id} value={a.id}>
           {a.nome}
         </option>
       ))}
+      {funcao && ctx.funcoes.length > 0 && (
+        <optgroup label="O agente com a função…">
+          {ctx.funcoes.map((f) => (
+            <option key={f} value={valorDaOpcaoDeFuncao(f)}>
+              {rotuloDaFuncao(f)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {funcaoSemAgente && <option value={atual}>{rotuloDaFuncaoSemAgente(valor.nome)}</option>}
       {shells === 'junto' && ctx.shells.length > 0 && (
         <optgroup label="shells">
           {ctx.shells.map((a) => (

@@ -175,9 +175,10 @@ const ATALHOS_DAS_PAGINAS: Array<[string, Array<[string, string]>]> = [
   [
     'Leitor de Markdown',
     [
-      ['Ctrl + F', 'Busca no arquivo'],
-      ['Esc', 'Limpa a busca'],
-      ['Alt + ←', 'Volta ao arquivo anterior']
+      ['Ctrl + O', 'Abre um arquivo .md (o seletor)'],
+      ['Ctrl + F', 'Busca por nome na lista de arquivos'],
+      ['Alt + ←', 'Volta ao arquivo anterior'],
+      ['Esc', 'Fecha o aviso; sem aviso, limpa a busca']
     ]
   ]
 ]

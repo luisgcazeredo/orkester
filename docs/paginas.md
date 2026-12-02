@@ -58,7 +58,7 @@ Ideas that fit the contract:
 - **Using an API that wants a token** (ClickUp, GitHub, your own): you register the API in Conexões › APIs and
   tick, at acceptance or on the page's card, which ones it sees; the app makes the call, the token never enters the
   page and the server's CORS does not matter.
-- **Using tools of an MCP server** registered in Conexões › MCP (n8n-mcp, a spreadsheet one), only the ones you tick
+- **Using tools of an MCP server** registered in Conexões › MCPs (n8n-mcp, a spreadsheet one), only the ones you tick
   for the page.
 - **Combining the above**: a panel that shows the team and sends a request to the right agent.
 
@@ -458,7 +458,7 @@ if (r.status === 200) show(JSON.parse(r.corpo))
 `disponiveis` returns the servers you ticked for the page: `[{ nome, atende?, ferramentas, bloqueadas }]`, with the
 ticked tools the server had at its last connection that are not blocked (it does not start the server). `bloqueadas`
 is always there: a list of names (empty when none) of the ticked tools that the server changed and that stay out of
-`ferramentas` until you review them in Conexões › MCP. A page can show "N tools waiting for review" with it instead of
+`ferramentas` until you review them in Conexões › MCPs. A page can show, for example, a phrase like "N tools waiting for review" (your own example, not app text) with it instead of
 looking like the server lost them. `ferramentas(nome)` reads
 the list from the server again and returns only the ticked, unblocked ones: `[{ nome, descricao, esquema, dizQueSoLe }]`
 (`dizQueSoLe`, "says it only reads", is the server's word, not a guarantee). `chamar` runs one of them. `nome` follows
@@ -510,7 +510,7 @@ parar()
 | `caminho inválido` | follow the `caminho` rule (the query goes in `consulta`) |
 | `no máximo 60 pedidos por minuto: espere um pouco` | `api` and `mcp` share one bucket |
 | `a ferramenta "x" de y não está marcada para esta página: marque em Conexões › Páginas` | tick the tool on the page's card |
-| `… está bloqueada: reveja em Conexões › MCP` | the tool changed on the server; you review it in Conexões › MCP |
+| `… está bloqueada: reveja em Conexões › MCPs` | the tool changed on the server; you review it in Conexões › MCPs |
 | `não deu para conferir a ferramenta x antes de chamar…` | the server did not return its list; try again |
 | `a página fechou antes da resposta` | the page was reloaded, switched off, removed or had a permission revoked mid-request |
 
@@ -620,7 +620,7 @@ to `rede`.
 ## APIs and MCPs the page sees
 
 **You decide, not the manifest.** An API (registered in Configurações › Conexões › **APIs**) or an MCP server
-(Conexões › **MCP**) reaches the page only if you tick it, at acceptance or later on its card. The manifest may
+(Conexões › **MCPs**) reaches the page only if you tick it, at acceptance or later on its card. The manifest may
 **suggest** (`api` and `mcp`, see [Permissions](#permissions)); a suggestion only pre-ticks the box and keeps the name
 the page uses. The page never sees the token, the id or the server's configuration.
 
@@ -639,14 +639,14 @@ writes. The page writes only with both: the API allows it **and** you ticked "ta
   API** or **Não criar**, don't create) with the suggestion's domain filled in, and the new one comes ticked; it only
   opens on its own when the page suggests an API and you have none. While it is open, the acceptance button stays
   off: "termine ou feche a API nova" (finish or close the new API).
-- **MCPs que esta página enxerga** (MCPs this page sees): the servers of Conexões › MCP. One that needs login shows
+- **MCPs que esta página enxerga** (MCPs this page sees): the servers of Conexões › MCPs. One that needs login shows
   disabled, "(precisa de login: ainda não dá para usar)"; a paused one can be ticked. Ticking a server opens its tools, each with a box and a label: "diz
   que só lê (palavra do servidor)" (says it only reads, the server's word) or, in red, "pode mudar coisas" (may change
   things). None comes ticked except the suggested ones; there are **marcar as que dizem só ler** (tick the ones that
   say they only read), **marcar todas** (tick all) and **desmarcar todas** (untick all). A suggested tool the server
   does not have shows with no box and out of the count: "a página pede, mas o servidor não tem: fica de fora" (the
   page asks for it, but the server does not have it: left out); if it has not listed any yet, use
-  **Testar** in Conexões › MCP. The acceptance waits until each ticked server's tool list has been read.
+  **Testar** in Conexões › MCPs. The acceptance waits until each ticked server's tool list has been read.
 - **Manifest suggestions**: next to the API or server that serves one, the line "atende ao pedido "eco" da página" (the page
   calls it 'eco'). A single candidate (same name, an API whose domains cover the suggested hosts, or the only ticked
   server) comes ticked, for reading only: "também escreve" never comes ticked, not even when the suggestion asks to
@@ -681,7 +681,7 @@ the app does not pick. Start with `api.disponiveis()` / `mcp.disponiveis()` to s
 - Limits: 60 requests per minute per page (`api` and `mcp` added up), 20 s per request, answers up to 2 MB.
 
 **The `mcp` call.** It goes to the server you ticked, through the same registry as flows: the same fingerprint rules
-(a tool that changed stays out until you review it in Conexões › MCP), the same time limits and the server's secrets
+(a tool that changed stays out until you review it in Conexões › MCPs), the same time limits and the server's secrets
 as `•••`. Only the ticked tools. It counts in the same 60-per-minute bucket.
 
 **In the frame**, "usa: ClickUp, Eco de teste" (uses) shows the APIs and servers the page sees, by name. It turns red
@@ -1217,7 +1217,7 @@ escreve" at acceptance or on the page's card; then use `metodo: 'POST'`. The fra
 
 ### 8. A page that uses an MCP
 
-Reads a range of a spreadsheet through an MCP server registered in Conexões › MCP. The Google login stays with the
+Reads a range of a spreadsheet through an MCP server registered in Conexões › MCPs. The Google login stays with the
 server; the page only knows the name and the tool (the tool's name changes from server to server; here,
 `ler_planilha`). The manifest suggests the tool, so it comes ticked at acceptance.
 
@@ -1246,7 +1246,7 @@ async function iniciar() {
   // checks that the tool is available (ticked, not blocked, server up)
   const ferramentas = await orkPagina.mcp.ferramentas('planilhas')
   if (!ferramentas.some((f) => f.nome === 'ler_planilha')) {
-    $('situacao').textContent = 'The tool is not available: see Configurações › Conexões › Páginas and › MCP.'
+    $('situacao').textContent = 'The tool is not available: see Configurações › Conexões › Páginas and › MCPs.'
     $('ler').disabled = true
   }
 }
@@ -1268,7 +1268,7 @@ iniciar().catch((e) => { $('situacao').textContent = e.message })
 
 At acceptance, tick the server in the **MCPs que esta página enxerga** section: `ler_planilha` already comes ticked,
 and the line "atende ao pedido "planilhas" da página" links the name. If the server changes the tool later, it disappears from
-`ferramentas()` until you review it in Conexões › MCP.
+`ferramentas()` until you review it in Conexões › MCPs.
 
 ## Debugging
 

@@ -5,7 +5,7 @@ import type { Esforco } from '../shared/modelos'
 import { MAX_FICHAS, lerFicha, type FichaDeCatalogo } from '../shared/catalogo'
 import type { PedidoNoQuadro } from '../shared/quadro/agente'
 import { recusaDaPassagem } from '../shared/quadro/transformacoes'
-import { criarEspacoDoAgente, resumosDosEspacos } from './dados'
+import { confirmarPastaDeRede, criarEspacoDoAgente, resumosDosEspacos } from './dados'
 import { arquivoAcompanhado } from './codigo'
 import { rodarGitDoAgente } from './verbosGit'
 import { AJUDA } from './manual'
@@ -16,9 +16,9 @@ import { servicoDeFluxos } from './fluxos'
 import { rodarFluxo } from './fluxos/verbos'
 import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosModelos } from './modelos'
 import { verboPorNome, type NomeDeVerbo } from './verbos'
-import { cordasDoEspaco, encerrarAgora, marcarFechamento, escreverNoProcesso, esperarSessao, sessoesCriadasPor, telaDe, type Sessao } from './terminais'
+import { cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, esperarSessao, sessaoPorId, sessoesCriadasPor, telaDe, type Sessao } from './terminais'
 import { esperar, janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
-import { abertoDepoisDoPrazo, fecharPelaJanela, type DepoisDoAbrir } from './respostaDaJanela'
+import { abertoDepoisDoPrazo, fecharPelaJanela, pedidoQuandoPronto, prontoDepoisDaPergunta, quemAbriuAgora, PRAZO_DA_PERGUNTA_DA_ABERTURA, type DepoisDoAbrir } from './respostaDaJanela'
 import { TEXTO_DO_PEDIDO_NO_CAMPO } from './caixa'
 import { telaDeAbertura } from './envio'
 import { situacao, contextoRestante, textoDoContexto, aguardarFim, aguardarPronto, recusarSeEmPergunta, digitarPedido, avisoDeEnvio, registrar, caixa, porNaCaixa, textoNaFila, quemRecebeDe, ligadosA, acharEntre, tempoDe, resultado, contaSessoes, descendentesDe, transferirSessoes, passarPapel } from './espera'
@@ -71,6 +71,9 @@ const TECLAS: Record<string, string> = {
   espaco: ' ',
   space: ' '
 }
+
+/** O erro de `ork teclas X foo`: lista as teclas válidas (ORK-13). */
+export const erroDeTecla = (t: string): string => `tecla desconhecida: ${t}. Válidas: ${Object.keys(TECLAS).join(', ')}, ou uma letra/símbolo solto`
 
 /**
  * Confere e troca o modelo/esforço de um cartão vivo (agente ou usuário): formato e enum (erro claro), agente livre
@@ -173,11 +176,33 @@ function depoisDoAbrir(eu: Sessao, tarefa: number | undefined, texto: string): D
       return papel || texto ? [papel, linhaDaTarefa, texto].filter(Boolean).join('\n\n') : ''
     },
     registrar: (novo, pedido) => registrar(eu, novo, 'abrir', pedido),
-    pronto: (novo) => aguardarPronto(novo, 90_000, () => false),
-    enfileirarPedido: (novo, pedido) => caixa.enfileirar({ tipo: 'pedido', de: eu.id, deNome: eu.espec.nome, para: novo.id, texto: pedido }),
-    avisar: (aviso) => caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: eu.id, texto: aviso }),
+    // atravessa perguntas da abertura (1.9.9, U-obs2): respondida a pergunta, o pedido ainda vai. A2: presa ao processo
+    // do começo (a geração); trocar o agente do cartão acaba a espera, e o pedido do agente antigo não vai ao novo
+    pronto: (novo) => {
+      const geracao = novo.geracao
+      return prontoDepoisDaPergunta(() => aguardarPronto(novo, 90_000, () => false), {
+        prazoMs: PRAZO_DA_PERGUNTA_DA_ABERTURA,
+        agora: Date.now,
+        esperar,
+        mesmoProcesso: () => novo.geracao === geracao
+      })
+    },
+    // A1: quem abriu é resolvido agora, não no começo da espera (um `ork passar` nela muda o dono do cartão)
+    enfileirarPedido: (novo, pedido) => {
+      const quem = donoAgora(eu, novo)
+      caixa.enfileirar({ tipo: 'pedido', de: quem.id, deNome: quem.espec.nome, para: novo.id, texto: pedido })
+    },
+    avisar: (aviso, novo) => caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: donoAgora(eu, novo).id, texto: aviso }),
+    fechadoDeProposito: (novo) => fechadoDeProposito(novo.id),
     rodada: () => void caixa.rodada()
   }
+}
+
+/** Quem responde agora pelo cartão `novo`, que `eu` abriu (1.9.9, A1; a regra é `quemAbriuAgora`). Sem `novo`: `eu`. */
+function donoAgora(eu: Sessao, novo: Sessao | undefined): Sessao {
+  if (!novo) return eu
+  const id = quemAbriuAgora({ abriu: eu.id, cartao: novo.id, dono: novo.espec.criadoPor, existe: (x) => !!sessaoPorId(x) })
+  return sessaoPorId(id) ?? eu
 }
 
 /**
@@ -196,7 +221,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
   espacos: async ({ eu }) => {
     const linhas = resumosDosEspacos().map((espaco) => {
       const meu = espaco.id === eu.espacoId ? ' · seu espaço' : ''
-      return `${meu ? '*' : ' '} "${espaco.nome}" · ${janelaDoEspaco(espaco.id) ? 'janela aberta' : 'sem janela'} · ${espaco.terminais} cartões${meu}`
+      return `${meu ? '*' : ' '} "${espaco.nome}" · ${janelaDoEspaco(espaco.id) ? 'janela aberta' : 'sem janela'} · ${espaco.terminais} terminais${meu}`
     })
     return { saida: linhas.join('\n') || 'Não há espaços.' }
   },
@@ -205,9 +230,14 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     if (opcoes.novo) {
       const nome = typeof opcoes.novo === 'string' ? opcoes.novo.trim() : ''
       if (!nome) throw new Error('diga o nome: ork janela --novo "Nome" [--pasta P]')
+      // C-d1: pasta de rede pergunta no app ANTES do existsSync (só olhar o caminho já conecta ao outro computador)
+      const pedida = typeof opcoes.pasta === 'string' ? opcoes.pasta.trim() : ''
+      if (pedida && !(await confirmarPastaDeRede(null, pedida, 'Quem pediu foi um agente (ork janela --novo). Se cancelar, o espaço não é criado.'))) {
+        throw new Error('a pasta está na rede e o usuário não confirmou no app: nada foi criado')
+      }
       const pasta = pastaPedida(eu, opcoes.pasta) ?? eu.espec.pasta
       if (!(existsSync(pasta) && statSync(pasta).isDirectory())) throw new Error(`a pasta não existe: ${pasta}`)
-      const espaco = criarEspacoDoAgente(nome, pasta)
+      const espaco = await criarEspacoDoAgente(nome, pasta)
       await abrirJanelaPronta(espaco.id)
       return { saida: `Criei o espaço "${espaco.nome}" e abri uma janela nele.` }
     }
@@ -269,7 +299,10 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
       await abrirJanelaPronta(espaco.id)
       const r = await pedirAJanela(
         { tipo: 'abrir', espacoId: espaco.id, criador: eu.id, agente: agente ?? undefined, preset, nome, pasta, funcao, modelo, esforco },
-        { depois: (atrasada) => void abertoDepoisDoPrazo(atrasada, depoisDoAbrir(eu, tarefa?.numero, texto)) }
+        {
+          depois: (atrasada) =>
+            void abertoDepoisDoPrazo(atrasada, depoisDoAbrir(eu, tarefa?.numero, texto)).catch((e) => console.error('[orkester] ork abrir depois do prazo:', e))
+        }
       )
       // janela lenta (1.9.8, Q3): ela ainda vai abrir o cartão, e o pedido entra na fila dele (`abertoDepoisDoPrazo`)
       if (!r.ok && 'semResposta' in r) {
@@ -316,10 +349,27 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     if (!pedidoInicial) return { saida: `${aberto} Mande o primeiro pedido com: ork pedir "${novo.espec.nome}" "…"` }
     const comecouEsperar = Date.now()
     const pronto = await aguardarPronto(novo, 90_000, cancelado)
+    if (pronto === 'confirmar') {
+      // 1.9.9 (U-obs2): numa pergunta, o primeiro pedido NÃO é descartado. Ele fica guardado e entra na fila do cartão
+      // quando a pergunta for respondida (a mesma espera da janela lenta, que atravessa perguntas); se não der, quem
+      // abriu recebe aviso. Antes ele só era citado nesta saída e sumia: o Maestro respondeu e o cartão ficou vazio.
+      // (A4: `pedidoQuandoPronto` não lança; o `.catch` é só a rede de baixo, para nunca haver rejeição sem dono)
+      void pedidoQuandoPronto(novo, pedidoInicial, depoisDoAbrir(eu, tarefa?.numero, texto), 'abriu parado numa pergunta').catch((e) =>
+        console.error('[orkester] primeiro pedido guardado:', e)
+      )
+      const tela = await telaDe(novo, 30)
+      // tela de abertura reconhecida pelo nome (1.9.8): diz qual é e como sair dela, com o nome do cartão
+      const abertura = telaDeAbertura(tela)
+      const resolver = abertura
+        ? `Ele abriu em ${abertura.nome}. Para seguir, ${abertura.comoResolver.replaceAll('<nome>', novo.espec.nome)}.`
+        : 'Ele parou numa pergunta (confiar na pasta? servidores MCP? atualização?): responda com `ork teclas` se for seguro, ou pergunte ao usuário.'
+      const guardado =
+        `O pedido ainda NÃO foi digitado (nada foi colado), mas ficou guardado: entra sozinho assim que a pergunta for respondida ` +
+        `(até ${PRAZO_DA_PERGUNTA_DA_ABERTURA / 60_000} min). NÃO mande de novo com \`ork pedir\`. Se não der para entregar, o Orkester avisa você.`
+      return { saida: `${aberto}\n${resolver}\n${guardado}\nTela agora:\n${tela}` }
+    }
     if (pronto !== 'pronto') {
       const motivo = {
-        confirmar:
-          'Ele parou numa pergunta (confiar na pasta? servidores MCP? atualização?). O pedido NÃO foi enviado: responda com `ork teclas` se for seguro, ou pergunte ao usuário, e depois use `ork pedir`.',
         desconhecido:
           'Ele parou numa tela que eu não sei ler (um aviso, um menu, uma versão nova do agente). O pedido NÃO foi enviado, de propósito: digitar em cima do que não reconheço já perdeu pedido antes. Veja com `ork ver`, resolva com `ork teclas` se for seguro, e mande com `ork pedir`.',
         tempo: `Ele não ficou pronto em ${Math.round((Date.now() - comecouEsperar) / 1000)} s; o pedido NÃO foi enviado. Veja com \`ork ver\` e use \`ork pedir\` depois.`,
@@ -327,12 +377,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
         saiu: `O ${novo.espec.agente === 'codex' ? 'Codex' : 'Claude'} saiu e o cartão voltou ao PowerShell; o pedido NÃO foi enviado, e nenhum Enter foi apertado no shell. Veja com \`ork ver\` e abra o agente de novo.`
       }[pronto]
       const tela = await telaDe(novo, 30)
-      // tela de abertura reconhecida pelo nome (1.9.8): diz qual é e como sair dela, com o nome do cartão
-      const abertura = pronto === 'confirmar' ? telaDeAbertura(tela) : null
-      const porque = abertura
-        ? `Ele abriu em ${abertura.nome}, e o pedido NÃO foi enviado (nada foi colado). Para seguir, ${abertura.comoResolver.replaceAll('<nome>', novo.espec.nome)}; depois mande o pedido com \`ork pedir\`.`
-        : motivo
-      return { saida: `${aberto}\n${porque}\nTela agora:\n${tela}` }
+      return { saida: `${aberto}\n${motivo}\nTela agora:\n${tela}` }
     }
     // cartão recém-aberto: ninguém escreveu nele ainda, então o primeiro pedido vai direto, sem caixa
     const envio = await digitarPedido(novo, pedidoInicial)
@@ -439,7 +484,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     if (!teclas.length) throw new Error('quais teclas? ex.: ork teclas <nome> enter (veja `ork ajuda`)')
     const sequencias = teclas.map((t) => {
       const s = TECLAS[t.toLowerCase()] ?? (t.length === 1 ? t : null)
-      if (s === null) throw new Error(`tecla desconhecida: ${t}`)
+      if (s === null) throw new Error(erroDeTecla(t))
       return s
     })
     registrar(eu, alvo, 'teclas', teclas.join(' '))
@@ -586,7 +631,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
 
   /**
    * Os fluxos do espaço. O agente cria e edita, mas só cita quem o `ork` dele alcança (nó a nó, main/fluxos/alcance.ts),
-   * e o fluxo com Código, HTTP ou comando fica desligado: só o usuário liga. As regras ficam em main/fluxos/servico.ts.
+   * e o fluxo com Código, HTTP, Ferramenta MCP ou comando fica desligado: só o usuário liga. As regras ficam em main/fluxos/servico.ts.
    */
   fluxo: async ({ eu, pos, opcoes, texto }) => {
     if (typeof opcoes.espaco === 'string') throw new Error('você só mexe nos fluxos do seu espaço: tire o --espaco (os de outro espaço são do usuário, pela página)')

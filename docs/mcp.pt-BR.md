@@ -23,7 +23,7 @@ Duas regras valem para tudo abaixo:
 
 ## Ligar um cliente
 
-1. No Orkester, clique na engrenagem no pé da barra de páginas, à esquerda, e vá em **Configurações › Conexões**, aba **Chaves**; ou procure **Conexões (Configurações)** na paleta (Ctrl+K).
+1. No Orkester, clique na engrenagem no pé da barra de páginas, à esquerda, e vá em **Configurações › Conexões**, aba **Chaves** (no grupo **Quem usa o Orkester**; a aba ao lado, **MCP do Orkester**, tem o passo a passo e a lista das ferramentas); ou procure **Conexões (Configurações)** na paleta (Ctrl+K).
 2. Dê à chave o nome de quem vai usá-la — "Claude Code", "notebook" — e clique em **Gerar chave**.
 3. Escolha a aba do seu cliente, clique em **Copiar** e cole. Abra uma sessão **nova** do cliente: as
    ferramentas são carregadas quando a sessão começa.
@@ -83,7 +83,7 @@ com vários abertos, ela recusa e diz quais são.
 
 | Ferramenta | Parâmetros | O que faz |
 |---|---|---|
-| `espacos` | — | Lista os espaços, com quantos cartões cada um tem e se está aberto numa janela. |
+| `espacos` | — | Lista os espaços, com quantos terminais cada um tem (de todos os andares) e se está aberto numa janela. |
 | `quadro` | `espaco?` | Lê o andar à mostra: cartões numerados, com lugar e situação. |
 | `funcoes` | `espaco?` | Lista os papéis guardados, que o `abrir_cartao` usa pelo nome. |
 | `ver_cartao` | `cartao`, `linhas?` (1–2000, padrão 50), `espaco?` | Lê a tela de um agente agora, e se ele está livre, trabalhando ou numa pergunta. `cartao` é o nome do cartão ou o começo dele. |
@@ -103,16 +103,16 @@ com vários abertos, ela recusa e diz quais são.
 | `kanban_comentar` | `numero`, `texto`, `espaco?` | Comenta na tarefa. |
 | `kanban_apagar` | `numero`, `confirmar: true`, `espaco?` | Manda a tarefa para a lixeira (a página Kanban recupera). |
 | `fluxo_ver` | `nome?`, `json?`, `espaco?` | Sem `nome`, os fluxos do espaço: ligado ou não, gatilhos e a última execução. Com `nome`, um fluxo inteiro; com `json: true`, o JSON que `fluxo_criar` e `fluxo_editar` recebem. Credencial aparece só pelo nome. |
-| `fluxo_criar` | `fluxo`, `pasta?`, `espaco?` | Cria um fluxo a partir do JSON (objeto ou texto; cartões e colunas podem ir só pelo nome). Nasce desligado. `pasta` é uma pasta que já existe na página Fluxos. |
-| `fluxo_editar` | `nome`, `fluxo`, `espaco?` | Troca o nome, os nós e as ligações pelo JSON mandado. |
-| `fluxo_ligar` | `nome`, `espaco?` | Liga o fluxo. Recusa o que tem nó sensível (Código, HTTP, Ferramenta MCP ou comando) e o que ainda tem cartão, coluna ou servidor a escolher. |
+| `fluxo_criar` | `fluxo`, `pasta?`, `espaco?` | Cria um fluxo a partir do JSON (objeto ou texto; cartões e colunas podem ir só pelo nome; onde o nó fala com um agente, `{"id":"funcao","nome":"Revisor"}` é o agente com essa função, aberto na hora do disparo). Nasce desligado. `pasta` é uma pasta que já existe na página Fluxos. |
+| `fluxo_editar` | `nome`, `fluxo`, `espaco?` | Troca o nome, os nós e as ligações pelo JSON mandado (o formato do `fluxo_criar`, inclusive `{"id":"funcao","nome":"…"}`). |
+| `fluxo_ligar` | `nome`, `espaco?` | Liga o fluxo. Recusa o que tem nó sensível (Código, HTTP, Ferramenta MCP ou comando) e o que ainda tem cartão, coluna ou servidor MCP a escolher. |
 | `fluxo_desligar` | `nome`, `espaco?` | Desliga o fluxo; nada mais muda nele. |
 | `fluxo_rodar` | `nome`, `espaco?` | Roda uma vez, agora, pelo gatilho Manual, e devolve o que cada nó fez. Recusa sem gatilho Manual, ou com nó sensível (Código, HTTP, Ferramenta MCP ou comando) ainda não aprovado. |
 | `fluxo_execucoes` | `nome`, `n?` (1–50, padrão 10), `espaco?` | As últimas execuções, com o resultado, o tempo e o nó que deu erro. |
 | `fluxo_apagar` | `nome`, `confirmar: true`, `espaco?` | Apaga o fluxo e as execuções dele, para sempre. |
 
 O kanban age **como quem chama**: de um terminal do Orkester, como aquele agente (as mesmas regras do `ork kanban`,
-só o espaço dele, o nome dele no histórico — não mande `espaco`); de fora, como você. Organizar em massa (aplicar
+só o espaço dele, o nome dele no histórico — não mande `espaco`); de fora, como você (no histórico aparece como "MCP · <nome da chave>", não "Usuário"). Organizar em massa (aplicar
 pastas a muitas tarefas de uma vez) não tem ferramenta: é só pelo menu ⋯ da coluna na página Kanban, que tem Desfazer.
 
 Os fluxos também agem como quem chama, com as regras do `ork fluxo` ([`ork.pt-BR.md`](ork.pt-BR.md#fluxos)). Com uma
@@ -131,7 +131,7 @@ As respostas são texto puro, o mesmo que o `ork` imprime. Uma recusa volta como
 | `o Orkester não está aberto nesta máquina` | O app está fechado (ou é de antes da 1.3). Abra. |
 | `falta a chave` | Falta `ORK_CHAVE` na configuração do servidor. |
 | `chave inválida ou revogada` | Chave errada, ou revogada em Configurações › Conexões. Gere outra. |
-| `o Orkester fechou desde a última vez` | O app fechou depois que o cliente se ligou. Abra de novo; não precisa reiniciar o cliente. |
+| `o Orkester fechou desde a última vez` | Só aparece quando sobrou o arquivo do cano de um app que caiu sem fechar (o endereço já não responde). O cliente lê o endereço do app a cada chamada: depois de reabrir o app, a 1ª chamada já funciona, sem reiniciar o cliente. Com o app fechado de vez, a mensagem é "o Orkester não está aberto nesta máquina". |
 | `o Orkester não respondeu em 30 s` | O app está aberto, mas travado. |
 
 ## O que a chave é e o que não é
@@ -159,15 +159,17 @@ Código: [`app/src/mcp/orkester.ts`](../app/src/mcp/orkester.ts) (o servidor),
 Desde a 1.9.7 o Orkester também é **cliente** MCP: você cadastra servidores de outros (o n8n-mcp, um de planilhas, um
 seu) e usa as ferramentas deles no nó [Ferramenta MCP](fluxos.pt-BR.md#ferramenta-mcp--foramcp) dos fluxos e nas
 páginas "+" em que você marcar o servidor ([o que a página enxerga](#o-que-a-página-enxerga)). Fica em
-Configurações › Conexões › aba **MCP**, na parte
-**Servidores de fora** (a parte de cima, **Ligar programas ao Orkester**, é a das chaves, como antes).
+Configurações › Conexões › aba **MCPs**, na parte
+**Servidores de fora**, com os **Segredos dos servidores** logo abaixo. Desde a 1.9.9 isso é uma aba só dela, no grupo **O que o
+Orkester usa**: o servidor MCP **do** Orkester (**Ligar programas ao Orkester**, o passo a passo das chaves) ficou na aba
+vizinha, **MCP do Orkester**, no grupo **Quem usa o Orkester**.
 
 ### Cadastrar
 
 **Adicionar servidor** abre o formulário. Há dois tipos:
 
 - **stdio (um programa no seu PC):** o comando, os argumentos, a pasta (opcional) e as variáveis de ambiente. O comando
-  aparece **inteiro** no cartão, com o aviso "roda no seu PC com os seus poderes": só cadastre o que você confia. Cada
+  aparece **inteiro** no cartão, com o selo `roda no seu PC` (a dica ao passar o mouse diz a frase inteira: "Roda no seu PC com os seus poderes: …"): só cadastre o que você confia. Cada
   variável é texto à vista ou um **Segredo** (cifrado, sem domínio; **Criar segredo** ali mesmo; veja
   [Segredos dos servidores](#segredos-dos-servidores)). O
   servidor recebe só o ambiente mínimo e o que você declarou: as variáveis do Orkester (`ORK_PIPE`, `ORK_CHAVE`…)
@@ -201,17 +203,21 @@ os espaços. Não há verbo `ork` nem ferramenta MCP para mexer neles: só a jan
   ambiente do servidor (stdio) ou para um cabeçalho (http) e importe de novo. O detector (1.9.8) separa chave de
   caminho e de ajuste: valor que começa com `./`, `../`, `~/`, `C:\` ou `\\servidor`, um `.nome` curto (`.env`), um
   nome com extensão de arquivo conhecida (`minhas-chaves.json`, `pasta\chave.pem`) e um caminho absoluto `/a/b` de dois
-  ou mais pedaços, nenhum com cara de token, são caminhos e não alarmam; também não alarmam um número depois de
-  `--max-…`/`…-tokens` e uma palavra curta depois de uma opção que termina em `-key` e não é de segredo (`--sort-key
-  title`). `--key`, `--api-key`, `--secret-key`, `--private-key`, `--access-key` e afins seguem alarmando com qualquer
-  valor, e uma chave base64 que começa com `/` ou tem `\` no meio agora é pega. Os outros argumentos entram como estão,
+  ou mais pedaços, nenhum com cara de token, são caminhos e não alarmam; também não alarmam um número de até 8 dígitos depois de
+  `--max-…`/`…-tokens` (`--max-tokens 4096`; `--api-tokens 1234567890123456`, de 16 dígitos, alarma) e uma palavra curta
+  (até 15 letras) depois de uma opção que termina em `-key` e não é de segredo (`--sort-key title`; com 16 letras ou mais,
+  como `--openai-key abcdefghijklmnop`, alarma mesmo sem número). `--key`, `--api-key`, `--secret-key`, `--private-key`, `--access-key` e afins seguem alarmando com qualquer
+  valor, e uma chave base64 que começa com `/` ou tem `\` no meio agora é pega. **Limite conhecido do detector:** um
+  segredo da AWS de 40 caracteres que começa com `/` e tem 2 pedaços curtos, dado a `--api-key`, passa como caminho
+  (4 em 20 000 nos testes), e um que termina em extensão de arquivo (`….json`) também: não conte com ele como única
+  proteção, e mova a chave para uma variável de ambiente ao cadastrar. Os outros argumentos entram como estão,
   à vista.
 - Um servidor HTTP sem cabeçalho (o do ClickUp, por exemplo, que entra por login) fica com o selo **Precisa de login
   (ainda não suportado)**: o login OAuth de MCP ainda não existe no app. Editar e pôr um cabeçalho de uma API tira o selo.
 
 ### Testar, impressão e Rever
 
-- **Testar** sobe o servidor e lista as ferramentas, sem chamar nenhuma. Cada uma mostra "diz que só lê (palavra do
+- **Testar** sobe o servidor e lista as ferramentas, sem chamar nenhuma. Com o servidor já ligado, relê a lista de verdade: uma descrição que mudou cai no bloqueio de revisão. Cada uma mostra "diz que só lê (palavra do
   servidor)" quando o servidor a anota como leitura; sem anotação, ela aparece em vermelho, "pode mudar coisas".
 - O app guarda uma **impressão** de cada ferramenta (nome, descrição, esquema e anotações). A primeira lista é aprovada
   inteira.
@@ -245,7 +251,7 @@ os espaços. Não há verbo `ork` nem ferramenta MCP para mexer neles: só a jan
 ### Segredos dos servidores
 
 Desde a 1.9.7, os segredos (o valor de uma variável de ambiente que um servidor stdio lê, como a chave do n8n-mcp)
-ficam em Conexões › MCP, na parte **Segredos dos servidores**, e não mais na lista de APIs (um segredo não é API).
+ficam em Conexões › MCPs, na parte **Segredos dos servidores**, e não mais na lista de APIs (um segredo não é API).
 
 - **Guardar o valor de uma variável de ambiente** abre o formulário: nome e valor. Também dá para criar no próprio
   formulário do servidor, com **Criar segredo**.
@@ -266,14 +272,14 @@ ferramentas }]`); a sugestão pré-marca e nunca concede.
   (palavra do servidor)" ou, em vermelho, "pode mudar coisas". Nenhuma vem marcada, salvo as sugeridas; há **marcar as
   que dizem só ler** e **marcar todas**. Até 5 servidores e 20 ferramentas por servidor.
 - Um servidor que **precisa de login** aparece desligado: não dá para marcar. Se ele passar a precisar de login
-  depois de marcado, a chamada da página é recusada: "o servidor X precisa de login: termine em Conexões › MCP antes de
+  depois de marcado, a chamada da página é recusada: "o servidor X precisa de login: termine em Conexões › MCPs antes de
   marcar".
 - A página chama pelo nome do servidor (ou pelo nome do manifesto), sem contar maiúsculas, acentos e espaços:
   `orkPagina.mcp.disponiveis()`, `mcp.ferramentas(nome)` e `mcp.chamar(nome, ferramenta, argumentos)`. Ferramenta não
   marcada é recusada antes de chegar ao servidor.
 - `mcp.disponiveis()` devolve `{ nome, atende?, ferramentas, bloqueadas }` de cada servidor: `bloqueadas` vem sempre
   (lista vazia se não há) com os nomes das ferramentas marcadas que o servidor mudou e que ficam fora de `ferramentas`
-  até você rever em Conexões › MCP. As que você não marcou não aparecem em nenhuma das duas.
+  até você rever em Conexões › MCPs. As que você não marcou não aparecem em nenhuma das duas.
 - A página **não vê** a configuração do servidor, o comando, os segredos nem as ferramentas que você não marcou.
 - As regras de impressão valem igual: ferramenta mudada fica de fora até você rever aqui.
 - Uma página com `rede` ou `local` não enxerga servidor nenhum.

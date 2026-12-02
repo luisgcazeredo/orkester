@@ -374,6 +374,11 @@ export interface Espaco extends Plano {
    * assim). Quem grava é o principal (`kanban:coordenador`); a janela não mexe (`salvarEspaco` guarda o do disco).
    */
   coordenador?: string | null
+  /**
+   * 1ª abertura (1.9.9): o espaço que nasce numa instalação nova (`garantirInicio`) vem com a pasta do usuário e esta
+   * marca; a janela pergunta `Onde fica o seu projeto?`, e as duas respostas apagam a marca. Ausente = nada muda.
+   */
+  escolherPasta?: true
 }
 
 interface ResumoAndar {
@@ -430,12 +435,19 @@ export interface Preferencias {
   corPostItPadrao: CorPostIt
   /** false esconde as linhas entre o agente e os cartões de código dele. Campo novo: sem ele, mostra. */
   linhasDoCodigo?: boolean
-  /** Leitor de Markdown: pastas absolutas que o usuário fixou (até 20). Campo novo: arquivo antigo não tem. */
+  /** Leitor de Markdown: pastas que o usuário adicionou e arquivos que ele abriu. Campo novo: arquivo antigo não tem. */
   leitor?: LeitorPreferencias
 }
 
+/**
+ * Concessões do Leitor. Só o main acrescenta (seletor, arrastar, "Abrir com"); uma janela só consegue tirar item.
+ * `pastas`: "Suas pastas" (até 20; o mesmo campo das pastas fixadas de antes, que migram sem mudança).
+ * `recentes`: os últimos arquivos .md abertos, caminho real, do mais novo para o mais velho (até 15). Cada um é a
+ * concessão de **um arquivo só**: os vizinhos dele não. Campo novo (1.9.9): arquivo antigo não tem.
+ */
 export interface LeitorPreferencias {
   pastas: string[]
+  recentes?: string[]
 }
 
 export interface EstadoJanela {

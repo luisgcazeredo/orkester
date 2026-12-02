@@ -2,13 +2,15 @@ import { useEffect } from 'react'
 import * as loja from './estado/loja'
 import { iniciar, salvarParaFechar, usarLoja } from './estado/loja'
 import { classeDoDestaque, classeDoTema } from '../../shared/temas'
-import { Casca, Dialogos } from './casca/Casca'
+import { aoTeclarCedoNoQuadro, Casca, Dialogos } from './casca/Casca'
 import { BarraPaginas } from './casca/BarraPaginas'
 import { despacharAtalho, haSaidaPendente, nomeDaSaidaPendente, irParaPagina, paginaAtiva, paginasRegistradas, registrarPagina, trocarPaginasExtras } from './casca/paginas'
 import { ehAtalhoDaPaleta } from './casca/atalhoDaPaleta'
+import { pedirEIr } from './paginas/leitor/pedido'
 import { BarraExplorador } from './ui/BarraExplorador'
 import { menuAberto } from './ui/MenuContexto'
 import { abrirPaleta } from './ui/Paleta'
+import { DialogoPasta } from './ui/DialogoPasta'
 import { ListaDeEspacos } from './ui/ListaDeEspacos'
 
 /** O `keydown` global: Ctrl+K abre a Paleta em qualquer página (no quadro, quem trata é o atalho dele); o resto é da página ativa. */
@@ -38,13 +40,21 @@ export function App() {
     document.title = nomeDoEspaco ? `${nomeDoEspaco} — ${app}` : app
   }, [nomeDoEspaco])
 
+  // "Abrir com o Orkester" (Windows, 1.9.9): vale com o Leitor fechado. O caminho já é concessão do principal; vira
+  // um pedido ao Leitor e a página abre. O preload guarda o pedido que chega antes de alguém ouvir.
+  useEffect(() => window.ork.leitor.aoPedirAbrir((caminho) => void pedirEIr({ de: caminho }, irParaPagina)), [])
+
   useEffect(() => {
     void iniciar()
     window.addEventListener('keydown', aoTeclar)
+    window.addEventListener('keydown', aoTeclarCedoNoQuadro, true)
     // rascunho não salvo (editor de Fluxos): salva o resto e responde o motivo, para o main perguntar antes de fechar
     window.ork.aoPedirFechar(async () => ((await salvarParaFechar()) ? !haSaidaPendente() || { gravou: false, motivo: 'rascunho-de-fluxo', nome: nomeDaSaidaPendente() } : false))
     if (window.ork.autoteste) window.__teste = { loja, casca: { registrarPagina, irParaPagina, paginaAtiva, paginasRegistradas, trocarPaginasExtras } }
-    return () => window.removeEventListener('keydown', aoTeclar)
+    return () => {
+      window.removeEventListener('keydown', aoTeclar)
+      window.removeEventListener('keydown', aoTeclarCedoNoQuadro, true)
+    }
   }, [])
 
   return (
@@ -54,6 +64,8 @@ export function App() {
       {lateralAberta && pagina === 'quadro' && <ListaDeEspacos />}
       <Casca />
       {temEspaco && <BarraExplorador />}
+      {/* antes de <Dialogos />: um aviso (Perguntas) que nasça daqui fica por cima; a pergunta não depende da lateral nem da página */}
+      <DialogoPasta />
       <Dialogos />
     </div>
   )

@@ -27,6 +27,22 @@ export interface TrocaFeita {
 
 type ResultadoDaTroca = { erro: string } | TrocaFeita
 
+type AgenteDoCartao = { agente: string; comando: string; sessao?: string }
+
+/**
+ * A conversa que o processo principal guarda para um cartão quando a janela sincroniza (M-ORK-27, 1.9.9).
+ *
+ * A janela pode sincronizar sem a conversa que o main acabou de descobrir (o Codex é descoberto no main e o aviso
+ * ainda está a caminho): aí vale a do main, senão ela se perde. Mas só **se o agente é o mesmo** — a mesma regra de
+ * `trocarAgente` (agente e comando iguais). Depois de uma troca, a falta de conversa é de propósito: guardar a antiga
+ * fazia `trocar H shell` + `trocar H codex` reabrir com `codex resume <antiga>` e, com a conversa já "conhecida", a
+ * descoberta da nova nem começava (`ork modelo` dizia "ainda não foi descoberta").
+ */
+export function sessaoQueFica(daJanela: AgenteDoCartao, doMain: AgenteDoCartao): string | undefined {
+  if (daJanela.sessao) return daJanela.sessao
+  return daJanela.agente === doMain.agente && daJanela.comando === doMain.comando ? doMain.sessao : undefined
+}
+
 export function trocarAgente(
   plano: Plano,
   pedido: PedidoDeTroca,

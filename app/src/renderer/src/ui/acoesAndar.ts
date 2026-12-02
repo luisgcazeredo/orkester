@@ -62,13 +62,19 @@ export async function juntarAndar(andarId: string): Promise<void> {
     s.ramoPrincipal !== s.ramoBase
       ? ` Atenção: o andar nasceu de "${s.ramoBase}", mas o principal agora está em "${s.ramoPrincipal}". Se não for isso que você quer, cancele e abra "${s.ramoBase}" antes.`
       : ''
+  // terminal aberto na pasta do andar a prende (no Windows ela não sai): o app confere antes do merge e recusa
+  const terminais = andar.nos.filter((n) => n.tipo === 'terminal').length
+  const avisoTerminais = terminais
+    ? ` Feche antes ${terminais === 1 ? 'o terminal' : `os ${terminais} terminais`} deste andar: com terminal aberto na pasta dele, ela não sai e nada é juntado.`
+    : ''
   const r = await confirmar({
     titulo: `Juntar "${andar.nome}" em "${s.ramoPrincipal}"`,
     mensagem:
       (s.commitsAFrente > 0
         ? `${plural(s.commitsAFrente, 'commit', 'commits')} do ramo "${andar.git.ramo}" entram em "${s.ramoPrincipal}" (merge). Depois o andar sai do quadro, com os cartões dele, e a pasta do andar é removida.`
         : `O ramo "${andar.git.ramo}" não tem commits novos: nada entra em "${s.ramoPrincipal}". O andar só sai do quadro e a pasta dele é removida.`) +
-      outroRamo,
+      outroRamo +
+      avisoTerminais,
     opcao: { rotulo: `Apagar também o ramo "${andar.git.ramo}"`, marcada: true },
     botoes: [
       { rotulo: 'Cancelar', valor: 'cancelar' },

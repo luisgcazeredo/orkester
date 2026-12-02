@@ -17,7 +17,7 @@ import {
 import { usarCredenciais } from './usarCredenciais'
 import '../../estilos/conexoes.css'
 
-// Conexões › MCP › "Servidores de fora" (1.9.7, C4): servidores MCP de terceiros (o ClickUp, o n8n-mcp…) que os fluxos e as
+// Conexões › MCPs › "Servidores de fora" (1.9.7, C4): servidores MCP de terceiros (o ClickUp, o n8n-mcp…) que os fluxos e as
 // páginas podem usar. O cadastro é só desta janela. Segredo nunca passa por aqui em texto: variável de ambiente cita uma
 // credencial do tipo Segredo e cabeçalho cita uma credencial com domínio, os dois por id; a tela só mostra nome e os 4
 // últimos. A lista é relida depois de cada ação, quando o main avisa `mcp-fora:mudou` (1.9.8: cadastro, pausa,

@@ -43,7 +43,7 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
   espacos: async () => ({
     saida:
       resumosDosEspacos()
-        .map((e) => `  "${e.nome}" · ${janelaDoEspaco(e.id) ? 'janela aberta' : 'sem janela'} · ${e.terminais} cartões`)
+        .map((e) => `  "${e.nome}" · ${janelaDoEspaco(e.id) ? 'janela aberta' : 'sem janela'} · ${e.terminais} terminais`)
         .join('\n') || 'Não há espaços.'
   }),
 
