@@ -607,6 +607,16 @@ function DialogoDeImportacao({ origem, aoFechar, aoConcluir }: { origem: OrigemD
                   Segredos (variáveis e cabeçalhos) viram segredos cifrados; o texto puro não é gravado. O Orkester não é oferecido.
                 </p>
               )}
+              {leitura.avisos.length > 0 && (
+                <div data-avisos-da-leitura>
+                  <p className="suave conexoes-detalhe">Antes de importar:</p>
+                  <ul className="servidor-avisos">
+                    {leitura.avisos.map((a, i) => (
+                      <li key={i}>{a}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <ul className="servidores-importar-lista">
                 {leitura.servidores.map((s: ServidorParaImportar) => (
                   <li key={s.chave} className="servidores-importar-item" data-importar-servidor={s.chave}>

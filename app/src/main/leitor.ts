@@ -68,7 +68,8 @@ function concessoes(): ConcessoesDoLeitor {
   const raizes = textos.map(real).filter((r): r is string => r !== null)
   const gravado = leitorGravado()
   if (semOsDePastaSumida(gravado, raizes) !== gravado) mexerNoLeitor((l) => semOsDePastaSumida(l, raizes))
-  return { raizes, recentes: recentesEscolhidos(leitorGravado()), textos }
+  // 1.9.10 (#239-6): raízes e Recentes saem de realpathSync.native (têm a caixa do disco): comparam exato
+  return { raizes, recentes: recentesEscolhidos(leitorGravado()), textos, exato: true }
 }
 
 /** A raiz pedida é uma das raízes do Leitor? Devolve o caminho real dela. Pelo texto primeiro, depois pelo disco. */

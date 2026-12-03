@@ -122,7 +122,12 @@ export function lerMcpServers(json: unknown, origem: { de: 'claude' } | { de: 'a
         avisos.push(c.aviso)
         continue
       }
-      const secretos = [...Object.keys(c.env), ...Object.keys(c.headers)]
+      // (1.9.10) a lista bate com o que o clique grava: o que fica de fora (Orkester, valor curto) não entra, e só o
+      // que o transporte usa (env no stdio, cabeçalhos no http)
+      const secretos =
+        c.pedido.transporte === 'stdio'
+          ? Object.entries(c.env).filter(([k, v]) => !avisoDaVariavel(c.pedido.nome, k, v)?.deixaDeFora).map(([k]) => k)
+          : Object.entries(c.headers).filter(([k, v]) => !avisoDoCabecalho(c.pedido.nome, k, v)?.deixaDeFora).map(([k]) => k)
       candidatos.push({
         pedido: c.pedido,
         env: c.env,
@@ -141,6 +146,39 @@ export function lerMcpServers(json: unknown, origem: { de: 'claude' } | { de: 'a
     }
   })
   return { candidatos, avisos }
+}
+
+/**
+ * (1.9.10, C2) O que acontece com uma variável de ambiente na importação, sem citar o valor: a do Orkester ou a de
+ * valor curto demais fica de fora; `${…}` do Claude Code entra como texto, com aviso. Calculado na LEITURA (para o
+ * aviso aparecer antes do clique) e na importação (para valer o que foi mostrado), com o mesmo texto.
+ */
+function avisoDaVariavel(servidor: string, variavel: string, valor: string): { texto: string; deixaDeFora: boolean } | null {
+  if (/^ork_/i.test(variavel)) return { texto: `${servidor}: a variável ${variavel} é do Orkester e ficou de fora`, deixaDeFora: true }
+  if (valor.trim().length < MIN_VALOR) {
+    return { texto: `${servidor}: a variável ${variavel} tem valor curto demais para um segredo e ficou de fora; defina-a em Conexões › MCPs`, deixaDeFora: true }
+  }
+  if (/\$\{[^}]*\}/.test(valor)) {
+    return { texto: `${servidor}: a variável ${variavel} usa \${…} do Claude Code; o Orkester guardou o texto como está, confira em Conexões`, deixaDeFora: false }
+  }
+  return null
+}
+
+/** O valor que vira credencial de um cabeçalho: o token do `Bearer`, ou o valor inteiro. */
+const valorDoCabecalho = (cabecalho: string, valor: string): string => {
+  const bearer = /^bearer\s+(.+)$/i.exec(valor.trim())
+  return cabecalho.toLowerCase() === 'authorization' && bearer ? bearer[1] : valor
+}
+
+/** O mesmo do `avisoDaVariavel`, para o cabeçalho de um servidor http: valor curto fica de fora (o cofre o recusaria). */
+function avisoDoCabecalho(servidor: string, cabecalho: string, valor: string): { texto: string; deixaDeFora: boolean } | null {
+  if (valorDoCabecalho(cabecalho, valor).trim().length < MIN_VALOR) {
+    return { texto: `${servidor}: o cabeçalho ${cabecalho} tem valor curto demais para um segredo e ficou de fora; defina-o em Conexões › MCPs`, deixaDeFora: true }
+  }
+  if (/\$\{[^}]*\}/.test(valor)) {
+    return { texto: `${servidor}: o cabeçalho ${cabecalho} usa \${…} do Claude Code; o Orkester guardou o texto como está, confira em Conexões`, deixaDeFora: false }
+  }
+  return null
 }
 
 /** Um nome que ainda não existe na lista: `nome`, `nome (2)`, `nome (3)`… (cortado no teto). */
@@ -206,20 +244,13 @@ export function criarImportador(dep: DependenciasDaImportacao): Importador {
       criadas.push(r.credencial.id)
       return r.credencial.id
     }
-    const valorDeVariavel = (v: string): boolean => /\$\{[^}]*\}/.test(v)
 
     if (c.pedido.transporte === 'stdio') {
       const envCredencial: Record<string, string> = {}
       for (const [variavel, valor] of Object.entries(c.env)) {
-        if (/^ork_/i.test(variavel)) {
-          avisos.push(`${c.pedido.nome}: a variável ${variavel} é do Orkester e ficou de fora`)
-          continue
-        }
-        if (valor.trim().length < MIN_VALOR) {
-          avisos.push(`${c.pedido.nome}: a variável ${variavel} tem valor curto demais para um segredo e ficou de fora; defina-a em Conexões › MCPs`)
-          continue
-        }
-        if (valorDeVariavel(valor)) avisos.push(`${c.pedido.nome}: a variável ${variavel} usa \${…} do Claude Code; o Orkester guardou o texto como está, confira em Conexões`)
+        const aviso = avisoDaVariavel(c.pedido.nome, variavel, valor)
+        if (aviso) avisos.push(aviso.texto)
+        if (aviso?.deixaDeFora) continue
         const id = nova(variavel, { tipo: 'segredo', dominios: [], valor })
         if (typeof id !== 'string') return desfazer(id.erro)
         envCredencial[variavel] = id
@@ -230,6 +261,9 @@ export function criarImportador(dep: DependenciasDaImportacao): Importador {
     const host = new URL(c.pedido.url).hostname
     const cabecalhos: Record<string, string> = {}
     for (const [cabecalho, valor] of Object.entries(c.headers)) {
+      const aviso = avisoDoCabecalho(c.pedido.nome, cabecalho, valor)
+      if (aviso) avisos.push(aviso.texto)
+      if (aviso?.deixaDeFora) continue
       const bearer = /^bearer\s+(.+)$/i.exec(valor.trim())
       const id =
         cabecalho.toLowerCase() === 'authorization' && bearer
@@ -260,7 +294,20 @@ export function criarImportador(dep: DependenciasDaImportacao): Importador {
         return { ok: false, erro: ['nenhum servidor MCP para importar nesse arquivo', ...avisos].join(' · ') }
       }
       pendente = { token: randomUUID(), expira: agora() + VALIDADE_DO_TOKEN_MS, candidatos, avisos }
-      return { ok: true, token: pendente.token, servidores: candidatos.map((c) => c.publico) }
+      // o que o usuário precisa saber ANTES do clique: o que não será oferecido (SSE, endereço local, chave no argumento…)
+      // e o que ficará de fora de um servidor que será oferecido (variável do Orkester ou de valor curto). Sem valores.
+      const antes = [...avisos]
+      for (const c of candidatos) {
+        for (const [variavel, valor] of Object.entries(c.env)) {
+          const a = avisoDaVariavel(c.pedido.nome, variavel, valor)
+          if (a) antes.push(a.texto)
+        }
+        for (const [cabecalho, valor] of Object.entries(c.headers)) {
+          const a = avisoDoCabecalho(c.pedido.nome, cabecalho, valor)
+          if (a) antes.push(a.texto)
+        }
+      }
+      return { ok: true, token: pendente.token, servidores: candidatos.map((c) => c.publico), avisos: antes }
     },
 
     async importar(token: unknown, chaves: unknown): Promise<ResultadoDaImportacaoMcp> {

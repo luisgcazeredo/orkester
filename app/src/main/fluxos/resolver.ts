@@ -3,11 +3,12 @@
 import type { Referencia } from '../../shared/fluxos/tipos'
 import { coordenadorDoEspaco } from '../dados'
 import { sessoesDoEspaco } from '../terminais'
-import { acharAgente, acharEntrega, type AgenteAchado, type AgentesDoEspaco } from './agente'
+import { acharAgente, acharEntrega, acharTodos, type AgenteAchado, type AgentesDoEspaco } from './agente'
 
 /** Os cartões do espaço agora (como o `maestroDo` de main/kanban.ts) e a função do coordenador. */
-export function agentesDoEspaco(espacoId: string): AgentesDoEspaco {
+export function agentesDoEspaco(espacoId: string, alcance?: ReadonlySet<string>): AgentesDoEspaco {
   return {
+    ...(alcance ? { alcance } : {}),
     cartoes: sessoesDoEspaco(espacoId).map((s) => ({
       id: s.id,
       nome: s.espec.nome,
@@ -21,13 +22,18 @@ export function agentesDoEspaco(espacoId: string): AgentesDoEspaco {
 }
 
 /** O id do cartão, ou o porquê de não haver ninguém. */
-export const acharAgenteNoEspaco = (espacoId: string, ref: Pick<Referencia, 'id' | 'nome'>): AgenteAchado => acharAgente(ref, agentesDoEspaco(espacoId))
+export const acharAgenteNoEspaco = (espacoId: string, ref: Pick<Referencia, 'id' | 'nome'>, alcance?: ReadonlySet<string>): AgenteAchado =>
+  acharAgente(ref, agentesDoEspaco(espacoId, alcance))
+
+/** Todos os cartões de uma referência agora (a função traz todos os vivos dela). */
+export const acharTodosNoEspaco = (espacoId: string, ref: Pick<Referencia, 'id' | 'nome'>): string[] => acharTodos(ref, agentesDoEspaco(espacoId))
 
 /** Para quem volta a entrega do recado (`entregaPara` ausente = o coordenador; sem coordenador, ninguém). */
-export const acharEntregaNoEspaco = (espacoId: string, entregaPara: Referencia | undefined): AgenteAchado => acharEntrega(entregaPara, agentesDoEspaco(espacoId))
+export const acharEntregaNoEspaco = (espacoId: string, entregaPara: Referencia | undefined, alcance?: ReadonlySet<string>): AgenteAchado =>
+  acharEntrega(entregaPara, agentesDoEspaco(espacoId, alcance))
 
 /** `undefined` = ninguém agora (sem coordenador, ninguém da função aberto, "a escolher"). */
-export function resolverAgente(espacoId: string, ref: Pick<Referencia, 'id' | 'nome'>): string | undefined {
-  const r = acharAgenteNoEspaco(espacoId, ref)
+export function resolverAgente(espacoId: string, ref: Pick<Referencia, 'id' | 'nome'>, alcance?: ReadonlySet<string>): string | undefined {
+  const r = acharAgenteNoEspaco(espacoId, ref, alcance)
   return 'id' in r ? r.id : undefined
 }

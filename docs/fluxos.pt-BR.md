@@ -177,16 +177,8 @@ seletor:
 **O agente com a função…** é o jeito de não prender o fluxo a um cartão nem a um nome: o fluxo diz "o Revisor", e
 quem for o Revisor naquele momento recebe.
 
-- **Quem é escolhido.** Um Claude ou um Codex aberto e vivo com aquela função (sem ligar para maiúsculas nem acento).
-  **Shell não conta**: recado só vai a Claude ou Codex. Com mais de um com a mesma função, vale o que **não foi aberto
-  por outro agente** (o que você abriu); se todos foram abertos por agentes, o primeiro. É a mesma regra do
-  coordenador.
-- **O que a lista oferece.** As funções guardadas na página Agentes mais as dos cartões abertos neste quadro, sem
-  repetir. A opção aparece como `função Revisor`. Uma função que sumiu da lista (ninguém a tem mais) continua
-  escolhida e aparece como `função Revisor (nenhum agente aberto)`; a escolha não é apagada. Limite: as funções dos
-  cartões vêm do quadro da janela que você está olhando; num espaço aberto em **outra janela** a lista traz só as
-  guardadas, e uma função que só existe em cartão de lá aparece como "(nenhum agente aberto)" mesmo havendo um.
-  Isso é só o que a tela mostra: no disparo o app olha todos os cartões do espaço, e o fluxo roda certo.
+- **Quem é escolhido.** Um Claude ou um Codex aberto e vivo com aquela função (sem ligar para maiúsculas nem acento). **Shell não conta**: recado só vai a Claude ou Codex. Se o fluxo foi feito por um agente, vence o que **esse agente alcança**, mesmo que você tenha aberto outro com a mesma função; se o autor não alcança nenhum, a escolha ainda sai pela regra de sempre e a checagem de alcance a recusa: o recado não é enviado, a execução diz `sem-destino: fora do alcance de "Autor" — o recado iria para "Nome" não está ligado a ele por corda (o fluxo continua ligado)`, e o fluxo continua ligado. Igual quando a **entrega** (`entregaPara`) está aberta mas fora do alcance do autor: o recado inteiro é recusado, não só a linha da entrega. Com o autor sem sessão, a execução diz `fora do alcance — "Autor", o agente do fluxo, está sem sessão`. Com ninguém com a função aberto, o recado é `sem-destino: nenhum agente com a função …`. Entrega sem ninguém aberto não para o recado: ele sai, com "deixe o resultado na sua tela". Fora isso, com mais de um com a mesma função, vale o que **não foi aberto por outro agente** (o que você abriu); se todos foram abertos por agentes, o primeiro. É a mesma regra do coordenador.
+- **O que a lista oferece.** Só as funções dos agentes Claude e Codex **abertos no espaço** naquele momento (função de shell não conta). Uma função guardada na página Agentes com ninguém aberto não é oferecida. Uma função já escolhida que ninguém aberto tem mais continua escolhida e aparece como `função Revisor (nenhum agente aberto)`; a escolha não é apagada.
 - **Sem ninguém aberto, no disparo.** O recado não falha: a linha da execução diz `sem-destino: nenhum agente com a
   função "Revisor" aberto neste espaço` (o nó não fica vermelho) e o fluxo continua ligado. Num Consultar de **um**
   agente, é erro do nó com o mesmo texto; num Consultar de tarefas com `responsavel` por função, a lista sai vazia.
@@ -200,9 +192,7 @@ quem for o Revisor naquele momento recebe.
   `o coordenador do espaço (padrão)` ou `o padrão (este espaço não tem coordenador)`.
 - **Destino pelo nome.** Um destino que vem só pelo nome (num fluxo colado de outro espaço) é procurado entre os
   cartões, como qualquer cartão. Para dizer "a função", escreva `{ "id": "funcao", "nome": "Revisor" }`: o id `funcao`
-  é reservado (os ids de cartão são gerados e nunca se chamam assim). **Limite conhecido:** o nome "Maestro" (com
-  qualquer caixa), sem id, num destino de agente vira sempre "o coordenador do espaço", mesmo que o espaço não tenha
-  coordenador ou que exista um cartão com esse nome.
+  é reservado (os ids de cartão são gerados e nunca se chamam assim). **Nota:** o nome **"Maestro"** (com qualquer caixa), sem id, num destino de agente vira "o coordenador do espaço" **só se o espaço tem um**; sem coordenador, é procurado entre os cartões pelo nome.
 - **Exportar e importar** não mudam: a referência continua com dois campos, e um fluxo com `funcao` sai e volta igual,
   de um espaço para outro. Um gatilho que vigia um agente (Entrega chegou, Agente parou) ainda não aceita função: só
   cartão.
@@ -365,7 +355,7 @@ Abaixo de 10 minutos, ao salvar, o teto por hora do fluxo sobe para caber (veja 
 
 ### Manual · `gatilho.manual`
 
-**O que faz.** Dispara pelo botão **Rodar fluxo** do editor, por `ork fluxo rodar` ou pela ferramenta `fluxo_rodar`.
+**O que faz.** Dispara pelo botão **Rodar fluxo** do editor, por `ork fluxo rodar` ou pela ferramenta `fluxo_rodar`. Na execução, cada nó mostra uma linha `saída:` com o 1º item que ele produziu (até 200 letras; `+N` quando saíram mais itens); um Se, com duas saídas, mostra `saída 1:` e `saída 2:` só das que têm item.
 Roda o que está salvo, mesmo com o fluxo desligado.
 
 **Ajustes.** Nenhum.

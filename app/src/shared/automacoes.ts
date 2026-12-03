@@ -39,7 +39,6 @@ export const NOME_DO_USUARIO = 'Usuário'
 export const MAX_ELOS = 3
 /** Por quanto tempo um recado de automação marca a cadeia do agente que o recebeu. */
 export const VALIDADE_DA_CADEIA = 30 * 60_000
-export const LIMITE_DO_HISTORICO = 200
 /** Livre por este tempo depois de trabalhar = "parou" (o mesmo `PARADO_PARA_AVISO` da caixa). */
 export const PARADO_PARA_EVENTO = 20_000
 /** Numa pergunta, mais cedo (o `PERGUNTA_PARA_AVISO` da caixa). */
@@ -98,42 +97,6 @@ export interface Automacao {
 
 /** `entregue`: o recado que estava `na-fila` foi digitado no terminal de quem recebe (a linha do histórico é trocada). */
 export type ResultadoDoDisparo = 'feito' | 'na-fila' | 'entregue' | 'ocupado' | 'sem-destino' | 'barrado-laco' | 'barrado-taxa' | 'erro' | 'teste'
-/** O "Rodar agora" da página: `regra-mudou` = o comando no disco não é o que a página mostrou (nada rodou). */
-export type ResultadoDoRodarAgora = ResultadoDoDisparo | 'regra-mudou'
-
-export interface LinhaDoHistorico {
-  em: string
-  regra: string
-  nome: string
-  /** Resumo do evento, ≤ 120. */
-  gatilho: string
-  acao: string
-  resultado: ResultadoDoDisparo
-  /** ≤ 200. */
-  detalhe: string
-  /** O recado da caixa que esta linha acompanha (`na-fila` → `entregue` quando ele é digitado). */
-  recado?: string
-}
-
-export interface RegraInvalida {
-  indice: number
-  motivo: string
-  nome?: string
-  /** O id dela, quando dá para apagá-la pela página sem levar outra junto (id válido e só dela). */
-  id?: string
-}
-
-export interface ListaDeAutomacoes {
-  regras: Automacao[]
-  /** Regras do arquivo que não passaram na validação: não rodam, não são apagadas sozinhas. */
-  invalidas: RegraInvalida[]
-  /** O arquivo é de uma versão mais nova: a página só mostra. */
-  soLeitura?: string
-  /** Regra de horário ligada → a próxima vez (ISO), contada pelo motor (só com o espaço aberto numa janela). */
-  proximas?: Record<string, string>
-}
-
-export type ResultadoDaGravacao = { ok: true; id?: string } | { ok: false; erro: string }
 
 // ---------------------------------------------------------------- validação
 
@@ -164,9 +127,6 @@ export type EventoDeAutomacao =
   | { tipo: 'kanban'; numero: number; titulo: string; deColuna: string; paraColuna: string; por: 'usuario' | 'agente' | 'automacao'; quem: string; agente?: string }
   /** "Rodar agora": só a ação, sem gatilho. */
   | { tipo: 'teste' }
-
-/** O evento e a cadeia de regras que levou a ele (ids). */
-export type EventoComCadeia = EventoDeAutomacao & { cadeia: string[] }
 
 const minusculo = (t: string): string => t.normalize('NFKC').toLocaleLowerCase('pt-BR')
 
@@ -292,27 +252,6 @@ export function criadaPorDe(a: AutorDaMudanca): CriadaPor {
   return a.tipo === 'agente' ? { id: a.id, nome: linha(a.nome, MAX_NOME) || '?' } : a.tipo === 'mcp' ? { nome: linha(a.nome, MAX_NOME) || 'MCP' } : { nome: NOME_DO_USUARIO }
 }
 
-/** Foi este autor que criou a regra? O usuário pode tudo; agente pelo cartão; cliente MCP pela chave. */
-export function ehDoAutor(c: CriadaPor | undefined, a: AutorDaMudanca): boolean {
-  if (a.tipo === 'usuario') return true
-  if (!c) return false
-  return a.tipo === 'agente' ? c.id === a.id : !c.id && c.nome === criadaPorDe(a).nome
-}
-
-/** Os cartões que o gatilho nomeia (quem entrega, quem recebe, quem para). */
-function cartoesDoGatilho(q: Gatilho): string[] {
-  if (q.tipo === 'entrega') return [q.de, q.para].filter((x): x is string => !!x)
-  if (q.tipo === 'parou') return q.agente ? [q.agente] : []
-  return []
-}
-
-/** Os cartões cujo conteúdo o evento leva (o texto de uma entrega é de quem entregou e de quem recebeu). */
-function cartoesDoEvento(e: EventoDeAutomacao): string[] {
-  if (e.tipo === 'entrega') return [e.de, e.para].filter((x): x is string => !!x)
-  if (e.tipo === 'parou') return [e.agente]
-  return []
-}
-
 /** O agente que responde pelo conteúdo da regra: quem a editou por último, senão quem a criou. Usuário ou MCP: nenhum. */
 export function agenteDaRegra(r: Pick<Automacao, 'criadaPor' | 'editadaPor'>): string | undefined {
   return r.editadaPor ? r.editadaPor.id : r.criadaPor?.id
@@ -323,58 +262,6 @@ export function agenteDaRegra(r: Pick<Automacao, 'criadaPor' | 'editadaPor'>): s
  * `desligar` junto = a regra se desliga ("cartão sumiu": o agente dela saiu do quadro).
  */
 export type VereditoDoAlcance = null | 'ignorar' | { pular: string; desligar?: true }
-
-/**
- * Itens 2 e 3 da reconferência (decisão do Maestro): o alcance da regra de agente é conferido também **na hora do
- * disparo**, porque a corda pode ter saído e o cartão pode ter fechado depois de gravada. Vale para a regra cujo último
- * autor de conteúdo é um agente (`agenteDaRegra`); o usuário a "adota" editando-a pela página.
- * Só vale para o que leva algo do evento ou fala em nome do agente: **recado**, e **tarefa com `juntarEvento`**. Comando
- * (texto fixo, que o usuário viu ao ligar) e tarefa sem `juntarEvento` passam sempre (decisão do Maestro, revisão C).
- *  - recado cujo agente saiu do quadro (o cartão foi fechado) → desliga, como o "cartão sumiu";
- *  - agente sem sessão (o cartão existe, sem processo aberto) → pula; a regra continua ligada;
- *  - o gatilho nomeia um cartão fora de `alcance ∪ {agente}` → pula;
- *  - o evento é de um cartão fora do alcance (gatilho "qualquer") → a regra não o vê: nada vaza no recado nem na tarefa;
- *  - o destino do recado ou quem recebe a entrega saiu do alcance → pula.
- * `alcanceDe` devolve os ids ligados ao agente agora (cordas e os que ele abriu), ou `null` se ele não tem sessão;
- * `saiuDoQuadro` diz se o cartão dele não existe mais; `destino` resolve `maestro` para o Maestro de agora.
- */
-export function conferirAlcanceNoDisparo(
-  regra: Pick<Automacao, 'criadaPor' | 'editadaPor' | 'quando' | 'faca'>,
-  e: EventoDeAutomacao,
-  ctx: {
-    alcanceDe: (agente: string) => ReadonlySet<string> | null
-    saiuDoQuadro?: (agente: string) => boolean
-    destino: (d: string) => string | undefined
-    nome: (id: string) => string
-  }
-): VereditoDoAlcance {
-  const agente = agenteDaRegra(regra)
-  if (!agente) return null
-  const a = regra.faca
-  // comando e tarefa sem o evento não levam nada de ninguém: não há alcance a proteger
-  if (a.tipo !== 'recado' && !(a.tipo === 'tarefa' && a.juntarEvento)) return null
-  const quem = nomeNoCabecalho(ctx.nome(agente))
-  const alcance = ctx.alcanceDe(agente)
-  if (!alcance) {
-    if (a.tipo === 'recado' && ctx.saiuDoQuadro?.(agente)) return { pular: `desligada: "${quem}", o agente da regra, saiu do quadro`, desligar: true }
-    return { pular: `pulado: fora do alcance — "${quem}", o agente da regra, está sem sessão (a regra continua ligada)` }
-  }
-  const ve = (id: string): boolean => id === agente || alcance.has(id)
-  const fora = (id: string, papel: string): { pular: string } => ({
-    pular: `pulado: fora do alcance de "${quem}" — ${papel} "${nomeNoCabecalho(ctx.nome(id))}" não está ligado a ele por corda (a regra continua ligada)`
-  })
-  if (e.tipo !== 'teste') {
-    for (const id of cartoesDoGatilho(regra.quando)) if (!ve(id)) return fora(id, 'o gatilho vigia')
-    if (cartoesDoEvento(e).some((id) => !ve(id))) return 'ignorar'
-  }
-  if (a.tipo === 'recado') {
-    const para = ctx.destino(a.para)
-    if (para && !ve(para)) return fora(para, 'o recado vai para')
-    const entrega = ctx.destino(a.entregaPara ?? 'maestro')
-    if (entrega && !ve(entrega)) return fora(entrega, 'a entrega volta para')
-  }
-  return null
-}
 
 /**
  * Texto de regra que vai num recado: sem o que imita uma marca do Orkester (o mesmo de `limparTextoDoRecado`, sem o

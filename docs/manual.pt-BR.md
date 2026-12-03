@@ -130,6 +130,7 @@ dos traços para apagar) e as cores. Clicar num traço com Selecionar o selecion
   térreo).
 - **Superior direito**: **Arquivos e pastas (Ctrl+Shift+E)** abre o explorador da direita; **Ver tudo** enquadra
   todo o conteúdo; **Tema claro / Tema escuro** troca a base do tema.
+- **O centro** fica onde está quando a largura do quadro muda (a lateral abre ou fecha, o Leitor abre, a janela muda de tamanho): nada é cortado nem deslocado.
 - **Inferior direito**: a pílula **Andares**; **Mini-mapa**; **Contexto dos terminais**; e o zoom
   (**Diminuir (Ctrl -)**, o valor em %, que volta a 100% ao clicar, e **Aumentar (Ctrl +)**).
 
@@ -270,6 +271,7 @@ Da esquerda para a direita:
 - selo **#N**: a tarefa do Kanban em que ele está trabalhando (clique abre no Kanban);
 - selo **⚠ pedido?**: o primeiro pedido pode não ter saído (o texto diz o caso: escrito e não enviado, não deu para
   confirmar, o agente não ficou pronto…). Veja a tela antes de repetir; clicar dispensa o aviso;
+- selo **⚠ misturou**: você digitou enquanto um recado do app ia entrar, então o app largou o recado (sem Enter, sem colar por cima do que você escreveu). Quem mandou recebe `não enviado: o usuário escreveu no campo`, e o recado sai da caixa. O selo some quando você limpa o campo ou envia o que está lá, ou quando clica nele (o clique só apaga o selo). A caixa volta a andar quando o campo fica vazio. Esc sozinho não conta como digitar.
 - selo de **envelope com número**: a **caixa de entrada**, recados de outros agentes esperando para entrar. O
   Orkester digita um de cada vez, só quando o agente está livre e você não está escrevendo nele. O tooltip diz o
   motivo da espera: "ele está trabalhando", "ele está numa pergunta", "você está escrevendo aqui", "há texto seu no
@@ -504,7 +506,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
   **Cancelar** não muda nada: o seletor volta sem pasta, o espaço não é criado e o `ork janela --novo` falha dizendo
   que você não confirmou. Um **cartão** de pasta ou de terminal cuja pasta você recusou **sai da tela**, e uma linha
   avisa: `Cartão não gravado: a pasta C:\ é ampla e você não confirmou.` (ou `…está na rede e você não confirmou.`;
-  com vários, "(e mais N)"). Cartões de rede gravados antes da 1.9.9 não são revistos agora.
+  com vários, "(e mais N)"). Cartões de pasta de rede gravados antes da 1.9.9 perguntam uma vez, ao abrir o espaço: **Usar esta pasta** ou **Cancelar**, antes de o app tocar na rede. Cancelar tira esse cartão da tela, como um salvamento recusado, e o espaço abre sem ele; a resposta vale até fechar o app. Um terminal numa pasta de rede espera a sua resposta (`esperando você confirmar a pasta de rede…`, com a contagem); **Cancelar** abre o terminal na sua pasta pessoal. O **Novo andar** não toca numa pasta de rede sem o seu OK.
 - **A primeira abertura** pergunta onde fica o projeto: veja [Primeiros passos](#primeiros-passos), passo 2.
 - **Janelas**: cada espaço abre numa janela só; pedir um espaço já aberto traz a janela dele para a frente. Ao
   reabrir o app, as janelas da última sessão voltam (até 6), onde estavam.
@@ -921,7 +923,7 @@ o nó Código. Até 100 (APIs e segredos somados). Detalhes no [guia dos fluxos]
   variáveis, cada uma em texto ou num **Segredo**, com **Criar segredo** ali mesmo; ou http: a URL e um cabeçalho de
   uma API de **APIs**, só https), **Importar do Claude Code** e **Importar de um arquivo…** (lê os `mcpServers`; o que é
   segredo vira credencial cifrada; você marca quais entram; um servidor com chave nos argumentos ou na URL não é
-  oferecido, e o aviso diz onde ela está para você movê-la para uma variável de ambiente ou um cabeçalho). Cada cartão mostra a situação, o comando inteiro com o
+  oferecido, e o aviso diz onde ela está para você movê-la para uma variável de ambiente ou um cabeçalho). Antes do clique, a lista mostra **Antes de importar:** com uma linha para cada servidor que não entra, e o motivo (SSE, endereço localhost, valor de cabeçalho curto demais para guardar como segredo); o aviso nunca mostra um valor. Cada cartão mostra a situação, o comando inteiro com o
   selo `roda no seu PC` (ao passar o mouse, a dica diz a frase inteira: "Roda no seu PC com os seus poderes: …"), e os botões **Testar** (lista as ferramentas: "diz que só lê" ou, em
   vermelho, "pode mudar coisas"), **Rever ferramentas mudadas** (aparece quando uma ferramenta mudou: ela fica
   bloqueada até você aceitar), **Editar**, **Pausar / Religar** e **Remover**. Um servidor HTTP que entra por login

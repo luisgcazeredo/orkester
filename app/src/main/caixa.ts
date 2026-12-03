@@ -31,9 +31,11 @@ export interface EntradaDoUsuario {
   ultimaTecla: number
   rascunho: number
   ultimoEsc: number
+  /** a última tecla que não foi um Esc sozinho (1.9.10): só ela faz o app largar o campo. Ausente = vale `ultimaTecla`. */
+  ultimaDigitacao?: number
 }
 
-export const entradaVazia = (): EntradaDoUsuario => ({ ultimaTecla: 0, rascunho: 0, ultimoEsc: 0 })
+export const entradaVazia = (): EntradaDoUsuario => ({ ultimaTecla: 0, rascunho: 0, ultimoEsc: 0, ultimaDigitacao: 0 })
 
 const COLAGEM = /\x1b\[200~([\s\S]*?)(?:\x1b\[201~|$)/g
 /** Sequências que o terminal manda sozinho (foco, mouse, resposta a pergunta do programa) ou que são setas. */
@@ -48,21 +50,22 @@ export function lerEntradaDoUsuario(antes: EntradaDoUsuario, dados: string, agor
   let rascunho = antes.rascunho
   let ultimoEsc = antes.ultimoEsc
   let humano = false
+  let digitou = false
 
   // colagem do usuário: o conteúdo inteiro entra no campo
   let resto = dados.replace(COLAGEM, (_tudo, colado: string) => {
-    humano = true
+    humano = digitou = true
     rascunho += Math.max(1, colado.length)
     return ''
   })
   // Alt+Enter (nova linha no campo) e Alt+Backspace (apaga palavra) antes de tirar as sequências
   resto = resto.replace(/\x1b\r/g, () => {
-    humano = true
+    humano = digitou = true
     rascunho += 1
     return ''
   })
   resto = resto.replace(/\x1b\x7f/g, () => {
-    humano = true
+    humano = digitou = true
     rascunho = Math.max(0, rascunho - 6)
     return ''
   })
@@ -80,14 +83,15 @@ export function lerEntradaDoUsuario(antes: EntradaDoUsuario, dados: string, agor
       }
       continue
     }
-    humano = true
+    humano = digitou = true
     if (letra === '\r' || letra === '\x03' || letra === '\x15') rascunho = 0 // Enter, Ctrl+C, Ctrl+U
     else if (letra === '\x7f' || letra === '\b') rascunho = Math.max(0, rascunho - 1)
     else if (letra === '\x17') rascunho = Math.max(0, rascunho - 6) // Ctrl+W
     else if (codigo >= 0x20) rascunho += 1
   }
   if (!humano) return antes
-  return { ultimaTecla: agora, rascunho, ultimoEsc }
+  const ultimaDigitacao = digitou ? agora : antes.ultimaDigitacao
+  return { ultimaTecla: agora, rascunho, ultimoEsc, ...(ultimaDigitacao !== undefined ? { ultimaDigitacao } : {}) }
 }
 
 // ---------- quando dá para entregar ----------
@@ -357,6 +361,39 @@ export const ESPERA_ENTRE_RECADOS = 4000
 
 export type { ResumoDaCaixa }
 
+/** O que espera na caixa de um cartão (A1, 1.9.10): quantos recados, de quem é o mais antigo e desde quando. Nunca o conteúdo. */
+export interface NaCaixa {
+  n: number
+  de: string
+  desde: number
+}
+
+function haQuanto(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s} s`
+  const min = Math.floor(s / 60)
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  return min % 60 ? `${h} h ${min % 60} min` : `${h} h`
+}
+
+/** A linha de `ork quem` e `ork ver`: `caixa: 3 recados (o mais antigo de "X", há 2 min)`. Caixa vazia (null): nada. */
+export function linhaDaCaixa(info: NaCaixa | null, agora: number): string | null {
+  if (!info || info.n <= 0) return null
+  return `caixa: ${info.n} ${info.n === 1 ? 'recado' : 'recados'} (${info.n === 1 ? 'o recado é' : 'o mais antigo é'} de "${info.de}", há ${haQuanto(agora - info.desde)})`
+}
+
+/** A frase que o cartão mostra quando o app larga um recado porque o usuário escreveu no campo na hora da colagem (A2). */
+export const AVISO_DO_CARTAO_MISTURADO = 'um recado do app se misturou com o que você digitou: revise e aperte Enter, ou apague'
+/** O que quem mandou lê quando o app largou o campo por causa do usuário (decisão do Luís, 03/12/2026). */
+export const LINHA_USUARIO_NO_CAMPO = 'não enviado: o usuário escreveu no campo'
+
+/** O aviso único de quem mandou quando o app larga o campo (1.9.10): vai na espera do comando ou na caixa dele. */
+export const textoDaLargada = (nome: string): string =>
+  `O recado para "${nome}" — ${LINHA_USUARIO_NO_CAMPO} de "${nome}" na hora em que o app o colava. ` +
+  'O app largou o campo e não vai apertar Enter; o texto do recado pode estar misturado ao dele. ' +
+  `Se ainda for preciso, confira com \`ork ver "${nome}"\` e mande de novo.`
+
 interface DependenciasDaCaixa {
   agora(): number
   novoId(): string
@@ -406,16 +443,7 @@ export function campoParaRetomada(
 ): 'com-marca' | 'sem-marca' | 'sem-campo' {
   if (ler.campoNaTela(tela) === null) return 'sem-campo'
   if (ler.marcaNoCampo(tela, texto.replace(/\r\n?/g, '\n').trimEnd())) return 'com-marca'
-  // campo do Claude rolado no meio (`↓ N more` na régua de baixo): o fim do pedido, que é a marca, está fora da tela.
-  // Sem a marca à vista não dá para dizer que saiu: contava como "saiu à mão" com o pedido ainda no campo (revisão Q2)
-  return roladoParaBaixo(tela) ? 'sem-campo' : 'sem-marca'
-}
-
-/** A última régua da tela (a de baixo do campo do Claude) diz `↓ N more`: há texto do campo abaixo do que se vê. */
-function roladoParaBaixo(tela: string): boolean {
-  const linhas = tela.split('\n')
-  for (let k = linhas.length - 1; k >= 0; k--) if (/^\s*─{3,}/.test(linhas[k])) return /^\s*─{3,}\s*↓\s*\d+\s+more\s*─{3,}/.test(linhas[k])
-  return false
+  return 'sem-marca'
 }
 
 /** `ficou` fica esperando a colagem aparecer para apertar Enter; sem nada neste tempo, avisa quem mandou. */
@@ -476,6 +504,8 @@ export interface Caixa {
   /** Uma passada: entrega o que pode e confere as pendências. O app chama de segundo em segundo. */
   rodada(): Promise<void>
   resumo(id: string): ResumoDaCaixa
+  /** O que espera na caixa do cartão (null = vazia): contagem, quem mandou o mais antigo e desde quando. */
+  naCaixa(id: string): NaCaixa | null
   motivoAgora(id: string): Promise<MotivoDeEspera | null>
   abrirPendencia(de: string, para: string): void
   /**
@@ -487,8 +517,25 @@ export interface Caixa {
   pendenciaDe(para: string): Pendencia | undefined
   /** quem pediu está esperando o fim agora mesmo (`ork pedir`/`ork esperar`): sem aviso enquanto isso */
   vigiar(para: string): () => void
-  /** o usuário clicou em "liberar": o recado antigo desistido deixa de segurar a fila */
+  /**
+   * o usuário clicou em "liberar": o recado antigo desistido deixa de segurar a fila. Com um recado largado ainda no
+   * campo misturado (1.9.10), não solta: só some o selo, e a fila espera o campo limpar (`campoMisturado`).
+   */
   liberar(id: string): void
+  /** há um recado largado por escreverem no campo (A2) que ainda parece estar lá: nada é colado por cima, nem pelo "liberar" */
+  campoMisturado(id: string): boolean
+  /**
+   * O usuário clicou no selo "misturou" (1.9.10): só o aviso some. O texto largado continua desistido e segurando a
+   * fila até sair do campo (a conferência de sempre); nada é zerado nem solto.
+   */
+  dispensarSelo(id: string): void
+  /**
+   * Quem mandou já leu o "não enviado" na própria espera (o `ficou` da largada): tira da caixa dele o aviso do app daquela
+   * largada, ligado pelo id do recado (não por texto), para receber um só. false = não havia aviso dela na fila.
+   */
+  tirarAvisoDeLargada(para: string, idDoRecado: string): boolean
+  /** o mesmo para a retomada que desistiu (1.9.10): quem esperava no comando lê o "não enviado" lá; o aviso da caixa sai. */
+  tirarAvisoDaRetomada(para: string, idDoRecado: string): boolean
   /** a sessão saiu do app: os recados para ela não têm mais destino */
   esquecer(id: string): void
   /**
@@ -539,9 +586,23 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
   const ultimaEntrega = new Map<string, number>()
   let rodando = false
 
+  /** cartões com um recado largado no campo por causa do usuário (A2): o aviso do cartão vale com a fila vazia */
+  const misturados = new Set<string>()
+  /** o texto largado (A2) ainda segura a fila; vive mais que o selo, que o clique dispensa. Sai quando `desistidos` sai. */
+  const camposMisturados = new Set<string>()
+  /** recado largado/desistido → aviso do app que foi para a caixa de quem mandou (ligação pelo id, 1.9.10) */
+  const avisosDoApp = new Map<string, { aviso: string; largada: boolean }>()
+
   const resumo = (id: string): ResumoDaCaixa => {
     const fila = filas.get(id) ?? []
-    return { fila: fila.length, motivo: fila.length ? motivos.get(id) ?? null : null, de: fila.map((x) => x.recado.deNome) }
+    return { fila: fila.length, motivo: fila.length ? motivos.get(id) ?? null : null, de: fila.map((x) => x.recado.deNome), ...(misturados.has(id) ? { misturado: true } : {}) }
+  }
+
+  const naCaixa = (id: string): NaCaixa | null => {
+    const fila = filas.get(id) ?? []
+    if (!fila.length) return null
+    const maisAntigo = fila.reduce((a, b) => (b.recado.criadoEm < a.recado.criadoEm ? b : a))
+    return { n: fila.length, de: maisAntigo.recado.deNome, desde: maisAntigo.recado.criadoEm }
   }
 
   const avisarSeMudou = (id: string): void => {
@@ -552,6 +613,13 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     d.mudou(id, r)
   }
 
+  /** Hora da última digitação de verdade do usuário (um Esc sozinho não conta, 1.9.10). */
+  const digitouEm = (id: string): number => {
+    const u = d.usuario(id)
+    return u.ultimaDigitacao ?? u.ultimaTecla
+  }
+  const digitouDesde = (id: string, antes: number): boolean => digitouEm(id) > antes
+
   const terminar = (id: string, item: NaFila, fim: FimDoRecado, tela?: string): void => {
     const fila = filas.get(id) ?? []
     const resto = fila.filter((x) => x !== item)
@@ -559,6 +627,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     else filas.delete(id)
     d.registrar(item.recado, fim, tela)
     item.resolver(fim)
+    for (const [chave, v] of avisosDoApp) if (v.aviso === item.recado.id) avisosDoApp.delete(chave)
     avisarSeMudou(id)
   }
 
@@ -580,6 +649,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
   const semCartao = (id: string): void => {
     retomadas.delete(id)
     desistidos.delete(id)
+    camposMisturados.delete(id)
     for (const item of [...(filas.get(id) ?? [])]) {
       const { recado } = item
       if (recado.tipo !== 'pedido' && recado.tipo !== 'entrega') {
@@ -634,6 +704,34 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
   }
 
   /**
+   * O usuário escreveu no campo enquanto o app colava (ou apertava o Enter) e o recado ficou lá, misturado ao texto dele
+   * (A2, 1.9.10; decisão do Luís, 03/12/2026): o app larga o campo. Nenhum Enter a mais, o recado sai da fila, quem
+   * mandou lê `não enviado: o usuário escreveu no campo` e decide se manda de novo. O texto fica como "desistido": nada
+   * é colado por cima enquanto ele estiver no campo.
+   */
+  const largarPorUsuario = async (id: string, item: NaFila): Promise<void> => {
+    retomadas.delete(id)
+    const tela = await d.tela(id, 15)
+    const nome = d.nome(id) ?? 'o destino'
+    const { recado } = item
+    terminar(id, item, 'ficou', tela)
+    desistidos.set(id, textoDoRecado(recado, d.shell(id)))
+    misturados.add(id)
+    camposMisturados.add(id)
+    avisarSeMudou(id)
+    if (recado.de && d.nome(recado.de) !== null) {
+      const aviso = enfileirar({
+        tipo: 'aviso',
+        de: null,
+        deNome: 'Orkester',
+        para: recado.de,
+        texto: textoDaLargada(nome)
+      })
+      avisosDoApp.set(recado.id, { aviso: aviso.id, largada: true })
+    }
+  }
+
+  /**
    * `ficou` não consome o recado (1.5.1): o texto está, ou vai aparecer, no campo do destino. Cada rodada confere se
    * já dá para apertar o Enter — destino livre, o usuário sem rascunho nem digitando, e a marca do recado no
    * campo (isso o `retomar` confere). Passado `RETOMADA_ESPERA` sem nada, avisa quem mandou.
@@ -652,7 +750,12 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     if (!motivo && d.agora() >= ret.proxima) {
       entregando.add(id)
       try {
+        const digitouAntes = digitouEm(id)
         const r = await d.retomar(id, textoDoRecado(ret.item.recado, d.shell(id)))
+        // o usuário escreveu no campo durante a retomada e o recado continua lá: largar (A2), nunca apertar Enter por cima
+        if (r === 'sem-marca' && digitouDesde(id, digitouAntes) && (await d.marcaNoCampo(id, textoDoRecado(ret.item.recado, d.shell(id))))) {
+          return await largarPorUsuario(id, ret.item)
+        }
         if (r === 'saiu' || r === 'incerto') {
           retomadas.delete(id)
           ultimaEntrega.set(id, d.agora())
@@ -672,19 +775,22 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     const tela = await d.tela(id, 15)
     const nome = d.nome(id) ?? 'o destino'
     const { recado } = ret.item
+    // A4: só diz "ficou escrito" se o texto está mesmo no campo; senão, ele nem apareceu lá
+    const noCampo = await d.marcaNoCampo(id, textoDoRecado(recado, d.shell(id)))
     terminar(id, ret.item, 'ficou', tela)
     desistidos.set(id, textoDoRecado(recado, d.shell(id)))
     if (recado.de && d.nome(recado.de) !== null) {
-      enfileirar({
+      const aviso = enfileirar({
         tipo: 'aviso',
         de: null,
         deNome: 'Orkester',
         para: recado.de,
         texto:
-          `O recado para "${nome}" NÃO foi enviado: ficou escrito no campo de entrada dele (ou nem apareceu) e, em ${RETOMADA_ESPERA / 60_000} min, ` +
+          `O recado para "${nome}" NÃO foi enviado: ${noCampo ? 'ficou escrito no campo de entrada dele' : 'não apareceu no campo de entrada dele'} e, em ${RETOMADA_ESPERA / 60_000} min, ` +
           `o app não achou o momento seguro de apertar Enter (ele ocupado, ou com texto do usuário no campo).\n` +
           `Últimas linhas da tela dele:\n${citarTela(tela)}\nVeja com \`ork ver "${nome}"\` antes de mandar de novo, para não duplicar.`
       })
+      avisosDoApp.set(recado.id, { aviso: aviso.id, largada: false })
     }
   }
 
@@ -778,6 +884,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
         return avisarSeMudou(id)
       }
       desistidos.delete(id)
+      camposMisturados.delete(id)
     }
     const ret = retomadas.get(id)
     if (ret) {
@@ -797,8 +904,14 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     entregando.add(id)
     digitando.set(id, primeiro)
     try {
+      const digitouAntes = digitouEm(id)
       const r = await d.digitar(id, textoDoRecado(primeiro.recado, d.shell(id)))
       ultimaEntrega.set(id, d.agora())
+      // o usuário escreveu no campo entre a colagem e o Enter (`interromper`): nenhum Enter foi; largar (A2)
+      // (3, 1.9.10) só larga se a marca do recado está no campo; sem ela nada foi colado e segue o `ficou` de antes
+      if (r === 'ficou' && !d.shell(id) && digitouDesde(id, digitouAntes) && (await d.marcaNoCampo(id, textoDoRecado(primeiro.recado, d.shell(id))))) {
+        return await largarPorUsuario(id, primeiro)
+      }
       // `ficou`: o texto está (ou vai aparecer) no campo e o Enter não o mandou. Não se cola de novo (duplicaria) e
       // o recado NÃO é consumido: fica à espera, e `retomarRecado` aperta o Enter quando for seguro. Num shell
       // não há campo para conferir: o `ficou` encerra como antes.
@@ -814,6 +927,26 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
     } finally {
       entregando.delete(id)
       digitando.delete(id)
+    }
+  }
+
+  /** tira da fila de `para` o aviso do app ligado ao recado `idDoRecado`, se for do tipo pedido (largada ou retomada que desistiu) */
+  const tirarAvisoDoApp = (para: string, idDoRecado: string, largada: boolean): boolean => {
+    const ligado = avisosDoApp.get(idDoRecado)
+    if (!ligado || ligado.largada !== largada) return false
+    const item = filas.get(para)?.find((x) => x.recado.id === ligado.aviso)
+    if (!item) return false
+    terminar(para, item, 'cancelado')
+    return true
+  }
+
+  /** O aviso do cartão (A2) some sozinho quando o recado largado já não está no campo: Enter, ou o usuário apagou. */
+  const conferirMisturados = async (): Promise<void> => {
+    for (const id of [...misturados]) {
+      const texto = desistidos.get(id)
+      if (texto !== undefined && (await d.marcaNoCampo(id, texto))) continue
+      misturados.delete(id)
+      avisarSeMudou(id)
     }
   }
 
@@ -886,6 +1019,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       rodando = true
       try {
         await Promise.all([...filas.keys()].map((id) => tentarEntregar(id)))
+        await conferirMisturados()
         await conferirPendencias()
         // um aviso recém-posto já pode sair nesta mesma passada
         await Promise.all([...filas.keys()].map((id) => tentarEntregar(id)))
@@ -894,6 +1028,7 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       }
     },
     resumo,
+    naCaixa,
     motivoAgora,
     abrirPendencia,
     reabrirPendencia,
@@ -914,8 +1049,20 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       }
     },
     liberar(id) {
+      // campo ainda misturado: nada é solto (o próximo não cola por cima), só o selo some
+      if (camposMisturados.has(id)) {
+        if (misturados.delete(id)) avisarSeMudou(id)
+        return
+      }
       desistidos.delete(id)
+      if (misturados.delete(id)) avisarSeMudou(id)
     },
+    campoMisturado: (id) => camposMisturados.has(id),
+    dispensarSelo(id) {
+      if (misturados.delete(id)) avisarSeMudou(id)
+    },
+    tirarAvisoDeLargada: (para, idDoRecado) => tirarAvisoDoApp(para, idDoRecado, true),
+    tirarAvisoDaRetomada: (para, idDoRecado) => tirarAvisoDoApp(para, idDoRecado, false),
     cancelar(para, id) {
       const item = filas.get(para)?.find((x) => x.recado.id === id)
       if (!item || digitando.get(para) === item || retomadas.get(para)?.item === item) return false
@@ -970,6 +1117,8 @@ export function criarCaixa(d: DependenciasDaCaixa): Caixa {
       }
       retomadas.delete(id)
       desistidos.delete(id)
+      misturados.delete(id)
+      camposMisturados.delete(id)
       pendencias.delete(id)
       ultimaPendencia.delete(id)
       for (const p of [...pendencias.values()]) if (p.de === id) pendencias.delete(p.para)

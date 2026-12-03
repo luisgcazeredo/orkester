@@ -71,6 +71,8 @@ export interface DependenciasDoServico {
   colunas(espaco: string): readonly Coluna[]
   /** Cartões do espaço (referências de um fluxo colado). */
   cartoes(espaco: string): readonly { id: string; nome: string }[]
+  /** O espaço tem coordenador (D5)? Só então o nome "Maestro" de um fluxo colado é o coordenador. Ausente = tem. */
+  temCoordenador?(espaco: string): boolean
   /** O fluxo passou a ligado: a conta da hora dele recomeça (motor). */
   zerarTaxa(espaco: string, id: string): void
   /** "Rodar fluxo" pelo motor (na fila do espaço). */
@@ -180,7 +182,7 @@ export function criarServicoDeFluxos(d: DependenciasDoServico) {
     const mudaRede = autor.tipo === 'usuario' && remetente !== undefined
     const lido = lerExportado(bruto)
     if (!lido.ok) throw new Error(lido.motivo)
-    const corpo = resolverReferencias(lido.fluxo, { cartoes: d.cartoes(espaco), colunas: d.colunas(espaco) })
+    const corpo = resolverReferencias(lido.fluxo, { cartoes: d.cartoes(espaco), colunas: d.colunas(espaco), ...(d.temCoordenador ? { temCoordenador: d.temCoordenador(espaco) } : {}) })
     const quem = criadaPorDe(autor)
     let f: FluxoGravado
     if (id === null) {

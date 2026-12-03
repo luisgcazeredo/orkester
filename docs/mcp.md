@@ -107,7 +107,7 @@ a window; with several open, it refuses and lists them.
 | `fluxo_editar` | `nome`, `fluxo`, `espaco?` | Replaces the name, nodes and links with the JSON sent (the `fluxo_criar` format, including `{"id":"funcao","nome":"…"}`). |
 | `fluxo_ligar` | `nome`, `espaco?` | Turns the flow on. Refuses one with a sensitive node (Code, HTTP, MCP tool or a command), and one that still has a card, column or MCP server to choose. |
 | `fluxo_desligar` | `nome`, `espaco?` | Turns the flow off; nothing else changes in it. |
-| `fluxo_rodar` | `nome`, `espaco?` | Runs it once, now, through the Manual trigger, and returns what each node did. Refuses without a Manual trigger, or with a sensitive node (Code, HTTP, MCP tool or a command) not yet approved. |
+| `fluxo_rodar` | `nome`, `espaco?` | Runs it once, now, through the Manual trigger, and returns what each node did, with the first item of each node's output (up to 200 letters, `+N` when there are more). Refuses without a Manual trigger, or with a sensitive node (Code, HTTP, MCP tool or a command) not yet approved. |
 | `fluxo_execucoes` | `nome`, `n?` (1–50, default 10), `espaco?` | The last runs, with the result, the time and the node that failed. |
 | `fluxo_apagar` | `nome`, `confirmar: true`, `espaco?` | Deletes the flow and its runs, for good. |
 
@@ -134,7 +134,7 @@ whose text says why — the client sees it and can correct itself.
 | `o Orkester fechou desde a última vez` | It shows only when the cano file of an app that crashed without closing is left behind (the address no longer answers). The client reads the app's address on every call: after reopening the app, the first call already works, with no client restart. With the app fully closed, the message is "o Orkester não está aberto nesta máquina". |
 | `o Orkester não respondeu em 30 s` | The app is open but stuck. |
 
-The messages are in Portuguese, like the rest of the interface.
+The text stays in Portuguese, like the rest of the interface, but errors and success replies talk the language of the MCP caller: they name parameters and tools (`espaco: "Name"`, `kanban_soltar (numero, quem)`), never `ork` commands or flags (`--espaco`).
 
 ## What the key is and is not
 

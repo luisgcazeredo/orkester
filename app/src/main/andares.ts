@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Andar, ResultadoGit, SituacaoAndar } from '../shared/modelo'
 import { CANAIS_ANDARES } from '../shared/api'
-import { PASTA_DADOS, lerEspacoSalvo } from './dados'
+import { PASTA_DADOS, lerEspacoSalvo, pastaDeRedeLiberada } from './dados'
+import { pastaDoEspacoTocavel } from '../shared/trocarPasta'
 import { exigirDono } from './janelas'
 import { arquivosDaPasta, classificarPasta, lerWorktrees, pastaEmUso, provisoriaDe } from './andaresPasta'
 
@@ -30,6 +31,8 @@ function git(pasta: string, args: string[]): Promise<Saida> {
 }
 
 async function ehRepositorio(pasta: string): Promise<boolean> {
+  // 1.9.10: pasta de rede recusada ou ainda na pergunta não é tocada (nem existsSync): "sem git agora"
+  if (!pastaDoEspacoTocavel(pasta, pastaDeRedeLiberada)) return false
   return existsSync(pasta) && (await git(pasta, ['rev-parse', '--is-inside-work-tree'])).saida === 'true'
 }
 
@@ -85,7 +88,13 @@ export function registrarAndares(): void {
       desenhos: []
     }
     if (!usarGit) return andar
-    if (!(await ehRepositorio(espaco.pasta))) throw new Error('a pasta do espaço não é um repositório git')
+    if (!(await ehRepositorio(espaco.pasta))) {
+      throw new Error(
+        pastaDoEspacoTocavel(espaco.pasta, pastaDeRedeLiberada)
+          ? 'a pasta do espaço não é um repositório git'
+          : 'a pasta do espaço está na rede e você ainda não a liberou: sem git por enquanto'
+      )
+    }
 
     // ramo novo e livre: andar/nome, andar/nome-2, andar/nome-3…
     let ramo = ramoDoNome(limpo)
@@ -109,6 +118,7 @@ export function registrarAndares(): void {
     const andar = espaco?.andares.find((a) => a.id === andarId)
     if (!espaco || !andar?.git) return null
     const pastaEspaco = espaco.pasta
+    if (!pastaDoEspacoTocavel(pastaEspaco, pastaDeRedeLiberada)) return null
     const principal = await ramoAtual(pastaEspaco)
     const destacado = (await git(pastaEspaco, ['symbolic-ref', '-q', 'HEAD'])).codigo !== 0
     const aFrente = await git(pastaEspaco, ['rev-list', '--count', `HEAD..refs/heads/${andar.git.ramo}`])

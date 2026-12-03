@@ -12,7 +12,7 @@ let espacoCarregado: string | null = null
 const avisar = (): void => ouvintes.forEach((o) => o())
 
 window.ork.terminal.aoMudarCaixa((id, resumo) => {
-  if (resumo.fila) caixas.set(id, resumo)
+  if (resumo.fila || resumo.misturado) caixas.set(id, resumo)
   else caixas.delete(id)
   avisar()
 })

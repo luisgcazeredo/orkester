@@ -127,6 +127,17 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
             <Send size={10} /> digitar agora
           </button>
         )}
+        {caixa?.misturado && (
+          <button
+            className="terminal-selo terminal-selo-aviso"
+            data-teste="caixa-misturada"
+            title={`Um recado do app se misturou com o que você digitou: revise e aperte Enter, ou apague. O aviso some sozinho quando o campo ficar limpo; clique para dispensar.`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => window.ork.terminal.liberarCaixa(no.id)}
+          >
+            <TriangleAlert size={10} /> misturou
+          </button>
+        )}
         {caixa && caixa.fila > 0 && (
           <button
             className={`terminal-selo terminal-selo-caixa ${caixa.motivo === 'rascunho' ? 'terminal-selo-aviso' : ''}`}
@@ -136,7 +147,8 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
               `(de ${[...new Set(caixa.de)].join(', ')}).` +
               (caixa.motivo ? ` Agora: ${MOTIVO_CURTO[caixa.motivo]}.` : '') +
               ' O Orkester digita um de cada vez, quando o agente está livre e você não está escrevendo aqui.' +
-              (caixa.motivo === 'rascunho' ? ' Se você já limpou o campo, clique para liberar.' : '')
+              (caixa.motivo === 'rascunho' ? ' Se você já limpou o campo, clique para liberar.' : '') +
+              (caixa.motivo === 'recado-antigo' ? ' Se o campo ainda está misturado com o recado largado, o clique não solta a fila: o próximo só entra quando o campo ficar limpo.' : '')
             }
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => window.ork.terminal.liberarCaixa(no.id)}

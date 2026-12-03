@@ -135,6 +135,7 @@ erase) and the colours. Clicking a stroke with Selecionar selects it; dragging m
   the ground floor).
 - **Top right**: **Arquivos e pastas (Ctrl+Shift+E)** opens the explorer on the right; **Ver tudo** frames all the
   content; **Tema claro / Tema escuro** switches the theme base.
+- **The centre** stays where it is when the board's width changes (the side panel opens or closes, the Leitor opens, the window is resized): nothing is cut off or shifted.
 - **Bottom right**: the **Andares** pill; **Mini-mapa**; **Contexto dos terminais**; and the zoom
   (**Diminuir (Ctrl -)**, the value in %, which goes back to 100% when clicked, and **Aumentar (Ctrl +)**).
 
@@ -278,6 +279,7 @@ From left to right:
 - the **⚠ pedido?** badge: the first request may not have gone out (the text says which case: written and not
   sent, could not confirm, the agent did not become ready…). Look at the screen before repeating; clicking
   dismisses the warning;
+- the **⚠ misturou** badge: you typed while a message of the app was about to go in, so the app let it go (no Enter, nothing pasted over your text). Whoever sent it gets `não enviado: o usuário escreveu no campo` (not sent: the user wrote in the field), and the message leaves the inbox. The badge goes when you clear the field or send what is there, or when you click it (the click only dismisses the badge). The inbox moves again once the field is empty. Esc alone does not count as typing.
 - the **envelope with a number** badge: the **inbox**, messages from other agents waiting to go in. Orkester types
   one at a time, only when the agent is free and you are not typing in it. The tooltip gives the reason for the
   wait: "ele está trabalhando" (it is working), "ele está numa pergunta" (it is at a question), "você está
@@ -529,8 +531,7 @@ there: two teams work on the same project without stepping on each other. The ma
   nor the other way round. **Cancel** changes nothing: the picker comes back with no folder, the space is not created
   and `ork janela --novo` fails saying you did not confirm. A folder or terminal **card** whose folder you refused
   **leaves the screen**, and a line says so: `Cartão não gravado: a pasta C:\ é ampla e você não confirmou.` (or
-  `…está na rede e você não confirmou.`; with several, "(e mais N)"). Network cards saved before 1.9.9 are not
-  reviewed now.
+  `…está na rede e você não confirmou.`; with several, "(e mais N)"). Cards with a network folder saved before 1.9.9 ask once, when the space opens: **Usar esta pasta** or **Cancelar**, before the app touches the network. Cancel takes that card off the screen, the same as a refused save, and the space opens without it; the answer holds until the app closes. A terminal in a network folder waits for your answer (`esperando você confirmar a pasta de rede…`, with the time counted); **Cancelar** opens it in your personal folder instead. **Novo andar** does not touch a network folder without your OK.
 - **The first opening** asks where the project is: see [First steps](#first-steps), step 2.
 - **Windows**: each space opens in a single window; asking for a space that is already open brings its window to
   the front. When the app reopens, the windows of the last session come back (up to 6), where they were.
@@ -966,7 +967,7 @@ secrets added up). Details in the [flows guide](fluxos.md#credentials).
   variables, each as text or as a **Segredo**, with **Criar segredo** right there; or http: the URL and a header from
   an API of **APIs**, https only), **Importar do Claude Code** and **Importar de um arquivo…** (reads `mcpServers`;
   what is secret becomes an encrypted credential; you tick which ones come in; a server with a key in its arguments or
-  URL is not offered, and the warning says where it is so you move it to an environment variable or a header). Each card shows the status, the full
+  URL is not offered, and the warning says where it is so you move it to an environment variable or a header). Before the click, the list shows **Antes de importar:** with a line for each server that will not come in, and why (SSE, a localhost address, a header value too short to keep as a secret); the warning never shows a value. Each card shows the status, the full
   command with the badge `roda no seu PC` (runs on your PC; the hover tip says the full sentence, "Roda no seu PC com os seus poderes: …"), and the buttons
   **Testar** (lists the tools: "diz que só lê", says it only reads, or, in red, "pode mudar coisas", may change
   things), **Rever ferramentas mudadas** (shows when a tool changed: it stays blocked until you accept), **Editar**,

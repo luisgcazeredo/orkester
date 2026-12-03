@@ -575,7 +575,7 @@ export function Editor({ espacoId, fluxoId, editavel, aoSair, execucao = null, a
       if (!dentro() || !editavel || execucaoRef.current) return
       e.preventDefault()
       const s = estRef.current
-      const c = lerColagem(e.clipboardData?.getData('text/plain') ?? '', { cartoes: [...ctx.agentes, ...ctx.shells], colunas: ctx.colunas })
+      const c = lerColagem(e.clipboardData?.getData('text/plain') ?? '', { cartoes: [...ctx.agentes, ...ctx.shells], colunas: ctx.colunas, temCoordenador: ctx.temCoordenador })
       if (!c.ok) return setAviso({ texto: `Nada colado: ${c.motivo}.`, tom: 'perigo' })
       const cabe = colarNoFluxo({ nos: [...s.nos], ligacoes: [...s.ligacoes] }, { nos: c.nos, ligacoes: c.ligacoes })
       if (typeof cabe === 'string') return setAviso({ texto: `Nada colado: ${cabe}.`, tom: 'perigo' })

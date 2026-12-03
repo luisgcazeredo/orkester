@@ -45,6 +45,8 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork espacos` | lista todos os espaços, com janela, terminais, e marca o seu |
 | `ork ajuda` | a ajuda completa, direto do app |
 
+**Linha da caixa.** `ork quem` mostra, para cada agente com recados esperando, uma linha como `caixa: 3 recados (o mais antigo é de "Revisor", há 2 min)`; `ork ver "Nome"` mostra a mesma linha no topo. Ela diz quantos são, de quem é o mais antigo e há quanto tempo. Nunca mostra o conteúdo dos recados. Caixa vazia não mostra linha.
+
 ## Trabalhar com outros agentes
 
 | Comando | O que faz |
@@ -117,6 +119,8 @@ entrada** do destino, e o app digita um de cada vez, só quando o destino está 
 escrevendo nele** (nenhuma tecla há 5 s e nada no campo de entrada). Assim um agente que termina não cola a
 entrega no meio do que você está escrevendo. O cartão mostra um selo com quantos recados esperam e por quê; se
 você limpou o campo e o selo insiste, clique nele.
+
+**Digitar no meio de um recado.** Se você digita enquanto o app ia mandar um recado, o app não aperta Enter nem cola por cima do que você escreveu: ele larga o recado. O cartão mostra o selo **⚠ misturou**, e quem mandou recebe `não enviado: o usuário escreveu no campo`; o recado sai da caixa. O selo some quando você limpa o campo ou envia o que está lá, ou quando clica nele (o clique só apaga o selo). A caixa volta a andar quando o campo fica vazio. Esc sozinho não conta como digitar.
 
 **"Saiu à mão".** Se o app viu o pedido escrito no campo e depois o campo o perdeu sem o app ter apertado Enter — você
 ou um agente apertou, por exemplo com `ork teclas "Nome" enter` —, o app não dispara o alarme "NÃO foi enviado". Uns
@@ -276,7 +280,7 @@ do próprio espaço. O fluxo é achado pelo nome (sem diferenciar maiúsculas) o
 | `ork fluxo criar --arquivo f.json [--pasta "P"]` | cria a partir do JSON (o nome vai dentro dele); nasce desligado; `--pasta` é uma pasta que já existe |
 | `ork fluxo editar "Nome" --arquivo f.json` | troca o nome, os nós e as ligações pelo JSON |
 | `ork fluxo ligar "Nome"` / `ork fluxo desligar "Nome"` | liga ou desliga |
-| `ork fluxo rodar "Nome"` | roda agora, pelo gatilho Manual, e mostra o que cada nó fez |
+| `ork fluxo rodar "Nome"` | roda agora, pelo gatilho Manual, e mostra o que cada nó fez: uma linha `saída:` por nó, com o 1º item da saída (até 200 letras; `+N` quando saíram mais). O Se mostra `saída 1:` e `saída 2:` |
 | `ork fluxo execucoes "Nome" [--n 10]` | as últimas execuções: resultado, tempo e o nó que deu erro |
 | `ork fluxo apagar "Nome" --confirmar` | apaga o fluxo e as execuções dele, para sempre |
 

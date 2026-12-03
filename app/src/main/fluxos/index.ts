@@ -15,7 +15,7 @@ import type { FluxoGravado } from '../../shared/fluxos/formato'
 import { REF_COORDENADOR, valorNoRecado } from '../../shared/fluxos/nos'
 import { fichaDeAgente, fichaDeEspaco, fichaDeFluxo, fichaDeTarefa, resumoDoItem, type FichaDeAgente, type FichaDeTarefa } from '../../shared/fluxos/fichas'
 import { textoDoResultado } from '../../shared/rotinas'
-import { gravarJsonAtomico, idsDosEspacos, lerEspacoSalvo, PASTA_DADOS, rotinasSalvas } from '../dados'
+import { coordenadorDoEspaco, gravarJsonAtomico, idsDosEspacos, lerEspacoSalvo, PASTA_DADOS, rotinasSalvas } from '../dados'
 import { agenteDoFluxo, CARTAO_QUE_SUMIU, recadoForaDoAlcance } from './alcance'
 import { alcanceDaSessao, autorDaTarefaDoFluxo } from '../alcanceDoCartao'
 import { autoriaDoFluxo } from './autoria'
@@ -38,8 +38,8 @@ import { registrarIpcDosFluxos } from './ipc'
 import { criarSelo } from './selo'
 import { criarServicoDeFluxos } from './servico'
 import { foraDoAlcance } from './verbos'
-import { acharAgenteNoEspaco, acharEntregaNoEspaco, resolverAgente } from './resolver'
-import { linhaDaEntrega } from './agente'
+import { acharAgenteNoEspaco, acharEntregaNoEspaco, acharTodosNoEspaco, resolverAgente } from './resolver'
+import { alcanceParaPreferir, linhaDaEntrega } from './agente'
 
 /**
  * Digitar não espera para sempre: passado isto (ou abortado o sinal que o motor manda, com o prazo da trava global),
@@ -127,6 +127,7 @@ const fontesDaConsulta: FontesDaConsulta = {
   execucoes: (espacoId, fluxoId, limite) => disco.execucoes(espacoId, fluxoId, limite),
   maestro: (espacoId) => resolverAgente(espacoId, COORDENADOR),
   agente: acharAgenteNoEspaco,
+  todos: acharTodosNoEspaco,
   autoria: autoriaDoFluxo,
   // a mesma regra de ./verbos (um módulo só): o Consultar "vários" de fluxo de agente confere o alcance a cada disparo
   alcanceDe: (espacoId, agente) => alcanceDaSessao(sessaoPorId(agente), espacoId, ligadosA)
@@ -172,7 +173,10 @@ function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): 
     consultar: (a) => consultar(fontesDaConsulta, espacoId, fluxo, a),
     recado(a, item) {
       const semDestino = (porque: string): Record<string, unknown> => ({ para: '', paraNome: a.para.nome, resultado: `sem-destino: ${porque}` })
-      const achado = acharAgenteNoEspaco(espacoId, a.para)
+      // fluxo de agente: "o agente com a função X" escolhe primeiro entre os que o autor alcança (D2)
+      const autor = agenteDoFluxo(fluxo)
+      const preferir = alcanceParaPreferir(autor, autor ? fontesDaConsulta.alcanceDe(espacoId, autor) : null)
+      const achado = acharAgenteNoEspaco(espacoId, a.para, preferir)
       if (!('id' in achado)) return semDestino(achado.sem)
       const alvoId = achado.id
       const alvo = sessaoPorId(alvoId)
@@ -180,7 +184,7 @@ function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): 
       if (alvo.espec.agente === 'shell') return semDestino(`"${alvo.espec.nome}" é um shell: recado só vai a Claude ou Codex`)
       if (!alvo.processo) return semDestino(`"${alvo.espec.nome}" está encerrado`)
       // `entregaPara` ausente = o coordenador; num espaço sem coordenador, ninguém: o recado sai, sem pendência
-      const achouEntrega = acharEntregaNoEspaco(espacoId, a.entregaPara)
+      const achouEntrega = acharEntregaNoEspaco(espacoId, a.entregaPara, preferir)
       const entregaId = 'id' in achouEntrega ? achouEntrega.id : undefined
       const entrega = entregaId && entregaId !== alvoId ? sessaoPorId(entregaId) : undefined
       // fluxo de agente: o alcance de novo, com os cartões resolvidos AGORA (D1; o veredito do disparo pode estar velho)
@@ -314,6 +318,7 @@ export const servicoDeFluxos = criarServicoDeFluxos({
   donoDe,
   colunas: colunasDoKanban,
   cartoes: (espacoId) => Object.entries(nomesDoEspaco(espacoId).agentes).map(([id, nome]) => ({ id, nome })),
+  temCoordenador: (espacoId) => coordenadorDoEspaco(espacoId) !== null,
   zerarTaxa: (e, id) => motor.zerarTaxa(e, id),
   rodarAgora: (e, id, conferir) => motor.rodarAgora(e, id, { conferir }),
   mudou: (e, aviso, tipo) => {

@@ -99,8 +99,8 @@ export const ehRefNaHora = (ref: Pick<Referencia, 'id'> | undefined): boolean =>
 
 /**
  * Referência a cartão ou coluna: `{ id, nome }`. Aceita também só o nome (texto, ou `{ nome }` sem id): vira
- * "a escolher" (`id: ''`) até `resolverReferencias` achar pelo nome. Só onde `comFuncao` (destino de agente):
- * `{ id: 'funcao', nome }` (nome não vazio) e `maestro`. Fora dele, o id de cartão `funcao` é recusado.
+ * "a escolher" (`id: ''`) até `resolverReferencias` achar pelo nome (o nome "Maestro" vira o coordenador lá, e só se o
+ * espaço tem um). Só onde `comFuncao` (destino de agente): `{ id: 'funcao', nome }` (nome não vazio) e `maestro`. Fora dele, o id de cartão `funcao` é recusado.
  */
 function referencia(v: unknown, de: 'cartao' | 'coluna', comFuncao = false): Referencia | null {
   if (typeof v === 'string') v = { nome: v }
@@ -110,7 +110,8 @@ function referencia(v: unknown, de: 'cartao' | 'coluna', comFuncao = false): Ref
   const id = x.id === undefined ? '' : x.id
   if (typeof id !== 'string') return null
   if (id === REF_FUNCAO && de === 'cartao') return comFuncao && nome ? { id: REF_FUNCAO, nome } : null
-  if (comFuncao && (id === REF_COORDENADOR || (!id && nome.toLocaleLowerCase('pt-BR') === 'maestro'))) return { id: REF_COORDENADOR, nome: 'Maestro' }
+  // só o id `maestro` é o coordenador aqui; o NOME "Maestro" sem id é resolvido no espaço (`resolverReferenciasDoNo`, 1.9.10 D5)
+  if (comFuncao && id === REF_COORDENADOR) return { id: REF_COORDENADOR, nome: 'Maestro' }
   if (!id) return nome ? { id: '', nome } : null
   if (!(de === 'coluna' ? ID_DE_COLUNA : ID).test(id)) return null
   return { id, nome: nome || id }
@@ -722,6 +723,9 @@ export function faltaDoNo(no: Pick<NoDoFluxo, 'tipo' | 'ajustes'>, espaco?: Part
   return null
 }
 
+/** Os campos de destino de agente, onde `funcao` e `maestro` valem (os que `referencia(…, comFuncao)` aceita). */
+const CAMPOS_DE_AGENTE: ReadonlySet<string> = new Set(['orkester.recado:para', 'orkester.recado:entregaPara', 'orkester.consultar:agente', 'orkester.consultar:responsavel'])
+
 const normalizarNome = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ').trim()
 
 /**
@@ -731,14 +735,22 @@ const normalizarNome = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ
  */
 export function resolverReferenciasDoNo<N extends Pick<NoDoFluxo, 'tipo' | 'ajustes'>>(
   no: N,
-  espaco: { cartoes: readonly { id: string; nome: string }[]; colunas: readonly { id: string; nome: string }[] }
+  espaco: { cartoes: readonly { id: string; nome: string }[]; colunas: readonly { id: string; nome: string }[]; temCoordenador?: boolean }
 ): N {
   const refs = CATALOGO_[no.tipo].referencias
   if (!refs.length) return no
   const ajustes = { ...no.ajustes }
   for (const r of refs) {
-    const atual = lerRef(ajustes, r.campo)
+    let atual = lerRef(ajustes, r.campo)
+    // 1.9.10 (4c): sem coordenador, `{ id: 'maestro' }` é só o nome "Maestro": volta a "a escolher" e acha o cartão de mesmo nome
+    if (atual && atual.id === REF_COORDENADOR && r.de === 'cartao' && espaco.temCoordenador === false && CAMPOS_DE_AGENTE.has(`${no.tipo}:${r.campo}`)) atual = { id: '', nome: atual.nome }
     if (!atual || (r.de === 'cartao' && ehRefNaHora(atual))) continue
+    // D5 (1.9.10): o nome "Maestro" (fluxo colado ou mandado só com nomes) é o coordenador, mas só se o espaço tem um;
+    // sem coordenador ele é um nome como outro qualquer e acha o cartão "Maestro". `temCoordenador` ausente = tem (o legado)
+    if (r.de === 'cartao' && !atual.id && espaco.temCoordenador !== false && CAMPOS_DE_AGENTE.has(`${no.tipo}:${r.campo}`) && normalizarNome(atual.nome) === 'maestro') {
+      ajustes[r.campo] = { id: REF_COORDENADOR, nome: 'Maestro' }
+      continue
+    }
     const lista = r.de === 'coluna' ? espaco.colunas : espaco.cartoes
     const peloId = atual.id ? lista.find((c) => c.id === atual.id) : undefined
     if (peloId) {

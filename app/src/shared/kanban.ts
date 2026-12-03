@@ -131,6 +131,19 @@ export interface AgenteDoKanban {
   situacao?: 'encerrado' | 'trabalhando' | 'pergunta' | 'livre'
   /** Recados esperando na caixa dele. */
   fila?: number
+  /** A função do cartão (1.9.10, D3): o seletor de fluxos lista as funções dos agentes abertos. */
+  funcao?: string
+}
+
+/**
+ * O agente do espaço como o kanban o devolve (1.9.10, D3): a função só vai se o cartão tem uma, e é dela que o seletor
+ * "o agente com a função…" dos fluxos tira as opções dos agentes abertos.
+ */
+export function agenteDoKanban(
+  s: { id: string; espec: { nome: string; agente: AgenteDoKanban['agente']; funcao?: string } },
+  extra: Pick<AgenteDoKanban, 'situacao' | 'fila'> = {}
+): AgenteDoKanban {
+  return { id: s.id, nome: s.espec.nome, agente: s.espec.agente, ...(s.espec.funcao ? { funcao: s.espec.funcao } : {}), ...extra }
 }
 
 /** O coordenador vivo do espaço como a página o vê (cabeçalho da coluna `delegar`: livre, ocupado, fila). */
@@ -182,15 +195,24 @@ export interface CandidatoAMaestro {
   vivo: boolean
 }
 
+/** Os Claude e Codex vivos com a função (sem caixa nem acento), na ordem dos cartões. Shell e encerrado não contam. */
+export function agentesDaFuncao(cartoes: readonly CandidatoAMaestro[], funcao: string | null): CandidatoAMaestro[] {
+  const alvo = funcao === null ? '' : normalizar(funcao)
+  if (!alvo) return []
+  return cartoes.filter((c) => c.vivo && (c.agente === 'claude' || c.agente === 'codex') && normalizar(c.funcao ?? '') === alvo)
+}
+
 /**
  * O coordenador do espaço: cartão vivo de **agente** (Claude ou Codex; shell nunca) cuja função, sem caixa nem acento,
  * é `funcao` (a do espaço, `funcaoDoCoordenador`; o padrão é a do legado). `null` = o espaço não tem coordenador:
  * ninguém. Mais de um: vale o que não foi aberto por outro agente; empate, o primeiro.
+ * `preferir` (1.9.10, D2): havendo candidato nesse conjunto (o que o autor de um fluxo alcança), só eles entram na
+ * escolha; sem nenhum ali, vale a regra de sempre. Ausente = a regra de sempre.
  */
-export function escolherMaestro(cartoes: readonly CandidatoAMaestro[], funcao: string | null = COORDENADOR_LEGADO): Pessoa | null {
-  const alvo = funcao === null ? '' : normalizar(funcao)
-  if (!alvo) return null
-  const maestros = cartoes.filter((c) => c.vivo && (c.agente === 'claude' || c.agente === 'codex') && normalizar(c.funcao ?? '') === alvo)
+export function escolherMaestro(cartoes: readonly CandidatoAMaestro[], funcao: string | null = COORDENADOR_LEGADO, preferir?: ReadonlySet<string>): Pessoa | null {
+  let maestros = agentesDaFuncao(cartoes, funcao)
+  const alcancados = preferir ? maestros.filter((c) => preferir.has(c.id)) : []
+  if (alcancados.length) maestros = alcancados
   const m = maestros.find((c) => !c.criadoPor) ?? maestros[0]
   return m ? { id: m.id, nome: m.nome } : null
 }

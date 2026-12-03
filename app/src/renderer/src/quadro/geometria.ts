@@ -1,6 +1,7 @@
 import type { Camera, Desenho, No } from '../../../shared/modelo'
 import type { Caixa } from '../../../shared/quadro/geometria'
 
+export { manterCentro } from './centro'
 export { caixaDoNo, type Caixa } from '../../../shared/quadro/geometria'
 
 export interface Ponto {

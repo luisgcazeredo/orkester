@@ -8,15 +8,17 @@
 import type { AutorDaMudanca, EventoDeAutomacao, VereditoDoAlcance } from '../../shared/automacoes'
 import { nomeNoCabecalho } from '../../shared/automacoes'
 import type { ResumoDeFluxo } from '../../shared/api'
-import { chaveDoNome, ehSensivel, exportar, faltaParaLigar, lerExportado, resolverReferencias, type Execucao, type FluxoGravado, type ResumoDaExecucao } from '../../shared/fluxos/formato'
+import { chaveDoNome, ehSensivel, exportar, faltaParaLigar, lerExportado, resolverReferencias, type FluxoGravado, type ResumoDaExecucao } from '../../shared/fluxos/formato'
 import { CATALOGO, REF_COORDENADOR, REF_FUNCAO } from '../../shared/fluxos/nos'
 import { alcanceDaSessao } from '../alcanceDoCartao'
-import { rotinasSalvas } from '../dados'
+import { coordenadorDoEspaco, rotinasSalvas } from '../dados'
 import { ligadosA } from '../espera'
 import { colunasDoKanban } from '../kanban'
 import { sessaoPorId, sessoesDoEspaco, type Sessao } from '../terminais'
-import { prenderFluxoAoAlcance, vereditoDoAlcance } from './alcance'
+import { agenteDoFluxo, prenderFluxoAoAlcance, vereditoDoAlcance } from './alcance'
+import { alcanceParaPreferir } from './agente'
 import { resolverAgente } from './resolver'
+import { curto, textoDaExecucao } from './textoDaExecucao'
 import { DESLIGADO_POR_NO_SENSIVEL, type FluxoGravadoComAviso, type ServicoDeFluxos } from './servico'
 
 // ---------- quem é quem no espaço ----------
@@ -35,11 +37,14 @@ const alcanceDoCartao = (espacoId: string, id: string): Set<string> | null => al
 
 /** O motor pergunta a cada disparo: o fluxo de agente ainda alcança o que o evento e os nós tocam? */
 export function foraDoAlcance(espacoId: string, fluxo: FluxoGravado, evento: EventoDeAutomacao): VereditoDoAlcance {
+  // D2: "o agente com a função X" escolhe primeiro entre os que o autor alcança (a mesma escolha do recado na hora)
+  const autor = agenteDoFluxo(fluxo)
+  const preferir = alcanceParaPreferir(autor, autor ? alcanceDoCartao(espacoId, autor) : null)
   return vereditoDoAlcance(fluxo, evento, {
     alcanceDe: (agente) => alcanceDoCartao(espacoId, agente),
     saiuDoQuadro: (agente) => !sessaoPorId(agente) && !(agente in rotinasSalvas(espacoId).nomes),
     destino: (d) => resolverAgente(espacoId, { id: d, nome: '' }),
-    funcao: (nome) => resolverAgente(espacoId, { id: REF_FUNCAO, nome }),
+    funcao: (nome) => resolverAgente(espacoId, { id: REF_FUNCAO, nome }, preferir),
     nome: (id) => nomeDoCartao(espacoId, id)
   })
 }
@@ -60,12 +65,13 @@ function presoAoAlcance(espacoId: string, bruto: unknown, eu: Sessao | undefined
   if (!eu) return bruto
   const lido = lerExportado(bruto)
   if (!lido.ok) throw new Error(lido.motivo)
-  const resolvido = resolverReferencias(lido.fluxo, { cartoes: cartoesDoEspaco(espacoId), colunas: colunasDoKanban(espacoId) })
+  const resolvido = resolverReferencias(lido.fluxo, { cartoes: cartoesDoEspaco(espacoId), colunas: colunasDoKanban(espacoId), temCoordenador: coordenadorDoEspaco(espacoId) !== null })
+  const alcance = new Set(ligadosA(eu).map((s) => s.id))
   const r = prenderFluxoAoAlcance(resolvido, {
     agente: eu.id,
-    alcance: new Set(ligadosA(eu).map((s) => s.id)),
+    alcance,
     maestro: resolverAgente(espacoId, { id: REF_COORDENADOR, nome: '' }),
-    funcao: (nome) => resolverAgente(espacoId, { id: REF_FUNCAO, nome }),
+    funcao: (nome) => resolverAgente(espacoId, { id: REF_FUNCAO, nome }, alcanceParaPreferir(eu.id, alcance)),
     nome: (id) => nomeDoCartao(espacoId, id)
   })
   if (typeof r === 'string') throw new Error(r)
@@ -91,7 +97,6 @@ function acharFluxo(servico: ServicoDeFluxos, espacoId: string, nome: string): F
 
 const MOTIVOS: Record<string, string> = { excesso: 'disparou demais', 'cartao-sumiu': 'um cartão dele sumiu', 'mudou-sem-aprovacao': 'nó sensível mudou sem aprovação', 'coluna-sumiu': 'uma coluna dele saiu do kanban' }
 const rotulo = (tipo: string): string => CATALOGO[tipo as keyof typeof CATALOGO]?.rotulo ?? tipo
-const curto = (t: string, max: number): string => (t.length > max ? `${t.slice(0, max - 1)}…` : t)
 
 function linhaDoResumo(f: ResumoDeFluxo, pastas: Map<string, string>): string {
   const partes = [
@@ -121,18 +126,6 @@ function textoDoFluxo(f: FluxoGravado): string {
   const falta = f.ligado ? null : faltaParaLigar(f)
   if (falta) linhas.push(`Para ligar: ${falta}`)
   linhas.push('O JSON inteiro (para editar): ork fluxo ver "Nome" --json')
-  return linhas.join('\n')
-}
-
-function textoDaExecucao(ex: Execucao, f: FluxoGravado): string {
-  const nomeDe = (id: string): string => f.nos.find((n) => n.id === id)?.nome ?? id
-  const linhas = [`Execução ${ex.id} · ${ex.resultado} · ${ex.ms} ms${ex.detalhe ? ` · ${ex.detalhe}` : ''}`]
-  for (const id of ex.caminho) {
-    const n = ex.nos[id]
-    if (!n) continue
-    const extra = [n.erro ? `erro: ${n.erro}` : '', n.recado ? `recado: ${n.recado}` : ''].filter(Boolean).join(' · ')
-    linhas.push(`  ${n.estado} "${nomeDe(id)}" · ${n.itens.entrada} → ${n.itens.saidas.join('/')} itens${extra ? ` · ${curto(extra, 300)}` : ''}`)
-  }
   return linhas.join('\n')
 }
 

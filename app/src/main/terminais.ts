@@ -15,6 +15,8 @@ import { ofertaDeAtualizacao, resolverOferta } from './codex-regras'
 import { AMBIENTE_DO_CLAUDE, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
 import { entradaVazia, FechamentosDeProposito, lerEntradaDoUsuario, type EntradaDoUsuario } from './caixa'
 import { donoDe, exigirDono } from './janelas'
+import { aguardarPerguntaDeRede, pastaDeRedeEsperando, pastaDeRedeLiberada } from './dados'
+import { TEXTO_ESPERA_DA_REDE, pastaDoTerminal, vagasOcupadas } from '../shared/trocarPasta'
 
 // Cada cartão de terminal é um processo de verdade (ConPTY no Windows). O processo é do app, não da janela:
 // trocar de espaço, fechar uma janela ou recarregar não o encerra (decisão do Luís, 28/10/2026); o cartão só
@@ -50,6 +52,8 @@ export interface Sessao {
   vistas: Set<WebContents>
   /** Passou do teto: o cartão existe, mas o processo só nasce quando abrir vaga. */
   esperandoVaga?: boolean
+  /** espera a pergunta da pasta de rede: ainda sem processo, mas já com vaga do teto */
+  esperandoRede?: boolean
   /** Modelo/esforço inválido descartado na última sincronização: reaparece na tela se o cartão for reaberto (troca). */
   avisoModelo?: string
   /** Cartões se ligando: a saída fica guardada até o retrato ficar pronto. */
@@ -89,8 +93,8 @@ function inteiroEntre(valor: unknown, minimo: number, maximo: number): number | 
 }
 
 function pastaValida(pasta: unknown): string {
-  if (typeof pasta === 'string' && pasta && existsSync(pasta) && statSync(pasta).isDirectory()) return pasta
-  return homedir()
+  // 1.9.10: pasta de rede sem a confirmação desta sessão não é tocada (o terminal abre na casa)
+  return pastaDoTerminal(pasta, { redeLiberada: pastaDeRedeLiberada, ehPasta: (p) => existsSync(p) && statSync(p).isDirectory(), casa: homedir() })
 }
 
 const pastaClaude = (): string => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
@@ -157,6 +161,29 @@ function avisarVistas(s: Sessao, canal: string, valor: unknown): void {
 }
 
 function iniciarProcesso(s: Sessao): void {
+  // 1.9.10: terminal com pasta de rede cuja pergunta ainda está aberta ESPERA a resposta (não é pasta inexistente)
+  if (pastaDeRedeEsperando(s.espec.pasta)) {
+    if (s.esperandoRede) return
+    // 1.9.10: a espera conta no teto (a vaga já é dela quando a resposta chega) e diz o que espera, em vez de ficar muda
+    s.esperandoRede = true
+    const aviso = `[2m— ${TEXTO_ESPERA_DA_REDE} —[0m
+`
+    s.espelho.write(aviso)
+    avisarVistas(s, CANAIS.dados, aviso)
+    void aguardarPerguntaDeRede(s.espec.pasta).then(() => {
+      if (!s.esperandoRede) return
+      s.esperandoRede = false
+      if (sessoes.get(s.id) !== s || s.processo || s.esperandoVaga) {
+        darVagaAosQueEsperam() // a sessão saiu enquanto esperava: a vaga é de outro
+        return
+      }
+      s.espelho.reset()
+      s.espelho.clear()
+      avisarVistas(s, CANAIS.dados, '[2J[H')
+      iniciarProcesso(s)
+    })
+    return
+  }
   const { arquivo, argumentos } = shellPadrao()
   // crachá novo a cada processo; o de um processo que saiu deixa de valer
   s.cracha = randomBytes(24).toString('hex')
@@ -223,7 +250,7 @@ function criarSessao(espacoId: string, espec: EspecTerminal, aviso?: string): Se
   fechamentos.nasceu(s.id)
   sessoes.set(s.id, s)
   if (aviso) escreverAviso(s, aviso)
-  if (processosVivos() >= MAX_TERMINAIS) porNaFila(s)
+  if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) porNaFila(s)
   else iniciarProcesso(s)
   return s
 }
@@ -248,7 +275,7 @@ function porNaFila(s: Sessao): void {
 /** Abriu vaga (alguém fechou): o primeiro da fila começa. */
 function darVagaAosQueEsperam(): void {
   for (const s of sessoes.values()) {
-    if (processosVivos() >= MAX_TERMINAIS) return
+    if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) return
     if (!s.esperandoVaga) continue
     s.esperandoVaga = false
     s.espelho.reset()

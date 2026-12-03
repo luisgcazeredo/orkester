@@ -284,12 +284,15 @@ export interface DependenciasDoCodigo {
 
 type ConteudoQueCai = Pick<WebContents, 'isDestroyed' | 'isCrashed' | 'getOSProcessId' | 'forcefullyCrashRenderer'>
 
-/** Outro webContents vivo no mesmo processo? (Então matar pelo pid derrubaria os dois.) */
+/**
+ * Outro webContents vivo no mesmo processo? (Então matar pelo pid derrubaria os dois.) Compara o `id` e não o objeto: o
+ * Electron pode devolver outro objeto para o mesmo webContents (1.9.10, #239-9).
+ */
 export const processoCompartilhado = (
-  eu: unknown,
+  eu: Pick<WebContents, 'id'>,
   pid: number,
-  todos: readonly Pick<WebContents, 'isDestroyed' | 'getOSProcessId'>[]
-): boolean => todos.some((w) => w !== eu && !w.isDestroyed() && w.getOSProcessId() === pid)
+  todos: readonly Pick<WebContents, 'id' | 'isDestroyed' | 'getOSProcessId'>[]
+): boolean => todos.some((w) => w.id !== eu.id && !w.isDestroyed() && w.getOSProcessId() === pid)
 
 /**
  * Derruba o renderer do Código SEM travar o main (1.9.9). `forcefullyCrashRenderer()` não serve como caminho normal: no

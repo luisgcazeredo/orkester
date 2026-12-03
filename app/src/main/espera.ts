@@ -353,8 +353,8 @@ export async function porNaCaixa(
   texto: string,
   ms: number,
   cancelado: () => boolean
-): Promise<{ fim: FimDoRecado | null; posicao: number; motivo: MotivoDeEspera | null }> {
-  const { posicao, fim } = caixa.enfileirar({ tipo, de: eu.id, deNome: eu.espec.nome, para: alvo.id, texto })
+): Promise<{ fim: FimDoRecado | null; posicao: number; motivo: MotivoDeEspera | null; id: string }> {
+  const { id, posicao, fim } = caixa.enfileirar({ tipo, de: eu.id, deNome: eu.espec.nome, para: alvo.id, texto })
   let chegou: FimDoRecado | null = null
   void fim.then((f) => (chegou = f))
   void caixa.rodada()
@@ -362,7 +362,7 @@ export async function porNaCaixa(
     // a rodada do relógio é de segundo em segundo; aqui, quem está esperando apressa
     void caixa.rodada()
   }
-  return { fim: chegou, posicao, motivo: chegou ? null : await caixa.motivoAgora(alvo.id) }
+  return { fim: chegou, posicao, id, motivo: chegou ? null : await caixa.motivoAgora(alvo.id) }
 }
 
 /** O que dizer a quem mandou quando o recado ficou na fila. */

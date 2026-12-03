@@ -23,6 +23,8 @@ export const MAX_TEXTO_COLADO = 1_000_000
 export interface EspacoParaResolver {
   cartoes: readonly { id: string; nome: string }[]
   colunas: readonly { id: string; nome: string }[]
+  /** Sem coordenador (`false`), "Maestro" é um nome como outro e acha o cartão; ausente = tem. */
+  temCoordenador?: boolean
 }
 
 export type Colagem =
@@ -129,6 +131,7 @@ export function lerColagem(texto: string, espaco?: EspacoParaResolver): Colagem 
   } catch {
     return { ok: false, motivo: 'isto não é um fluxo: copie nós de um fluxo do Orkester (Ctrl+C) ou o JSON de "ork fluxo ver --json"' }
   }
+  // sem coordenador, o `{ id: 'maestro' }` colado vira nome no próprio resolver (shared/fluxos/nos.ts, 1.9.10 4c)
   const resolver = (nos: NoDoFluxo[]): NoDoFluxo[] => (espaco ? nos.map((n) => resolverReferenciasDoNo(n, espaco)) : nos)
   // a mesma regra da Falta no nó (validador e "a escolher"); o id que sumiu não sobra, porque o resolver já o acertou
   const comFalta = (nos: NoDoFluxo[]): number => nos.filter((n) => faltaDoNo(n) !== null).length

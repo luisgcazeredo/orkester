@@ -183,16 +183,8 @@ screen they share one selector:
 **The agent with the role…** is the way to not tie a flow to a card or a name: the flow says "the Revisor", and
 whoever is the Revisor at that moment receives it.
 
-- **Who is chosen.** An open, live Claude or Codex with that role (ignoring case and accents). **A shell does not
-  count**: a message only goes to Claude or Codex. With more than one with the same role, the one **not opened by
-  another agent** (the one you opened) wins; if all were opened by agents, the first. It is the same rule as the
-  coordinator's.
-- **What the list offers.** The roles saved on the Agentes page plus the roles of the cards open on this board, with
-  no repeats. The option reads `função Revisor`. A role that left the list (nobody has it any more) stays chosen and
-  shows as `função Revisor (nenhum agente aberto)`; the choice is not erased. Limit: the roles of the cards come from
-  the board of the window you are looking at; for a space open in **another window** the list brings only the saved
-  roles, and a role that only exists on a card over there shows as "(nenhum agente aberto)" even if one is open. That
-  is only what the screen shows: at firing time the app looks at every card of the space, and the flow runs right.
+- **Who is chosen.** An open, live Claude or Codex with that role (ignoring case and accents). **A shell does not count**: a message only goes to Claude or Codex. If the flow was made by an agent, the one **that agent reaches** wins, even if you opened another one with the same role; if the author reaches none, the choice is still made (by the usual rule), and then the reach check refuses it: a Recado is not sent, the run says `sem-destino: fora do alcance de "Author" — o recado iria para "Name" não está ligado a ele por corda (o fluxo continua ligado)`, and the flow stays on. The same happens when the **delivery** (`entregaPara`) is open but out of the author's reach: the whole Recado is refused, not only the delivery line. With the author without a session, the run says `fora do alcance — "Author", o agente do fluxo, está sem sessão`. With nobody holding the role open at all, the Recado is `sem-destino: nenhum agente com a função …`. A delivery with nobody open does not stop the Recado: it goes, with "deixe o resultado na sua tela". Otherwise, with more than one with the same role, the one **not opened by another agent** (the one you opened) wins; if all were opened by agents, the first. It is the same rule as the coordinator's.
+- **What the list offers.** Only the roles of the Claude and Codex agents **open in the space** at that moment (a shell's role does not count). A role saved on the Agentes page with nobody open is not offered. A role already chosen that nobody open has any more stays chosen and shows as `função Revisor (nenhum agente aberto)`; the choice is not erased.
 - **Nobody open, at firing.** The message does not fail: the run line says `sem-destino: nenhum agente com a função
   "Revisor" aberto neste espaço` (no agent with the role "Revisor" is open in this space; the node does not turn red)
   and the flow stays on. In a Query for **one** agent it is a node error with the same text; in a task Query with a
@@ -208,9 +200,9 @@ whoever is the Revisor at that moment receives it.
   in: `o coordenador do espaço (padrão)` or `o padrão (este espaço não tem coordenador)`.
 - **A target by name.** A target that comes only by name (in a flow pasted from another space) is looked up among the
   cards, like any card. To say "the role", write `{ "id": "funcao", "nome": "Revisor" }`: the id `funcao` is reserved
-  (card ids are generated and are never called that). **Known limit:** the name "Maestro" (in any case), with no id,
-  in an agent target always becomes "the space's coordinator", even if the space has no coordinator or a card has
-  that name.
+  (card ids are generated and are never called that). The name **"Maestro"** (in any case), with no id, in an agent
+  target becomes "the space's coordinator" **only if the space has one**; with no coordinator it is looked up among the
+  cards by name.
 - **Export and import** do not change: the reference still has two fields, and a flow with `funcao` goes out and comes
   back identical, from one space to another. A trigger that watches an agent (Entrega chegou, Agente parou) does not
   take a role yet: only a card.
@@ -375,7 +367,7 @@ Below 10 minutes, on save, the flow's hourly cap rises to fit (see [Guards and l
 ### Manual · `gatilho.manual`
 
 **What it does.** Fires from the editor's **Rodar fluxo** button, from `ork fluxo rodar` or from the `fluxo_rodar`
-tool. Runs what is saved, even with the flow off.
+tool. Runs what is saved, even with the flow off. Each node's line in the run shows `saída:` with its first output item (up to 200 letters; `+N` when more items came out); a Se, with two outputs, shows `saída 1:` and `saída 2:` for the ones that have items.
 
 **Settings.** None.
 

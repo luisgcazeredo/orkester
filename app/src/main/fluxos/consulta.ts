@@ -19,6 +19,8 @@ import { MAX_EXECUCOES_DA_CONSULTA, REF_COORDENADOR, REF_FUNCAO } from '../../sh
 // @ts-expect-error idem
 import { agenteDoFluxo, CARTAO_QUE_SUMIU } from './alcance.ts'
 // @ts-expect-error idem
+import { alcanceParaPreferir } from './agente.ts'
+// @ts-expect-error idem
 import { nomeNoCabecalho } from '../../shared/automacoes.ts'
 
 /** O espaço salvo, no que a consulta lê (o arquivo: o que acabou de mudar na tela pode levar uns segundos). */
@@ -51,7 +53,9 @@ export interface FontesDaConsulta {
    * Quem é o agente de uma referência agora, ou o porquê de não haver ninguém: a regra única de main/fluxos/agente.ts
    * (função, coordenador, espaço sem coordenador). Ausente: só o `maestro` acima, e função nenhuma.
    */
-  agente?(espacoId: string, ref: Referencia): AgenteAchado
+  agente?(espacoId: string, ref: Referencia, preferir?: ReadonlySet<string>): AgenteAchado
+  /** Todos os cartões de uma referência agora (a função traz todos os vivos dela). Ausente: só o `agente` acima. */
+  todos?(espacoId: string, ref: Referencia): string[]
   /** "criado pelo usuário"… (main/fluxos/autoria.ts). */
   autoria(f: FluxoGravado): string
   /** Os ids ligados ao agente agora (cordas e os que ele abriu); `null` = sem sessão aberta neste espaço. */
@@ -70,8 +74,8 @@ const contem = (onde: string, procurado: string): boolean => normalizar(onde).in
 class ErroDaConsulta extends Error {}
 
 /** O cartão de agora de uma referência de agente (função, coordenador ou o próprio id), ou o porquê de não haver ninguém. */
-function acharNaConsulta(f: FontesDaConsulta, espacoId: string, ref: Referencia): AgenteAchado {
-  if (f.agente) return f.agente(espacoId, ref)
+function acharNaConsulta(f: FontesDaConsulta, espacoId: string, ref: Referencia, preferir?: ReadonlySet<string>): AgenteAchado {
+  if (f.agente) return f.agente(espacoId, ref, preferir)
   if (ref.id === REF_COORDENADOR) {
     const id = f.maestro(espacoId)
     return id ? { id } : { sem: 'não há coordenador aberto neste espaço' }
@@ -79,9 +83,11 @@ function acharNaConsulta(f: FontesDaConsulta, espacoId: string, ref: Referencia)
   if (ref.id === REF_FUNCAO) return { sem: `nenhum agente com a função "${nomeNoCabecalho(ref.nome)}" aberto neste espaço` }
   return ref.id ? { id: ref.id } : { sem: 'escolha o agente no nó' }
 }
-const idDoAgente = (f: FontesDaConsulta, espacoId: string, ref: Referencia): string | undefined => {
+/** Os ids do responsável do filtro de tarefas: da função, todos os agentes dela (D2); do resto, o de sempre. */
+const idsDoResponsavel = (f: FontesDaConsulta, espacoId: string, ref: Referencia): string[] => {
+  if (ref.id === REF_FUNCAO && f.todos) return f.todos(espacoId, ref)
   const r = acharNaConsulta(f, espacoId, ref)
-  return 'id' in r ? r.id : undefined
+  return 'id' in r ? [r.id] : []
 }
 
 /** Os planos do espaço com o andar de cada um (`null` = térreo), térreo primeiro. */
@@ -143,13 +149,13 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
         if (!t) throw new ErroDaConsulta(`a tarefa #${n} não existe neste espaço`)
         return um(fichaDeTarefa(t, colunas))
       }
-      const responsavel = a.responsavel ? idDoAgente(f, espacoId, a.responsavel) : undefined
-      if (a.responsavel && !responsavel) return varios([], a.limite)
+      const responsaveis = a.responsavel ? idsDoResponsavel(f, espacoId, a.responsavel) : undefined
+      if (a.responsavel && !responsaveis?.length) return varios([], a.limite)
       const achadas = tarefas
         .filter((t) => a.concluidas || t.concluidaEm === undefined)
         .filter((t) => !a.coluna || t.coluna === a.coluna.id)
         .filter((t) => !a.etiqueta || t.etiquetas.some((e) => normalizar(e) === normalizar(a.etiqueta!)))
-        .filter((t) => !responsavel || t.trabalhando.some((p) => p.id === responsavel))
+        .filter((t) => !responsaveis || t.trabalhando.some((p) => responsaveis.includes(p.id)))
         .filter((t) => !a.contem || contem(t.titulo, a.contem) || contem(t.descricao, a.contem))
         .sort((x, y) => y.numero - x.numero)
       return varios(
@@ -173,7 +179,10 @@ export async function consultar(f: FontesDaConsulta, espacoId: string, fluxo: Fl
       const todos = await agentesDo(f, espacoId)
       if (a.operacao === 'um') {
         if (!a.agente) throw new ErroDaConsulta('diga o agente')
-        const achou = acharNaConsulta(f, espacoId, a.agente)
+        // fluxo de agente: "o agente com a função X" escolhe primeiro entre os que o autor alcança (D2)
+        const autorDoFluxo = agenteDoFluxo(fluxo)
+        const preferir = alcanceParaPreferir(autorDoFluxo, autorDoFluxo ? f.alcanceDe(espacoId, autorDoFluxo) : null)
+        const achou = acharNaConsulta(f, espacoId, a.agente, preferir)
         if (!('id' in achou)) throw new ErroDaConsulta(achou.sem)
         const id = achou.id
         const achado = todos.find((x) => x.id === id)

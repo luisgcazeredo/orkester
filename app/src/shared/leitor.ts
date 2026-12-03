@@ -17,19 +17,24 @@ export const RECUSA_PASTA = 'Essa pasta não existe ou não dá para ler.'
 export const RECUSA_TETO_PASTAS = `O Leitor guarda até ${MAX_PASTAS_DO_LEITOR} pastas. Tire uma antes de adicionar outra.`
 export const RECUSA_SO_MD = 'O Leitor abre só arquivos .md.'
 
-/** Barras iguais, sem barra no fim (menos na raiz), sem diferença de maiúsculas: só para comparar. */
-function chave(caminho: string): string {
+/**
+ * Barras iguais, sem barra no fim (menos na raiz), sem diferença de maiúsculas: só para comparar. Com `exato`, a caixa
+ * conta (#239-6, 1.9.10): caminhos que vêm de `realpathSync.native` têm a caixa do disco, e numa pasta que diferencia
+ * maiúsculas `x.md` e `X.md` são arquivos diferentes.
+ */
+function chave(caminho: string, exato = false): string {
   const barras = caminho.trim().replace(/\\/g, '/').replace(/\/+/g, '/')
   const raiz = /^[a-z]:\/$/i.test(barras) || barras === '/'
-  const k = (raiz ? barras : barras.replace(/\/$/, '')).toLowerCase()
+  const sem = raiz ? barras : barras.replace(/\/$/, '')
+  const k = exato ? sem : sem.toLowerCase()
   // UNC: as duas barras do começo contam (`//srv/x` não é `/srv/x`)
   return /^[\\/]{2}[^\\/]/.test(caminho.trim()) ? `/${k}` : k
 }
 
 /** `alvo` é `pasta` ou está abaixo dela, só pelo texto. */
-function debaixoDe(pasta: string, alvo: string): boolean {
-  const p = chave(pasta)
-  const a = chave(alvo)
+function debaixoDe(pasta: string, alvo: string, exato = false): boolean {
+  const p = chave(pasta, exato)
+  const a = chave(alvo, exato)
   return a === p || a.startsWith(p.endsWith('/') ? p : `${p}/`)
 }
 
@@ -388,12 +393,23 @@ export interface ConcessoesDoLeitor {
   recentes: readonly string[]
   /** As mesmas raízes como estão gravadas (antes do `realpath`): só para o filtro de texto ({@link caminhoPreAprovado}). */
   textos?: readonly string[]
+  /**
+   * Os caminhos reais (raízes, Recentes e o alvo) vêm de `realpathSync.native` e têm a caixa do disco: comparar EXATO
+   * (#239-6, 1.9.10). Ausente = sem diferença de maiúsculas (quem compara texto digitado). Só vale depois do `realpath`:
+   * o filtro de texto ({@link caminhoPreAprovado}) segue sem diferença de maiúsculas.
+   */
+  exato?: boolean
 }
 
-/** O `caminho` é exatamente um dos Recentes da concessão (sem diferença de barras nem maiúsculas)? */
+/** `:` fora da letra do disco (#239-10): `1.txt:s.md` é um fluxo NTFS, não um arquivo. Nada disso é lido nem concedido. */
+function temDoisPontosFora(caminho: string): boolean {
+  return caminho.replace(/^[a-z]:(?=[\\/]|$)/i, '').includes(':')
+}
+
+/** O `caminho` é exatamente um dos Recentes da concessão (sem diferença de barras; de maiúsculas, só sem `exato`)? */
 export function recenteExato(caminho: string, c: ConcessoesDoLeitor): boolean {
-  const k = chave(caminho)
-  return c.recentes.some((r) => chave(r) === k)
+  const k = chave(caminho, c.exato)
+  return c.recentes.some((r) => chave(r, c.exato) === k)
 }
 
 /** Algum segmento `.` ou `..`? (O texto diria "dentro da raiz" e o caminho de verdade sairia dela.) */
@@ -409,8 +425,8 @@ function temPontos(caminho: string): boolean {
  * raiz que já é daquele mesmo compartilhamento. Depois disto o main ainda resolve o caminho real e confere de novo.
  */
 export function caminhoPreAprovado(caminho: unknown, c: ConcessoesDoLeitor): caminho is string {
-  if (!textoDeCaminho(caminho) || deDispositivo(caminho)) return false
-  if (recenteExato(caminho, c)) return true
+  if (!textoDeCaminho(caminho) || deDispositivo(caminho) || temDoisPontosFora(caminho)) return false
+  if (recenteExato(caminho, { ...c, exato: false })) return true
   if (temPontos(caminho)) return false
   return [...c.raizes, ...(c.textos ?? [])].some((r) => debaixoDe(r, caminho))
 }
@@ -418,6 +434,7 @@ export function caminhoPreAprovado(caminho: unknown, c: ConcessoesDoLeitor): cam
 /** A raiz pedida pelo renderer é, pelo texto, uma das raízes (gravada ou real)? Filtro antes do `realpath`. */
 export function raizPreAprovada(raiz: unknown, c: ConcessoesDoLeitor): raiz is string {
   if (!textoDeCaminho(raiz) || deDispositivo(raiz)) return false
+  if (temDoisPontosFora(raiz)) return false
   const k = chave(raiz)
   return [...c.raizes, ...(c.textos ?? [])].some((r) => chave(r) === k)
 }
@@ -427,10 +444,10 @@ export function raizPreAprovada(raiz: unknown, c: ConcessoesDoLeitor): raiz is s
  * solto), só se ele é **exatamente** um dos Recentes ou está numa das raízes: o vizinho de um solto não passa.
  */
 export function mdConcedido(alvoReal: string, raizReal: string | null, c: ConcessoesDoLeitor): boolean {
-  if (typeof alvoReal !== 'string' || !alvoReal || !/\.(md|markdown)$/i.test(alvoReal) || deDispositivo(alvoReal)) return false
-  if (raizReal !== null) return c.raizes.some((r) => chave(r) === chave(raizReal)) && debaixoDe(raizReal, alvoReal)
-  const k = chave(alvoReal)
-  return c.recentes.some((r) => chave(r) === k) || c.raizes.some((r) => debaixoDe(r, alvoReal))
+  if (typeof alvoReal !== 'string' || !alvoReal || !/\.(md|markdown)$/i.test(alvoReal) || deDispositivo(alvoReal) || temDoisPontosFora(alvoReal)) return false
+  const x = c.exato === true
+  if (raizReal !== null) return c.raizes.some((r) => chave(r, x) === chave(raizReal, x)) && debaixoDe(raizReal, alvoReal, x)
+  return recenteExato(alvoReal, c) || c.raizes.some((r) => debaixoDe(r, alvoReal, x))
 }
 
 /**
@@ -438,9 +455,8 @@ export function mdConcedido(alvoReal: string, raizReal: string | null, c: Conces
  * dentro delas. Para o "Mostrar na pasta", que não lê nada mas também não pode revelar um caminho qualquer.
  */
 export function caminhoConcedido(alvoReal: string, c: ConcessoesDoLeitor): boolean {
-  if (typeof alvoReal !== 'string' || !alvoReal || deDispositivo(alvoReal)) return false
-  const k = chave(alvoReal)
-  return c.recentes.some((r) => chave(r) === k) || c.raizes.some((r) => debaixoDe(r, alvoReal))
+  if (typeof alvoReal !== 'string' || !alvoReal || deDispositivo(alvoReal) || temDoisPontosFora(alvoReal)) return false
+  return recenteExato(alvoReal, c) || c.raizes.some((r) => debaixoDe(r, alvoReal, c.exato === true))
 }
 
 /**

@@ -5,11 +5,11 @@
 export const chaveDaFuncao = (nome: string | undefined): string =>
   (nome ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLocaleLowerCase('pt-BR')
 
-/** As funções guardadas e depois as dos cartões abertos, sem repetir (vale a grafia da primeira) e sem nome vazio. */
-export function funcoesDoSeletor(guardadas: readonly string[], dosCartoes: readonly string[]): string[] {
+/** Só as funções de agentes abertos (1.9.10, 4a), sem repetir (vale a grafia da primeira) e sem nome vazio. As guardadas em Agentes › Funções, sem agente aberto, não entram. */
+export function funcoesDoSeletor(dosCartoes: readonly string[]): string[] {
   const vistas = new Set<string>()
   const saida: string[] = []
-  for (const nome of [...guardadas, ...dosCartoes]) {
+  for (const nome of dosCartoes) {
     const limpo = nome.trim()
     const chave = chaveDaFuncao(limpo)
     if (!chave || vistas.has(chave)) continue
@@ -25,7 +25,7 @@ export const funcaoNaLista = (nome: string, lista: readonly string[]): boolean =
 /** O texto da opção: `função Revisor`. */
 export const rotuloDaFuncao = (nome: string): string => `função ${nome}`
 
-/** A função que saiu da lista (nem guardada, nem em cartão aberto): a escolha fica, avisando. */
+/** A função gravada no nó sem agente aberto: a escolha fica só nesse nó, avisando. */
 export const rotuloDaFuncaoSemAgente = (nome: string): string => `função ${nome} (nenhum agente aberto)`
 
 /** O valor da opção no `<select>`. Não bate com id de cartão (`^[A-Za-z0-9_-]+$`) nem com `maestro`. */

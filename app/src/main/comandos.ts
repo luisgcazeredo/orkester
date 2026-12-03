@@ -130,15 +130,20 @@ export function registrarComandos(): void {
     const caixas: Record<string, ReturnType<typeof caixa.resumo>> = {}
     for (const s of sessoesDoEspaco(espacoId)) {
       const r = caixa.resumo(s.id)
-      if (r.fila) caixas[s.id] = r
+      if (r.fila || r.misturado) caixas[s.id] = r
     }
     return caixas
   })
   ipcMain.on(CANAIS.liberarCaixa, (evento, id: unknown) => {
     const s = typeof id === 'string' ? sessaoPorId(id) : undefined
     if (!s || donoDe(s.espacoId) !== evento.sender.id) return
-    esquecerRascunho(s.id)
-    caixa.liberar(s.id)
+    // selo "misturou" (1.9.10): dispensar só apaga o aviso; o rascunho e o texto largado seguem segurando a fila.
+    // O envelope (recado-antigo) com o campo ainda misturado faz o mesmo: a fila espera o campo limpar
+    if (caixa.resumo(s.id).misturado || caixa.campoMisturado(s.id)) caixa.dispensarSelo(s.id)
+    else {
+      esquecerRascunho(s.id)
+      caixa.liberar(s.id)
+    }
     void caixa.rodada()
   })
 

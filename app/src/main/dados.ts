@@ -53,7 +53,7 @@ import { SESSAO_VAZIA, sessaoValida, type Sessao } from '../shared/janelas'
 import { migrarEspaco } from '../shared/quadro/visor'
 import { MAX_NOME_DA_PARTITURA, MAX_PARTITURAS, MAX_PECAS, MAX_TEXTO_DA_PECA } from '../shared/quadro/partituras'
 import { MAX_ROTINAS, rotinaValida } from '../shared/rotinas'
-import { contarAntesDeTrocar, recusaDaTroca, trocarPastaNoEspaco } from '../shared/trocarPasta'
+import { chaveDaRede, contarAntesDeTrocar, perguntarRedesDoEspaco, quemGravaATroca, recusaDaTroca, soltarCarregadoPor, trocarPastaNoEspaco } from '../shared/trocarPasta'
 import { avisar, avisarTodas, donoDe, esquecerEspaco, exigirDono } from './janelas'
 import { aplicarRecusas, ordemDosSalvamentos, type RecusaDeCartao } from '../shared/cartoesRecusados'
 
@@ -454,6 +454,99 @@ export async function confirmarPastaDeRede(remetente: WebContents | null, caminh
 
 const chaveDeRede = (mostrar: string): string => `espaco|rede|${mostrar.replace(/\\+$/, '').toLowerCase()}`
 
+/**
+ * 1.9.10 (D1): a pasta de rede já tem a permissão desta sessão? Local: sempre. De rede, só depois do "Usar esta pasta"
+ * (seletor, salvamento ou a pergunta de quando o espaço carrega). É o que mantém uma pasta de rede gravada antes da
+ * 1.9.9 fora das raízes (nada de listar, ler ou abrir, e portanto nada de tocar o caminho) até a resposta.
+ */
+function redeLiberada(caminho: string): boolean {
+  const mostrar = pastaDeRede(caminho)
+  return !mostrar || amplasConfirmadas.has(chaveDeRede(mostrar))
+}
+
+/** Pastas de rede de um espaço carregado cuja pergunta ainda está aberta (chave → resolve quando responde). */
+const redesAguardando = new Map<string, Promise<void>>()
+/** Pastas de rede recusadas na pergunta da carga (`espaço|pasta`): abrir o espaço de novo não pergunta de novo. */
+const redesRecusadasNaCarga = new Set<string>()
+/** Que janela (webContents.id) já carregou cada espaço: o aviso de trocar a pasta só vale para quem já o tem (ECB #5). */
+const carregadoPor = new Map<string, number>()
+
+/** Janela que recarrega, navega, cai ou fecha deixa de ter o espaço carregado (mesmos sinais do 'pronta' em comandos.ts). */
+const comOuvinteDeCarga = new WeakSet<WebContents>()
+function esquecerCarregadosAoRecarregar(conteudo: WebContents): void {
+  if (comOuvinteDeCarga.has(conteudo)) return
+  comOuvinteDeCarga.add(conteudo)
+  const id = conteudo.id // lido agora: depois de destruído o WebContents não responde
+  const soltar = (): void => soltarCarregadoPor(carregadoPor, id)
+  conteudo.on('did-navigate', soltar)
+  conteudo.on('did-fail-load', (_e, _codigo, _texto, _url, principal) => {
+    if (principal) soltar()
+  })
+  conteudo.on('render-process-gone', soltar)
+  conteudo.once('destroyed', soltar)
+}
+
+/** Quem vai ler uma pasta de rede espera a pergunta dela terminar (a janela abre na hora; só a árvore espera). */
+export function pastaDeRedeLiberada(caminho: string): boolean {
+  return redeLiberada(caminho)
+}
+
+/** A pasta é de rede, ainda sem permissão, e a pergunta dela está aberta (vale esperar)? */
+export function pastaDeRedeEsperando(caminho: unknown): boolean {
+  const mostrar = pastaDeRede(caminho)
+  return !!mostrar && !redeLiberada(mostrar) && redesAguardando.has(chaveDaRede(mostrar))
+}
+
+export async function aguardarPerguntaDeRede(caminho: unknown): Promise<void> {
+  const mostrar = pastaDeRede(caminho)
+  const espera = mostrar ? redesAguardando.get(chaveDaRede(mostrar)) : undefined
+  if (espera) await espera
+}
+
+/**
+ * 1.9.10 (D1): as pastas de rede que o espaço já tinha gravado (de antes da 1.9.9) passam pela mesma pergunta das novas
+ * quando a janela o carrega, ANTES de qualquer acesso. Assíncrona: o espaço abre na hora e a pergunta aparece depois. A
+ * recusa tem o efeito do salvamento: o cartão de pasta some, o terminal abre na pasta do espaço, e a janela mostra a linha.
+ */
+function perguntarRedesAoCarregar(remetente: WebContents, espaco: Espaco): void {
+  const chaves = new Set<string>()
+  for (const planoDoEspaco of [espaco, ...espaco.andares]) {
+    for (const no of planoDoEspaco.nos) {
+      const c = no.tipo === 'pasta' ? no.caminho : no.tipo === 'terminal' ? no.pasta : undefined
+      const m = pastaDeRede(c)
+      if (m && !redeLiberada(m)) chaves.add(chaveDaRede(m))
+    }
+  }
+  const dela = pastaDeRede(espaco.pasta)
+  if (dela && !redeLiberada(dela)) chaves.add(chaveDaRede(dela))
+  if (!chaves.size) return
+  const libera = new Map<string, () => void>()
+  for (const chave of chaves) {
+    if (redesAguardando.has(chave)) continue
+    redesAguardando.set(chave, new Promise<void>((resolver) => libera.set(chave, resolver)))
+  }
+  void perguntarRedesDoEspaco(espaco, {
+    confirmar: (caminho, detalhe) => confirmarPastaDeRede(remetente, caminho, detalhe),
+    recusadas: redesRecusadasNaCarga,
+    aoResponder: (chave) => {
+      libera.get(chave)?.()
+      if (libera.has(chave)) redesAguardando.delete(chave)
+    }
+  })
+    .then(({ recusas, pastaRecusada }) => {
+      // a pasta do espaço recusada vale como recusada também no salvamento (senão o 1º salvar pergunta de novo)
+      if (pastaRecusada) pastasDeEspacoRecusadas.add(`${espaco.id}|${chaveDeRede(pastaRecusada)}`)
+      if (recusas.length) avisar(remetente, { tipo: 'cartoes-recusados', espacoId: espaco.id, recusas })
+    })
+    .catch((erro) => console.warn('[dados] pergunta de pasta de rede ao carregar:', erro))
+    .finally(() => {
+      for (const [chave, resolver] of libera) {
+        resolver()
+        redesAguardando.delete(chave)
+      }
+    })
+}
+
 /** Pastas de espaço na rede recusadas nesta sessão (`espaço|pasta`): o salvamento automático não pergunta em laço. */
 const pastasDeEspacoRecusadas = new Set<string>()
 
@@ -631,7 +724,7 @@ function real(caminho: string): string | null {
 
 /** Compara caminhos reais: um link dentro da pasta que aponta para fora dela não passa. */
 function dentroDeUmaArvore(caminho: string): boolean {
-  const arvores = todosOsNos().flatMap((n) => (n.tipo === 'pasta' ? [n.caminho] : []))
+  const arvores = todosOsNos().flatMap((n) => (n.tipo === 'pasta' && redeLiberada(n.caminho) ? [n.caminho] : []))
   if (redeForaDasRaizes(caminho, arvores)) return false
   const alvo = real(caminho)
   if (!alvo) return false
@@ -700,12 +793,13 @@ export function mexerNoLeitor(mudar: (atual: LeitorGravado) => LeitorGravado | s
 export function raizesParaAbrir(): string[] {
   const raizes = new Set<string>()
   for (const espaco of todosOsEspacos()) {
-    raizes.add(espaco.pasta)
-    for (const andar of espaco.andares) if (andar.git) raizes.add(andar.git.pasta)
+    // D1: pasta de rede só vira raiz depois do "Usar esta pasta" desta sessão (antes disso, nem tocar)
+    if (redeLiberada(espaco.pasta)) raizes.add(espaco.pasta)
+    for (const andar of espaco.andares) if (andar.git && redeLiberada(andar.git.pasta)) raizes.add(andar.git.pasta)
     for (const plano of planos(espaco)) {
       for (const no of plano.nos) {
-        if (no.tipo === 'pasta') raizes.add(no.caminho)
-        if (no.tipo === 'terminal' && no.pasta) raizes.add(no.pasta)
+        if (no.tipo === 'pasta' && redeLiberada(no.caminho)) raizes.add(no.caminho)
+        if (no.tipo === 'terminal' && no.pasta && redeLiberada(no.pasta)) raizes.add(no.pasta)
       }
     }
   }
@@ -880,11 +974,15 @@ export function registrarDados(): void {
 
   ipcMain.handle(CANAIS_DADOS.listarEspacos, (): ResumoEspaco[] => resumosDosEspacos())
 
-  ipcMain.handle(CANAIS_DADOS.carregarEspaco, (_e, id: string): EspacoCarregado | null => {
+  ipcMain.handle(CANAIS_DADOS.carregarEspaco, (evento, id: string): EspacoCarregado | null => {
     const lido = lerEspaco(id)
     if (!lido) return null
     const espaco = migrarCodigosDoEspaco(id, lido)
     limparImagens(espaco)
+    carregadoPor.set(id, evento.sender.id)
+    esquecerCarregadosAoRecarregar(evento.sender)
+    // D1: pasta de rede gravada antes da 1.9.9 pergunta agora (sem travar a abertura)
+    perguntarRedesAoCarregar(evento.sender, espaco)
     const pastaNotas = join(pastaDoEspaco(id), 'notas')
     const notas: Record<string, string> = {}
     for (const no of planos(espaco).flatMap((p) => p.nos)) {
@@ -960,8 +1058,11 @@ export function registrarDados(): void {
     if (novaPasta && !(await confirmarPastaAmpla(evento.sender, novaPasta, 'espaco'))) return
     const janela = donoDe(id)
     const conteudo = janela !== undefined ? webContents.fromId(janela) : undefined
-    if (conteudo) {
-      return avisar(conteudo, { tipo: 'renomear', espacoId: id, ...(limpo ? { nome: limpo } : {}), ...(novaPasta ? { pasta: novaPasta } : {}) })
+    // ECB #5 (1.9.10): dono que ainda não carregou o espaço perderia o aviso; o principal grava também e ele lê o valor novo
+    const quem = quemGravaATroca(!!conteudo, !!conteudo && carregadoPor.get(id) === conteudo.id)
+    if (conteudo && quem.avisaODono) {
+      avisar(conteudo, { tipo: 'renomear', espacoId: id, ...(limpo ? { nome: limpo } : {}), ...(novaPasta ? { pasta: novaPasta } : {}) })
+      if (!quem.principalGrava) return
     }
     let espaco = lerEspaco(id)
     if (!espaco) return
@@ -1096,7 +1197,9 @@ export function registrarDados(): void {
     return shell.openPath(caminho)
   })
 
-  ipcMain.handle(CANAIS_DADOS.listarPasta, (_e, raiz: string, caminho: string): EntradaPasta[] => {
+  ipcMain.handle(CANAIS_DADOS.listarPasta, async (_e, raiz: string, caminho: string): Promise<EntradaPasta[]> => {
+    // D1: pasta de rede de espaço recém-carregado espera a resposta da pergunta (sim: lista; não: sai como fora do quadro)
+    await aguardarPerguntaDeRede(raiz)
     const raizes = raizesDoQuadro().map((r) => resolve(r))
     if (typeof raiz !== 'string' || typeof caminho !== 'string' || !raizes.includes(resolve(raiz))) {
       throw new Error('pasta não está no quadro')

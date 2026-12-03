@@ -221,6 +221,14 @@ export function zerarHistorico(): void {
   ultimaChave = null
 }
 
+/**
+ * ECB #6 (1.9.10): uma mudança que o desfazer não pode atravessar (trocar a pasta do espaço) corta o histórico do espaço
+ * aberto: o Ctrl+Z não volta a um quadro de antes dela. A pilha de refazer sai junto.
+ */
+export function cortarHistorico(): void {
+  zerarHistorico()
+}
+
 function notasDoPlano(plano: Plano, notas: Record<string, string>): Record<string, string> {
   const doPlano: Record<string, string> = {}
   for (const n of plano.nos) if (n.tipo === 'postit') doPlano[n.arquivo] = notas[n.arquivo] ?? ''

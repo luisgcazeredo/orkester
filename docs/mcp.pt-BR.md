@@ -107,7 +107,7 @@ com vários abertos, ela recusa e diz quais são.
 | `fluxo_editar` | `nome`, `fluxo`, `espaco?` | Troca o nome, os nós e as ligações pelo JSON mandado (o formato do `fluxo_criar`, inclusive `{"id":"funcao","nome":"…"}`). |
 | `fluxo_ligar` | `nome`, `espaco?` | Liga o fluxo. Recusa o que tem nó sensível (Código, HTTP, Ferramenta MCP ou comando) e o que ainda tem cartão, coluna ou servidor MCP a escolher. |
 | `fluxo_desligar` | `nome`, `espaco?` | Desliga o fluxo; nada mais muda nele. |
-| `fluxo_rodar` | `nome`, `espaco?` | Roda uma vez, agora, pelo gatilho Manual, e devolve o que cada nó fez. Recusa sem gatilho Manual, ou com nó sensível (Código, HTTP, Ferramenta MCP ou comando) ainda não aprovado. |
+| `fluxo_rodar` | `nome`, `espaco?` | Roda uma vez, agora, pelo gatilho Manual, e devolve o que cada nó fez, com o 1º item da saída de cada um (até 200 letras; `+N` quando há mais). Recusa sem gatilho Manual, ou com nó sensível (Código, HTTP, Ferramenta MCP ou comando) ainda não aprovado. |
 | `fluxo_execucoes` | `nome`, `n?` (1–50, padrão 10), `espaco?` | As últimas execuções, com o resultado, o tempo e o nó que deu erro. |
 | `fluxo_apagar` | `nome`, `confirmar: true`, `espaco?` | Apaga o fluxo e as execuções dele, para sempre. |
 
@@ -133,6 +133,8 @@ As respostas são texto puro, o mesmo que o `ork` imprime. Uma recusa volta como
 | `chave inválida ou revogada` | Chave errada, ou revogada em Configurações › Conexões. Gere outra. |
 | `o Orkester fechou desde a última vez` | Só aparece quando sobrou o arquivo do cano de um app que caiu sem fechar (o endereço já não responde). O cliente lê o endereço do app a cada chamada: depois de reabrir o app, a 1ª chamada já funciona, sem reiniciar o cliente. Com o app fechado de vez, a mensagem é "o Orkester não está aberto nesta máquina". |
 | `o Orkester não respondeu em 30 s` | O app está aberto, mas travado. |
+
+Erros e respostas de sucesso falam a língua de quem chamou: citam parâmetros e nomes de ferramentas (`espaco: "Nome"`, `kanban_soltar (numero, quem)`), nunca comandos ou bandeiras do `ork` (`--espaco`). Continuam em português, como o resto da interface, mas na linguagem do MCP.
 
 ## O que a chave é e o que não é
 

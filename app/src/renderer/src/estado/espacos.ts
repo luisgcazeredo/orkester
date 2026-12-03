@@ -10,7 +10,7 @@ import { irParaAndar } from './andares'
 import { atenderAgente } from './caixa'
 import { agora, novoId } from './nos'
 import { aplicarRecusas, linhaDasRecusas } from '../../../shared/cartoesRecusados'
-import { cancelarSalvamentoPendente, definir, estado, mostrarAvisoNoQuadro, mudarEspaco, mudarPlano, NADA, planoAtual, registrarHistorico, salvando, salvarAgora, type StatusDoAviso, zerarHistorico } from './nucleo'
+import { cancelarSalvamentoPendente, cortarHistorico, definir, estado, mostrarAvisoNoQuadro, mudarEspaco, mudarPlano, NADA, planoAtual, registrarHistorico, salvando, salvarAgora, type StatusDoAviso, zerarHistorico } from './nucleo'
 import { anotarDisparo, aplicarPausa } from './rotinas'
 import { anotarSessoes } from './terminais'
 import { carregarEAnunciar } from '../../../shared/janelaPronta'
@@ -62,7 +62,11 @@ function receberAviso(aviso: AvisoJanelas): void {
       definir({ emOutrasJanelas: aviso.ids })
       return
     case 'renomear':
-      if (estado.espaco?.id !== aviso.espacoId) return
+      // ECB #5 (1.9.10): o aviso que chega com o espaço ainda sendo aberto aqui espera ele aparecer (o principal também gravou no disco)
+      if (estado.espaco?.id !== aviso.espacoId) {
+        if (abrindoId === aviso.espacoId) renomeacoesDoQueAbre.push(aviso)
+        return
+      }
       if (aviso.nome) void renomearEspaco(aviso.espacoId, aviso.nome)
       if (aviso.pasta) void trocarPastaDoEspaco(aviso.espacoId, aviso.pasta)
       return
@@ -84,6 +88,9 @@ export function abrirNovaJanela(espacoId: string | null = null): void {
 }
 
 let pedidoDeAbertura = 0
+/** O espaço que esta janela está abrindo agora, e os avisos de `renomear` que chegaram nesse meio tempo. */
+let abrindoId: string | null = null
+let renomeacoesDoQueAbre: Extract<AvisoJanelas, { tipo: 'renomear' }>[] = []
 
 export async function abrirEspaco(id: string, andarId?: string | null): Promise<void> {
   if (estado.espaco?.id === id) {
@@ -98,9 +105,16 @@ export async function abrirEspaco(id: string, andarId?: string | null): Promise<
   // não salvou: fica onde está (o aviso de erro aparece) para a mudança não se perder
   if (!(await salvarAgora())) return
   // aberto em outra janela: ela vem para a frente e esta fica como está
-  if (pedido !== pedidoDeAbertura || !(await window.ork.janelas.reservar(id))) return
+  if (pedido !== pedidoDeAbertura) return
+  abrindoId = id
+  renomeacoesDoQueAbre = []
+  if (!(await window.ork.janelas.reservar(id))) {
+    if (pedido === pedidoDeAbertura) abrindoId = null
+    return
+  }
   const carregado = await window.ork.dados.carregarEspaco(id)
   if (!carregado || pedido !== pedidoDeAbertura) {
+    if (pedido === pedidoDeAbertura) abrindoId = null
     // desistiu (outro clique veio depois, ou não carregou): devolve a reserva, se não for o que está à mostra
     if (estado.espaco?.id !== id) void window.ork.janelas.soltar(id)
     return
@@ -117,6 +131,11 @@ export async function abrirEspaco(id: string, andarId?: string | null): Promise<
     vistaAndares: false
   })
   if (anterior && anterior !== id) void window.ork.janelas.soltar(anterior)
+  // ECB #5: o que chegou enquanto abria vale agora (a pasta nova, o nome novo)
+  const guardados = renomeacoesDoQueAbre.filter((a) => a.espacoId === id)
+  abrindoId = null
+  renomeacoesDoQueAbre = []
+  for (const a of guardados) receberAviso(a)
   if (andarId !== undefined) irParaAndar(andarId)
   salvarJanela()
 }
@@ -156,6 +175,8 @@ export async function trocarPastaDoEspaco(id: string, nova: string): Promise<voi
     const recusa = recusaDaTroca(contarAntesDeTrocar(estado.espaco))
     if (recusa) return avisar('Trocar a pasta', recusa)
     mudarEspaco((e) => trocarPastaNoEspaco(e, nova), false)
+    // ECB #6: o Ctrl+Z não atravessa a troca (senão solta os terminais presos na pasta antiga)
+    cortarHistorico()
     definir({ espacos: estado.espacos.map((r) => (r.id === id ? { ...r, pasta: nova } : r)) })
     await salvarAgora()
     return

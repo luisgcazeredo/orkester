@@ -8,7 +8,7 @@ import type { Referencia } from '../../shared/fluxos/tipos'
 import type { CandidatoAMaestro } from '../../shared/kanban'
 // Node executa as provas TypeScript diretamente e precisa da extensão nestes imports de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { escolherMaestro } from '../../shared/kanban.ts'
+import { agentesDaFuncao, escolherMaestro } from '../../shared/kanban.ts'
 // @ts-expect-error idem
 import { REF_COORDENADOR, REF_FUNCAO } from '../../shared/fluxos/nos.ts'
 // @ts-expect-error idem
@@ -18,10 +18,23 @@ import { nomeNoCabecalho } from '../../shared/automacoes.ts'
 export interface AgentesDoEspaco {
   cartoes: readonly CandidatoAMaestro[]
   coordenador: string | null
+  /**
+   * Só em fluxo **de agente** (1.9.10, D2): os cartões que o `ork` do autor alcança. "O agente com a função X" escolhe
+   * primeiro entre eles; sem nenhum ao alcance, vale a regra de sempre (e o alcance recusa depois, como hoje).
+   * Ausente = fluxo do usuário: nada muda.
+   */
+  alcance?: ReadonlySet<string>
 }
 
 /** O porquê, quando o espaço não tem coordenador (`coordenador: null`). */
 export const SEM_COORDENADOR = 'não há coordenador neste espaço'
+
+/**
+ * O que a função prefere num fluxo de agente (D2): o alcance do autor, ele mesmo incluído. Sem autor (fluxo do usuário) ou
+ * sem sessão do autor (`alcance` nulo): ausente, e vale a regra de sempre.
+ */
+export const alcanceParaPreferir = (autor: string | undefined, alcance: ReadonlySet<string> | null): ReadonlySet<string> | undefined =>
+  autor && alcance ? new Set([...alcance, autor]) : undefined
 
 /** O id do cartão, ou o porquê de não haver ninguém (vai depois de `sem-destino: `). */
 export type AgenteAchado = { id: string } | { sem: string }
@@ -33,10 +46,22 @@ export function acharAgente(ref: Pick<Referencia, 'id' | 'nome'>, e: AgentesDoEs
     return m ? { id: m.id } : { sem: 'não há coordenador aberto neste espaço' }
   }
   if (ref.id === REF_FUNCAO) {
-    const m = escolherMaestro(e.cartoes, ref.nome)
+    const m = escolherMaestro(e.cartoes, ref.nome, e.alcance)
     return m ? { id: m.id } : { sem: `nenhum agente com a função "${nomeNoCabecalho(ref.nome)}" aberto neste espaço` }
   }
   return ref.id ? { id: ref.id } : { sem: `escolha o agente ("${nomeNoCabecalho(ref.nome)}" não bateu com nada deste espaço)` }
+}
+
+/**
+ * Todos os cartões que uma referência alcança agora: da função, **todos** os Claude ou Codex vivos dela (o responsável do
+ * Consultar de tarefas traz as tarefas de todos); do resto, o de `acharAgente`, ou nenhum.
+ */
+export function acharTodos(ref: Pick<Referencia, 'id' | 'nome'>, e: AgentesDoEspaco): string[] {
+  if (ref.id !== REF_FUNCAO) {
+    const r = acharAgente(ref, e)
+    return 'id' in r ? [r.id] : []
+  }
+  return agentesDaFuncao(e.cartoes, ref.nome).map((c) => c.id)
 }
 
 /**

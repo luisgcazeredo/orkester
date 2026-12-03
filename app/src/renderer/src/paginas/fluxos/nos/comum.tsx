@@ -7,7 +7,6 @@ import type { AgenteDoKanban, Coluna } from '../../../../../shared/kanban'
 import type { QuandoDaRotina } from '../../../../../shared/modelo'
 import type { ParNomeValor, Referencia } from '../../../../../shared/fluxos/tipos'
 import { REF_COORDENADOR, REF_FUNCAO, referenciaExiste } from '../../../../../shared/fluxos/nos'
-import { usarLoja } from '../../../estado/loja'
 import { usarKanban } from '../../kanban/usarKanban'
 import { funcaoNaLista, funcoesDoSeletor, nomeDaOpcaoDeFuncao, rotuloDaFuncao, rotuloDaFuncaoSemAgente, valorDaOpcaoDeFuncao } from './funcaoNaHora'
 import { textoAEscolher } from './semNome'
@@ -20,7 +19,7 @@ export interface ContextoDoEspaco {
   carregado: boolean
   /** O espaço tem coordenador (`leitura.coordenador`). Sem ele, "o coordenador do espaço" não é oferecido (1.9.9). */
   temCoordenador: boolean
-  /** As funções do "o agente com a função…": as guardadas (`preferencias.funcoes`) e as dos cartões abertos, sem repetir. */
+  /** As funções do "o agente com a função…": só as dos agentes abertos, sem repetir. */
   funcoes: string[]
 }
 
@@ -29,16 +28,12 @@ const SEM_NOMES: string[] = []
 
 export function usarContextoDoEspaco(espacoId: string | undefined): ContextoDoEspaco {
   const { leitura } = usarKanban(espacoId)
-  const guardadas = usarLoja((e) => e.preferencias.funcoes)
-  // a função de cada cartão vem do Quadro (a leitura do kanban não traz): só do espaço que a janela mostra
-  const espaco = usarLoja((e) => e.espaco)
-  const dosCartoes = useMemo(() => {
-    if (!espaco || espaco.id !== espacoId) return SEM_NOMES
-    const nomes: string[] = []
-    for (const plano of [espaco, ...espaco.andares]) for (const n of plano.nos) if (n.tipo === 'terminal' && n.agente !== 'shell' && n.funcao) nomes.push(n.funcao)
-    return nomes
-  }, [espaco, espacoId])
-  const funcoes = useMemo(() => funcoesDoSeletor((guardadas ?? []).map((f) => f.nome), dosCartoes), [guardadas, dosCartoes])
+  // as funções dos agentes abertos vêm da leitura do kanban (a.funcao), não do Quadro: "(nenhum agente aberto)" fica verdadeiro
+  const dosCartoes = useMemo(
+    () => (leitura ? leitura.agentes.filter((a) => a.agente !== 'shell' && a.situacao !== 'encerrado' && a.funcao).map((a) => a.funcao as string) : SEM_NOMES),
+    [leitura]
+  )
+  const funcoes = useMemo(() => funcoesDoSeletor(dosCartoes), [dosCartoes])
   return useMemo(() => {
     if (!leitura) return { ...VAZIO, funcoes }
     return {
@@ -56,8 +51,8 @@ export function usarContextoDoEspaco(espacoId: string | undefined): ContextoDoEs
  * O espaço para as regras de referência do shared (`faltaDoNo`, `referenciaExiste`). `undefined` enquanto o kanban não
  * chegou: aí nenhuma coluna ou cartão é dado como apagado.
  */
-export const espacoDasReferencias = (ctx: ContextoDoEspaco): { cartoes: AgenteDoKanban[]; colunas: Coluna[] } | undefined =>
-  ctx.carregado ? { cartoes: [...ctx.agentes, ...ctx.shells], colunas: ctx.colunas } : undefined
+export const espacoDasReferencias = (ctx: ContextoDoEspaco): { cartoes: AgenteDoKanban[]; colunas: Coluna[]; temCoordenador: boolean } | undefined =>
+  ctx.carregado ? { cartoes: [...ctx.agentes, ...ctx.shells], colunas: ctx.colunas, temCoordenador: ctx.temCoordenador } : undefined
 
 /** O id existia e saiu do espaço (a regra é a do Motor: `referenciaExiste`). */
 const apagadaNoEspaco = (valor: Referencia | undefined, de: 'cartao' | 'coluna', ctx: ContextoDoEspaco): boolean => {
@@ -139,7 +134,7 @@ export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, 
   const atual = eFuncao ? valorDaOpcaoDeFuncao(daLista ?? valor.nome) : valorDaRef(valor)
   const conhecido = !valor || valor.id === REF_COORDENADOR || eFuncao || todos.some((a) => a.id === valor.id)
   const apagado = apagadaNoEspaco(valor, 'cartao', ctx)
-  // função que não está nas guardadas nem em cartão aberto: a escolha fica na lista, dizendo que ninguém a tem aberta
+  // função sem agente aberto: a escolha fica na lista, dizendo que ninguém a tem aberta
   const funcaoSemAgente = eFuncao && (!funcao || daLista === undefined)
   // `padraoCoordenador`: a opção vazia já diz "o coordenador (padrão)"; a 2ª só aparece se o valor gravado já é `maestro`
   const verCoordenador = !!maestro && (valor?.id === REF_COORDENADOR || (ctx.temCoordenador && !padraoCoordenador))

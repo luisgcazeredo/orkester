@@ -20,6 +20,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { metaDaFerramenta } from '../shared/ferramentasMcp'
+import { linguaDoMcp, sucessoNaLinguaDoMcp, type QuemFala } from './linguaDoMcp'
 import { corpoDoPedido, opcoesDoKanban, pedidoDeEdicao, quemChama, type OpcaoDeFerramenta, type QuemChama } from './quemChama'
 
 const PASTA = process.env.ORK_DADOS || join(homedir(), '.orkester')
@@ -104,11 +105,24 @@ function pedir(
 
 const servidor = new McpServer({ name: 'orkester', version: __VERSAO__ })
 
-const texto = (t: string): { content: Array<{ type: 'text'; text: string }> } => ({ content: [{ type: 'text', text: t || '(sem resposta)' }] })
-const falha = (e: unknown): { content: Array<{ type: 'text'; text: string }>; isError: true } => ({
-  content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }],
+/** O sucesso também sai na língua do MCP, nas frases de ajuda do fim da resposta (ver sucessoNaLinguaDoMcp). */
+const texto = (t: string, quem: QuemFala = 'usuario'): { content: Array<{ type: 'text'; text: string }> } => ({
+  content: [{ type: 'text', text: sucessoNaLinguaDoMcp(t, quem) || '(sem resposta)' }]
+})
+/** O erro sai na língua do MCP (parâmetros e ferramentas, não `ork` e bandeiras): ver linguaDoMcp.ts. */
+const falha = (e: unknown, quem: QuemFala = 'usuario'): { content: Array<{ type: 'text'; text: string }>; isError: true } => ({
+  content: [{ type: 'text', text: linguaDoMcp(e instanceof Error ? e.message : String(e), quem) }],
   isError: true
 })
+
+/** Quem fala no kanban e nos fluxos: o agente do terminal (crachá) ou o usuário (chave). Sem crachá no terminal, cai no usuário. */
+const quemFala = (): QuemFala => {
+  try {
+    return quemChama(process.env).tipo === 'agente' ? 'agente' : 'usuario'
+  } catch {
+    return 'usuario'
+  }
+}
 
 /** Toda ferramenta passa por aqui: erro vira texto marcado, nunca derruba o servidor. */
 const rodar = async (comando: string, posicionais: string[] = [], opcoes: Record<string, OpcaoDeFerramenta> = {}) => {
@@ -258,9 +272,9 @@ const espacoDoKanban = z
  */
 const rodarKanban = async (posicionais: string[], opcoes: Record<string, string | true>, textoDoPedido = '') => {
   try {
-    return texto(await pedir('kanban', posicionais, opcoes, quemChama(process.env), textoDoPedido))
+    return texto(await pedir('kanban', posicionais, opcoes, quemChama(process.env), textoDoPedido), quemFala())
   } catch (e) {
-    return falha(e)
+    return falha(e, quemFala())
   }
 }
 
@@ -401,9 +415,9 @@ const rodarFluxo = async (posicionais: string[], opcoes: Record<string, string |
     const limpas: Record<string, string | number | true> = {}
     for (const [k, v] of Object.entries(opcoes)) if (v !== undefined && v !== '') limpas[k] = v
     if (espaco?.trim()) limpas.espaco = espaco.trim()
-    return texto(await pedir('fluxo', posicionais, limpas, quemChama(process.env), textoDoPedido))
+    return texto(await pedir('fluxo', posicionais, limpas, quemChama(process.env), textoDoPedido), quemFala())
   } catch (e) {
-    return falha(e)
+    return falha(e, quemFala())
   }
 }
 

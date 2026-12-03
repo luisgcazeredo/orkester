@@ -106,6 +106,8 @@ export interface ResumoDaCaixa {
   motivo: MotivoDaFila | null
   /** quem mandou cada recado, na ordem */
   de: string[]
+  /** 1.9.10: o app largou um recado no campo porque você escreveu na hora da colagem; o aviso fica até o campo limpar ou o clique */
+  misturado?: boolean
 }
 
 interface ApiTerminal {
@@ -1258,9 +1260,12 @@ export interface ServidorParaImportar {
   jaExiste?: boolean
 }
 
-/** `token` vale para um `importar`; nada da leitura é gravado antes disso. Cancelou o diálogo: `cancelado`. */
+/**
+ * `token` vale para um `importar`; nada da leitura é gravado antes disso. `avisos` (1.9.10): o que não será oferecido e o que
+ * ficará de fora, para a janela mostrar ANTES do clique; nunca traz valores. Cancelou o diálogo: `cancelado`.
+ */
 export type LeituraDaImportacaoMcp =
-  | { ok: true; token: string; servidores: ServidorParaImportar[] }
+  | { ok: true; token: string; servidores: ServidorParaImportar[]; avisos: string[] }
   | { ok: false; erro: string; cancelado?: boolean }
 
 export type ResultadoDaImportacaoMcp = { ok: true; criados: string[]; avisos: string[] } | { ok: false; erro: string }

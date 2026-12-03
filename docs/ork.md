@@ -47,6 +47,8 @@ still the permission.
 | `ork espacos` | lists every workspace, with window, terminals, and marks yours |
 | `ork ajuda` | the full help, straight from the app |
 
+**The inbox line.** `ork quem` shows, for each agent with messages waiting, a line such as `caixa: 3 recados (o mais antigo é de "Revisor", há 2 min)`; `ork ver "Name"` shows the same line at the top. It says how many, who sent the oldest and how long ago. It never shows what the messages say. An empty inbox shows no line.
+
 ## Working with other agents
 
 | Command | What it does |
@@ -121,6 +123,8 @@ target's **inbox**, and the app types one at a time, only when the target is idl
 in it** (no key for 5 s and nothing in the input field). So an agent that finishes does not paste its delivery
 into the middle of what you are typing. The card shows a badge with how many messages wait and why; if you
 cleared the field and the badge insists, click it.
+
+**Typing in the middle of a message.** If you type while the app is about to send a message, the app does not press Enter and does not paste over your text: it lets the message go. The card shows the **⚠ misturou** badge, and whoever sent the message gets `não enviado: o usuário escreveu no campo` (not sent: the user wrote in the field); the message leaves the inbox. The badge goes when you clear the field or send what is there, or when you click it (the click only dismisses the badge). The inbox moves again once the field is empty. Pressing Esc alone does not count as typing.
 
 **"Saiu à mão" (sent by hand).** If the app saw the request written in the field and then the field lost it without the
 app having pressed Enter — you or an agent pressed it, for example with `ork teclas "Name" enter` — the app does not
@@ -282,7 +286,7 @@ space. A flow is found by its name (case-insensitive) or by the start of it.
 | `ork fluxo criar --arquivo f.json [--pasta "F"]` | creates from the JSON (the name goes inside it); born off; `--pasta` is a folder that already exists |
 | `ork fluxo editar "Name" --arquivo f.json` | replaces the name, nodes and links with the JSON |
 | `ork fluxo ligar "Name"` / `ork fluxo desligar "Name"` | turns it on or off |
-| `ork fluxo rodar "Name"` | runs it now, through the Manual trigger, and shows what each node did |
+| `ork fluxo rodar "Name"` | runs it now, through the Manual trigger, and shows what each node did: a `saída:` line per node, with its first output item (up to 200 letters; `+N` when more came out). A Se shows `saída 1:` and `saída 2:` |
 | `ork fluxo execucoes "Name" [--n 10]` | the last runs: result, time and the node that failed |
 | `ork fluxo apagar "Name" --confirmar` | deletes the flow and its runs, for good |
 

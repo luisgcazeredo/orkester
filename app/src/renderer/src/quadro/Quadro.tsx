@@ -36,6 +36,7 @@ import { marcarGesto, type Marca } from './MolduraNo'
 import { membrosDaBanda } from '../../../shared/quadro/bandas'
 import { COR_AGENTE, ICONE_AGENTE } from '../nos/icones'
 import { caixaDoDesenho, caixaDoNo, caixaEntre, centroDaTela, definirMouse, definirViewport, seTocam, telaParaQuadro, zoomEm, type Ponto } from './geometria'
+import { centroAoMedir } from './centro'
 
 const GRADE = 24
 /** Raio da borracha na tela, em px (no quadro ele é dividido pelo zoom). */
@@ -87,7 +88,16 @@ export function Quadro() {
   // tamanho da área, para zoom pelos botões e mini-mapa
   useLayoutEffect(() => {
     const el = area.current!
-    const medir = (): void => definirViewport(el.clientWidth, el.clientHeight)
+    // a área mudou de tamanho (lateral, painel, janela): o ponto do centro fica onde está (Ver tudo não corta)
+    let ultima: { largura: number; altura: number } | null = null // última medida real (> 0 nos dois eixos)
+    const medir = (): void => {
+      const depois = { largura: el.clientWidth, altura: el.clientHeight }
+      definirViewport(depois.largura, depois.altura)
+      const atual = planoAtual()
+      const nova = atual ? centroAoMedir(atual.camera, ultima, depois) : null
+      if (nova) definirCamera(nova)
+      if (depois.largura > 0 && depois.altura > 0) ultima = depois
+    }
     medir()
     const observador = new ResizeObserver(medir)
     observador.observe(el)

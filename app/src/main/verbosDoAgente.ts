@@ -19,7 +19,7 @@ import { verboPorNome, type NomeDeVerbo } from './verbos'
 import { cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, esperarSessao, sessaoPorId, sessoesCriadasPor, telaDe, type Sessao } from './terminais'
 import { esperar, janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { abertoDepoisDoPrazo, fecharPelaJanela, pedidoQuandoPronto, prontoDepoisDaPergunta, quemAbriuAgora, PRAZO_DA_PERGUNTA_DA_ABERTURA, type DepoisDoAbrir } from './respostaDaJanela'
-import { TEXTO_DO_PEDIDO_NO_CAMPO } from './caixa'
+import { TEXTO_DO_PEDIDO_NO_CAMPO, linhaDaCaixa, textoDaLargada } from './caixa'
 import { telaDeAbertura } from './envio'
 import { situacao, contextoRestante, textoDoContexto, aguardarFim, aguardarPronto, recusarSeEmPergunta, digitarPedido, avisoDeEnvio, registrar, caixa, porNaCaixa, textoNaFila, quemRecebeDe, ligadosA, acharEntre, tempoDe, resultado, contaSessoes, descendentesDe, transferirSessoes, passarPapel } from './espera'
 
@@ -128,6 +128,12 @@ export interface Pedido {
   posicionais?: unknown
   opcoes?: unknown
   texto?: unknown
+}
+
+/** A1: `caixa: N recados (…)` do cartão, ou nada se a caixa está vazia. `antes` só vai quando há linha. */
+const linhaNaCaixa = (s: Sessao, antes: string): string => {
+  const l = linhaDaCaixa(caixa.naCaixa(s.id), Date.now())
+  return l ? `${antes}${l}` : ''
 }
 
 export interface ResultadoDoComando {
@@ -258,13 +264,14 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
         async (s) =>
           `  "${s.espec.nome}" · ${s.espec.agente}${s.espec.funcao ? ` · função ${s.espec.funcao}` : ''} · ${await situacao(s)} · ${textoDoContexto(await contextoRestante(s))}${
             s.espec.criadoPor === eu.id ? ' · aberto por você' : ''
-          }`
+          }${linhaNaCaixa(s, '\n    ')}`
       )
     )
     const filhos = sessoesCriadasPor(eu.id).length
     return {
       saida: [
         `Você é "${eu.espec.nome}" (${eu.espec.agente})${eu.espec.funcao ? ` · função ${eu.espec.funcao}` : ''} · pasta ${eu.espec.pasta} · ${textoDoContexto(await contextoRestante(eu))}`,
+        ...(linhaNaCaixa(eu, '') ? [`Sua ${linhaNaCaixa(eu, '')}`] : []),
         'Ligados a você:',
         ...(linhas.length ? linhas : ['  ninguém (o usuário liga cartões com uma corda; quem você abre continua acessível mesmo em outro espaço)']),
         `Você abriu ${contaSessoes(filhos)}.`
@@ -422,9 +429,10 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const comeco = Date.now()
     const segundos = tempoDe(opcoes)
     const espera = opcoes['sem-esperar'] ? 10_000 : segundos * 1000
-    const { fim, posicao, motivo } = await porNaCaixa(eu, alvo, 'pedido', pedido, espera, cancelado)
+    const { fim, posicao, motivo, id } = await porNaCaixa(eu, alvo, 'pedido', pedido, espera, cancelado)
     if (fim === null) return { saida: textoNaFila(alvo, posicao, motivo, 'pedido') }
     if (fim === 'sem-destino') throw new Error(`"${alvo.espec.nome}" foi encerrado antes de o pedido entrar; nada foi digitado`)
+    if (fim === 'ficou' && largada(eu, id)) throw new Error(textoDaLargada(alvo.espec.nome))
     if (fim === 'ficou' || fim === 'incerto') throw new Error(await avisoDeEnvio(alvo, fim === 'ficou' ? 'ficou' : 'incerto', 25))
     if (fim === 'cancelado') throw new Error('cancelado')
     if (opcoes['sem-esperar']) {
@@ -455,7 +463,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     // entregou: o app não precisa mais avisar ninguém que você parou
     if (caixa.pendenciaDe(eu.id)?.de === destino.id) caixa.fecharPendencia(eu.id)
     registrar(eu, destino, 'entregar', texto)
-    const { fim, posicao, motivo } = await porNaCaixa(eu, destino, 'entrega', texto, 8000, cancelado)
+    const { fim, posicao, motivo, id } = await porNaCaixa(eu, destino, 'entrega', texto, 8000, cancelado)
     if (fim === null) {
       return { saida: `${textoNaFila(destino, posicao, motivo, 'entrega')} Você pode encerrar o seu trabalho: não há recibo a esperar.` }
     }
@@ -463,6 +471,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     if (fim === 'incerto') {
       return { saida: `A entrega foi digitada em "${destino.espec.nome}", mas não deu para confirmar que saiu do campo de entrada. NÃO mande de novo; se precisar, confira com \`ork ver "${destino.espec.nome}"\`.` }
     }
+    if (fim === 'ficou' && largada(eu, id)) throw new Error(textoDaLargada(destino.espec.nome))
     if (fim === 'ficou') throw new Error(await avisoDeEnvio(destino, 'ficou', 25))
     throw new Error(`"${destino.espec.nome}" foi encerrado antes de a entrega entrar`)
   },
@@ -475,7 +484,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
   ver: async ({ eu, pos, opcoes }) => {
     const alvo = acharEntre(ligadosA(eu), pos[0])
     const linhas = Math.min(2000, Math.max(1, Number(opcoes.linhas) || 50))
-    return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)}\n${await telaDe(alvo, linhas)}` }
+    return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)}${linhaNaCaixa(alvo, '\n')}\n${await telaDe(alvo, linhas)}` }
   },
 
   teclas: async ({ eu, pos }) => {
@@ -841,4 +850,17 @@ export function lerFichasDaPasta(pasta: string): { fichas: FichaDeCatalogo[]; pu
     throw new Error([`nenhuma ficha válida em ${pasta}`, ...pulados.map((p) => `  ${p}`)].join(String.fromCharCode(10)))
   }
   return { fichas, pulados }
+}
+
+/**
+ * O `ficou` veio de uma largada (1.9.10)? O app larga o campo quando o usuário escreve nele e põe o aviso na caixa de
+ * quem mandou; quem está esperando no comando lê o mesmo texto **aqui** e o aviso sai da caixa, para receber um só (e
+ * sem a ordem de `ork teclas` no campo do usuário, que é a do `avisoDeEnvio`). O aviso se liga ao recado pelo id.
+ * Retomada que desistiu (`--tempo` > 3 min): quem espera lê o `avisoDeEnvio` aqui, então o aviso "NÃO foi enviado" da caixa
+ * também sai (um só); devolve false e o handler segue com o `avisoDeEnvio`.
+ */
+function largada(eu: Sessao, idDoRecado: string): boolean {
+  if (caixa.tirarAvisoDeLargada(eu.id, idDoRecado)) return true
+  caixa.tirarAvisoDaRetomada(eu.id, idDoRecado)
+  return false
 }

@@ -27,6 +27,7 @@ import {
   tarefasDosAgentes,
   textoDaTarefa,
   textoDoKanban,
+  agenteDoKanban,
   type AgenteDoKanban,
   type ArquivoDoKanban,
   type AvisoDoKanban,
@@ -108,24 +109,15 @@ function gravar(espacoId: string, conteudo: ArquivoDoKanban, guardarRuim: boolea
 
 /** Os agentes do espaço, para resolver nomes; só o cartão sem processo leva a situação (`encerrado`: não recebe entrega). */
 function agentesDo(espacoId: string): AgenteDoKanban[] {
-  return sessoesDoEspaco(espacoId).map((s) => ({
-    id: s.id,
-    nome: s.espec.nome,
-    agente: s.espec.agente,
-    ...(!s.processo || s.fim ? { situacao: 'encerrado' as const } : {})
-  }))
+  return sessoesDoEspaco(espacoId).map((s) => agenteDoKanban(s, !s.processo || s.fim ? { situacao: 'encerrado' } : {}))
 }
 
 /** Com situação e fila, como a página Agentes os vê (`main/panorama.ts`). */
 async function agentesComSituacao(espacoId: string): Promise<AgenteDoKanban[]> {
   return Promise.all(
-    sessoesDoEspaco(espacoId).map(async (s) => ({
-      id: s.id,
-      nome: s.espec.nome,
-      agente: s.espec.agente,
-      situacao: s.processo ? situacaoNaTela(s, await telaDe(s, 80)) : ('encerrado' as const),
-      fila: caixa.resumo(s.id).fila
-    }))
+    sessoesDoEspaco(espacoId).map(async (s) =>
+      agenteDoKanban(s, { situacao: s.processo ? situacaoNaTela(s, await telaDe(s, 80)) : 'encerrado', fila: caixa.resumo(s.id).fila })
+    )
   )
 }
 

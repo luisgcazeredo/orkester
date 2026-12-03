@@ -380,7 +380,7 @@ export function fluxoNovo(colado: FluxoExportado, ctx: { id: string; agora: Date
  */
 export function resolverReferencias<F extends Pick<FluxoExportado, 'nos'>>(
   fluxo: F,
-  espaco: { cartoes: readonly { id: string; nome: string }[]; colunas: readonly { id: string; nome: string }[] }
+  espaco: { cartoes: readonly { id: string; nome: string }[]; colunas: readonly { id: string; nome: string }[]; temCoordenador?: boolean }
 ): F {
   return { ...fluxo, nos: fluxo.nos.map((n) => resolverReferenciasDoNo(n, espaco)) }
 }
