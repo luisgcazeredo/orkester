@@ -11,7 +11,8 @@ import { esperarSessao, sessoesDoEspaco, telaDe } from './terminais'
 import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosModelos } from './modelos'
 import { janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre } from './espera'
-import { agenteDe, espacoPorNome, lerFichasDaPasta, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
+import { rodarKanbanAuto } from './kanbanAutoVerbos'
+import { agenteDe, depsDoAuto, espacoPorNome, lerFichasDaPasta, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
 
 // ---------- o usuário pelo cano, com uma chave ----------
 
@@ -143,6 +144,8 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
   /** O kanban de qualquer espaço (é o usuário). Quem fez fica como `MCP · <nome da chave>`. */
   kanban: async ({ chave, pos, opcoes, texto }) => {
     const espaco = espacoDoUsuario(opcoes)
+    // `ork kanban auto …` (1.9.11, C3): o usuário faz tudo (ver, rodar, tirar, limite)
+    if (pos[0]?.toLowerCase() === 'auto') return { saida: await rodarKanbanAuto(depsDoAuto(), espaco.id, undefined, pos.slice(1), opcoes) }
     return { saida: await rodarKanban(espaco.id, { nome: `MCP · ${chave.nome}` }, pos, opcoes, texto) }
   },
 

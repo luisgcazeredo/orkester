@@ -19,6 +19,7 @@ import { registrarChaves } from './chaves'
 import { registrarPortais } from './portais'
 import { registrarTemas } from './temas'
 import { registrarKanban } from './kanban'
+import { itensAbertosDoAuto, pararKanbanAuto, tarefasProntasDoAuto, registrarKanbanAuto } from './kanbanAuto'
 import { registrarCodigo } from './codigo'
 import { concederArquivo, registrarLeitor } from './leitor'
 import { registrarComandos } from './comandos'
@@ -30,7 +31,7 @@ import { acompanharJanela, configurarJanelas, gravarSessaoAgora, lembrarInicial,
 import { janelasParaAbrir } from '../shared/janelas'
 import { encerrarDoEspaco, encerrarTodos, registrarTerminais } from './terminais'
 import { rodarAutoteste, rodarMedicao } from './ferramentas-dev'
-import { iniciarBandeja } from './bandeja'
+import { contarAutoCom, iniciarBandeja } from './bandeja'
 import type { Bandeja } from './regrasDaBandeja'
 
 /**
@@ -137,7 +138,7 @@ function posicaoDaPrevia(): { x: number; y: number } {
  * Uma janela do app. `espacoInicial`: o espaço que ela mostra ao abrir (null = o último usado).
  * `caixa`: onde ela estava na sessão passada; sem ela, a janela nasce deslocada da que está na frente.
  */
-function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectangle> & { maximizada?: boolean }): BrowserWindow {
+function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectangle> & { maximizada?: boolean }, semFoco = false): BrowserWindow {
   // uma janela voltou (Abrir da bandeja, atalho, Ctrl+Shift+N): o ícone da bandeja some e a sessão volta a ser gravada
   bandeja?.voltou()
   // janela nova aparece um pouco deslocada da que está na frente, para não esconder uma atrás da outra
@@ -177,7 +178,9 @@ function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectan
 
   janela.once('ready-to-show', () => {
     if (caixa?.maximizada || previa) janela.maximize()
-    janela.show()
+    // Auto (1.9.11): a janela que ele abre não rouba o foco de quem está usando o computador
+    if (semFoco) janela.showInactive()
+    else janela.show()
   })
   // a página troca o título (espaço aberto); na prévia ele sempre começa com PRÉVIA, para não confundir com o instalado
   if (previa) {
@@ -408,6 +411,9 @@ if (!autoteste && !medindo && !app.requestSingleInstanceLock()) {
     registrarPortais()
     registrarTemas()
     registrarKanban()
+    // Auto (1.9.11): a fila conta como motivo para ficar na bandeja, e o vigia roda a cada 5 s
+    contarAutoCom(itensAbertosDoAuto, tarefasProntasDoAuto)
+    registrarKanbanAuto()
     registrarAndares()
     registrarArea()
     registrarNavegador()
@@ -440,6 +446,8 @@ app.on('before-quit', () => {
   if (!autoteste && !medindo) gravarSessaoAgora()
   // nada do que os agentes conversaram pelo correio fica no disco depois que o app sai
   fecharCorreio(); fecharCano()
+  // o Auto para o vigia: o que estava rodando fica gravado e vira erro na próxima abertura (nunca roda sozinho de novo)
+  pararKanbanAuto()
   // os servidores MCP de fora (stdio) morrem com a árvore inteira (o `cmd /c npx` deixa netos)
   registroMcpFora.encerrarTudoJa()
 })
@@ -472,6 +480,8 @@ function sairDoApp(): void {
   forca.unref()
   pararRotinas()
   pararFluxos()
+  // antes de fechar os agentes: o vigia não pode ver os terminais morrendo e contar isso como erro de cada tarefa
+  pararKanbanAuto()
   encerrarTodos()
   // os servidores MCP de fora depois dos agentes. É síncrono, com prazo (Revisão C, R1): um taskkill em lote e, só se
   // precisar, uma lista do sistema (2,5 s, N2). Pior caso 4,5 s (`PIOR_CASO_NA_SAIDA_MS`), menos que os 5 s do prazo duro,

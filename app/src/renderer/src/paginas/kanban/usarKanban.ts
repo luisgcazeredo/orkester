@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LeituraDoKanban, OperacaoDoKanban, ResultadoDoKanban } from '../../../../shared/kanban'
+import type { EstadoDoAuto, OpcoesDoAuto, ResultadoDoAuto } from '../../../../shared/kanbanAuto'
 
 // Os dados do Kanban do espaço desta janela. O processo principal é o dono do arquivo: a página lê, pede mudanças e
 // relê quando chega o aviso `{ tipo: 'kanban' }` (agente, MCP ou outra janela gravou). A situação dos responsáveis
@@ -9,16 +10,26 @@ const PASSO_MS = 3000
 
 // `aoAvisar` prende um ouvinte de IPC por chamada e não tem como soltar: liga UMA vez e reparte daqui.
 const ouvintes = new Set<(espacoId: string) => void>()
+// 1.9.11: a fila do Auto avisa por outro tipo (`kanban-auto`, e `kanban-auto-atencao` quando algo pede o usuário)
+const ouvintesDoAuto = new Set<(espacoId: string) => void>()
 let ligado = false
+function ligarAvisos(): void {
+  if (ligado) return
+  ligado = true
+  window.ork.janelas.aoAvisar((aviso) => {
+    if (aviso.tipo === 'kanban') ouvintes.forEach((o) => o(aviso.espacoId))
+    else if (aviso.tipo === 'kanban-auto' || aviso.tipo === 'kanban-auto-atencao') ouvintesDoAuto.forEach((o) => o(aviso.espacoId))
+  })
+}
 export function ouvirAvisos(ouvinte: (espacoId: string) => void): () => void {
-  if (!ligado) {
-    ligado = true
-    window.ork.janelas.aoAvisar((aviso) => {
-      if (aviso.tipo === 'kanban') ouvintes.forEach((o) => o(aviso.espacoId))
-    })
-  }
+  ligarAvisos()
   ouvintes.add(ouvinte)
   return () => void ouvintes.delete(ouvinte)
+}
+export function ouvirAvisosDoAuto(ouvinte: (espacoId: string) => void): () => void {
+  ligarAvisos()
+  ouvintesDoAuto.add(ouvinte)
+  return () => void ouvintesDoAuto.delete(ouvinte)
 }
 
 export interface DadosDoKanban {
@@ -108,4 +119,67 @@ export function usarKanban(espacoId: string | undefined): DadosDoKanban {
   }, [espacoId])
 
   return { leitura, erro, aplicar, reler }
+}
+
+export interface DadosDoAuto {
+  /** null enquanto não leu (ou se a leitura falhou: a coluna some em vez de mostrar uma fila falsa). */
+  estado: EstadoDoAuto | null
+  rodar: (numero: number, opcoes: OpcoesDoAuto) => Promise<ResultadoDoAuto>
+  tirar: (numero: number) => Promise<ResultadoDoAuto>
+  limite: (valor: number) => Promise<ResultadoDoAuto>
+  dispensar: (itemId: string) => Promise<ResultadoDoAuto>
+}
+
+/**
+ * A fila do Auto do espaço desta janela (1.9.11): lê ao abrir, quando chega `kanban-auto` e de 3 em 3 s com a janela
+ * visível (o limite e o uso mudam por outros espaços também). Toda mudança relê na hora, para a coluna não mostrar o de antes.
+ */
+export function usarAuto(espacoId: string | undefined): DadosDoAuto {
+  const [lido, setLido] = useState<{ espacoId: string; estado: EstadoDoAuto } | null>(null)
+  const estado = lido && lido.espacoId === espacoId ? lido.estado : null
+
+  const ler = useCallback((): void => {
+    if (!espacoId) return
+    window.ork.kanbanAuto.ler(espacoId).then(
+      (e) => setLido({ espacoId, estado: e }),
+      () => {} // sem a fila (main sem o Auto): a coluna não aparece, o resto do kanban segue
+    )
+  }, [espacoId])
+
+  useEffect(() => {
+    if (!espacoId) return
+    ler()
+    const sair = ouvirAvisosDoAuto((id) => {
+      if (id === espacoId) ler()
+    })
+    const t = setInterval(() => {
+      if (!document.hidden) ler()
+    }, PASSO_MS)
+    return () => {
+      sair()
+      clearInterval(t)
+    }
+  }, [espacoId, ler])
+
+  const pedir = useCallback(
+    async (f: () => Promise<ResultadoDoAuto>): Promise<ResultadoDoAuto> => {
+      let r: ResultadoDoAuto
+      try {
+        r = await f()
+      } catch (e) {
+        r = { ok: false, erro: e instanceof Error ? e.message : String(e) }
+      }
+      ler()
+      return r
+    },
+    [ler]
+  )
+  const sem: ResultadoDoAuto = { ok: false, erro: 'nenhum espaço aberto nesta janela' }
+  return {
+    estado,
+    rodar: (numero, opcoes) => (espacoId ? pedir(() => window.ork.kanbanAuto.rodar(espacoId, numero, opcoes)) : Promise.resolve(sem)),
+    tirar: (numero) => (espacoId ? pedir(() => window.ork.kanbanAuto.tirar(espacoId, numero)) : Promise.resolve(sem)),
+    limite: (valor) => pedir(() => window.ork.kanbanAuto.limite(valor)),
+    dispensar: (itemId) => (espacoId ? pedir(() => window.ork.kanbanAuto.dispensar(espacoId, itemId)) : Promise.resolve(sem))
+  }
 }

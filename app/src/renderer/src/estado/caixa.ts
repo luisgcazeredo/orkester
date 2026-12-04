@@ -1,4 +1,4 @@
-import { type ArvoreDeCodigo, type No, type NoTerminal, PRESETS_PADRAO } from '../../../shared/modelo'
+import { type Andar, type ArvoreDeCodigo, type No, type NoTerminal, PRESETS_PADRAO } from '../../../shared/modelo'
 import { type PedidoDoAgente, type RespostaAoAgente } from '../../../shared/api'
 import { modeloEfetivo, rotuloModelo, TEXTO_PADRAO } from '../../../shared/modelos'
 import { juntarCatalogo, textoDoRelatorio } from '../../../shared/catalogo'
@@ -6,11 +6,14 @@ import { abrir, fechar, mudarModelo, passar } from '../../../shared/quadro/trans
 import { acharAlvos, mexerNoQuadro } from '../../../shared/quadro/agente'
 import { resumoDaPartitura } from '../../../shared/quadro/partituras'
 import { alcanca, alcancaveisPor, bandasDoPlano, cordasDaBanda, membrosDaBanda } from '../../../shared/quadro/bandas'
+import { abrirNoPlano, acharDecisorNoPlano, comPermissao, ligarPorCorda, planoDoAndar } from '../../../shared/abrirNoAndar'
+import { PAPEL_DO_DECISOR } from '../../../shared/kanbanAuto'
 import { centroDaTela } from '../quadro/geometria'
 import { arrumarArvores, contarArquivos, criarArvore, desfazerArvore, entregarArquivos, mostrarArquivoNaArvore, usarArvore } from './arvores'
 import { criarBandaNoQuadro, trocarAgenteDoCartao } from './bandas'
 import { ARVORE_PRINCIPAL, arvoresDoTerminal } from './codigo'
-import { definirFuncoes, salvarPartitura, subirPartitura } from './espacos'
+import { definirFuncoes, entregarPrimeiroPedido, salvarPartitura, subirPartitura } from './espacos'
+import { apagarAndar, criarAndar } from './andares'
 import { acharNo, agora, novoId } from './nos'
 import { andarAtual, definir, estado, mudarEspaco, mudarPlano, planoAtual, registrarHistorico } from './nucleo'
 import { fechadosPorAgente } from './terminais'
@@ -179,7 +182,7 @@ function atenderBanda(pedido: Extract<PedidoDoAgente, { tipo: 'banda' }>): Respo
  * dono nem com corda, exatamente como quando ele faz pela tela. A corda é permissão **entre agentes**;
  * entre o dono e o quadro dele não existe fronteira nenhuma a respeitar.
  */
-function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): RespostaAoAgente {
+function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): RespostaAoAgente | Promise<RespostaAoAgente> {
   const espaco = estado.espaco
   const plano = planoAtual()
   if (!espaco || !plano) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
@@ -194,6 +197,16 @@ function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): R
 
   if (pedido.acao === 'modelo') return atenderModelo({ alvo: pedido.alvo ?? '', modelo: pedido.modelo, esforco: pedido.esforco })
 
+  // 1.9.11: o Auto apaga o andar vazio de uma tarefa que deu erro (o main já conferiu que está vazio; o git recusa o resto: sem forçar, ramo com -d)
+  if (pedido.acao === 'apagar-andar') {
+    if (!pedido.andarId) return { ok: false, erro: 'diga o andar' }
+    if (!espaco.andares.some((a) => a.id === pedido.andarId)) return { ok: true, texto: 'o andar já não estava mais no espaço.' }
+    return apagarAndar(pedido.andarId, true, false, true).then(
+      (r) => (r.ok ? { ok: true as const, texto: r.mensagem } : { ok: false as const, erro: r.mensagem }),
+      (e: unknown) => ({ ok: false as const, erro: e instanceof Error ? e.message : String(e) })
+    )
+  }
+
   if (pedido.acao === 'partitura') {
     const nome = (pedido.nome ?? '').trim()
     if (!nome) return { ok: false, erro: 'diga o nome da partitura' }
@@ -207,6 +220,9 @@ function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): R
     const feito = subirPartitura(guardada, 120, 120)
     return 'erro' in feito ? { ok: false, erro: feito.erro } : { ok: true, texto: feito.texto }
   }
+
+  // abrir para o Auto (1.9.11): andar sem ir até ele, permissão e decisor — é assíncrono (cria o andar no git)
+  if (pedido.permissao || pedido.andarNovo || pedido.andarId || pedido.decisor) return abrirParaOAuto(pedido)
 
   // abrir: o mesmo caminho do agente, com criador vazio — o cartão nasce solto
   const ambiente = {
@@ -233,6 +249,114 @@ function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): R
   if (!resultado.resposta.ok) return resultado.resposta
   mudarEspaco(() => resultado.espaco, false)
   return resultado.resposta
+}
+
+/**
+ * 1.9.11 (Auto), frente B. `abrir` do usuário com `andarNovo`/`andarId` (o cartão nasce lá sem o usuário ir até lá),
+ * `permissao` (flags no comando) e `decisor` (acha ou abre, no MESMO plano do cartão, e liga por corda).
+ *
+ * Ordem (decisão 10 do plano): cria o andar → abre o cartão → só então o decisor. Se o cartão falhar, o andar novo é
+ * desfeito (worktree e ramo saem; sem forçar, o ramo não tem commit). O decisor vem depois do cartão de propósito: se
+ * ele já estivesse rodando no andar, a pasta ficaria presa e o desfazer não conseguiria apagá-la. Tudo que muda o quadro
+ * (cartão, permissão, decisor, corda) entra num único `mudarEspaco`, calculado do espaço lido agora.
+ */
+async function abrirParaOAuto(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): Promise<RespostaAoAgente> {
+  if (pedido.andarNovo && pedido.andarId) return { ok: false, erro: 'andarNovo e andarId juntos: escolha um só' }
+  const inicial = estado.espaco
+  if (!inicial) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
+
+  // sem andarId/andarNovo o Auto trabalha no térreo (pasta do espaço), nunca no andar que está à mostra
+  let alvo: string | null = null
+  let criado: Andar | null = null
+  if (pedido.andarId) {
+    if (!inicial.andares.some((a) => a.id === pedido.andarId)) return { ok: false, erro: 'o andar pedido não existe neste espaço; nada foi aberto' }
+    alvo = pedido.andarId
+  } else if (pedido.andarNovo) {
+    try {
+      criado = await criarAndar(String(pedido.andarNovo.nome ?? ''), true, { ir: false })
+    } catch (erro) {
+      return { ok: false, erro: `não consegui criar o andar: ${erro instanceof Error ? erro.message : String(erro)}; nada foi aberto` }
+    }
+    alvo = criado.id
+  }
+
+  const desfazer = async (motivo: string): Promise<RespostaAoAgente> => {
+    if (!criado) return { ok: false, erro: motivo }
+    const r = await apagarAndar(criado.id, true, false, true).catch((erro: unknown): { ok: false; mensagem: string } => ({ ok: false, mensagem: erro instanceof Error ? erro.message : String(erro) }))
+    return { ok: false, erro: r.ok ? `${motivo}; o andar novo foi desfeito` : `${motivo}; não consegui desfazer o andar "${criado.nome}": ${r.mensagem}` }
+  }
+
+  // cartões com processo de pé: o decisor não pode ser um que já saiu (sem a lista, nenhum conta e abre outro)
+  let vivos = new Set<string>()
+  if (pedido.decisor) {
+    const situacoes = await window.ork.terminal.contextos(pedido.espacoId).catch(() => [])
+    vivos = new Set(situacoes.filter((c) => c.situacao !== 'encerrado').map((c) => c.id))
+  }
+  const espaco = estado.espaco
+  if (!espaco || espaco.id !== pedido.espacoId) return desfazer('o espaço deixou de estar à mostra nesta janela')
+  const planoAlvo = planoDoAndar(espaco, alvo)
+  if (!planoAlvo) return desfazer('o andar sumiu antes de o cartão abrir')
+  const ambiente = {
+    presets: estado.preferencias.presets,
+    funcoes: estado.preferencias.funcoes ?? [],
+    presetsPadrao: PRESETS_PADRAO,
+    novoId,
+    agora,
+    centro: centroDaTela(planoAlvo.camera)
+  }
+  const pedirAbrir = (extra: { funcao?: string; nome?: string }): Extract<PedidoDoAgente, { tipo: 'abrir' }> => ({
+    tipo: 'abrir',
+    espacoId: pedido.espacoId,
+    criador: '',
+    agente: pedido.agente,
+    preset: pedido.preset,
+    pasta: pedido.pasta,
+    ...extra
+  })
+  const cartao = abrirNoPlano(espaco, alvo, { ...pedirAbrir({ funcao: pedido.funcao, nome: pedido.nome }), modelo: pedido.modelo, esforco: pedido.esforco }, ambiente)
+  if (!cartao.resposta.ok) return desfazer(cartao.resposta.erro)
+  const idCartao = cartao.resposta.id!
+  let proximo = comPermissao(cartao.espaco, idCartao, pedido.permissao)
+
+  let decisor: { id: string; nome: string; aberto: boolean } | undefined
+  let aviso = cartao.resposta.aviso
+  let papelDoDecisor: string | undefined
+  if (pedido.decisor) {
+    const achado = acharDecisorNoPlano(planoDoAndar(proximo, alvo)!, pedido.decisor.funcao, { vivos, excluir: idCartao })
+    if (achado) {
+      decisor = { ...achado, aberto: false }
+    } else {
+      // o decisor nasce no plano do cartão (não há corda entre andares); agente do preset padrão, sem criador
+      const novoDecisor = abrirNoPlano(proximo, alvo, pedirAbrir({ funcao: pedido.decisor.funcao }), ambiente)
+      if (novoDecisor.resposta.ok) {
+        proximo = novoDecisor.espaco
+        decisor = { id: novoDecisor.resposta.id!, nome: novoDecisor.resposta.nome!, aberto: true }
+        papelDoDecisor = [novoDecisor.resposta.texto, PAPEL_DO_DECISOR].filter(Boolean).join('\n\n')
+      } else {
+        aviso = [aviso, `o decisor "${pedido.decisor.funcao}" não abriu (${novoDecisor.resposta.erro}); as dúvidas ficam para o usuário`].filter(Boolean).join('; ')
+      }
+    }
+    if (decisor) {
+      const ligado = ligarPorCorda(proximo, idCartao, decisor.id, novoId, agora)
+      if (ligado) proximo = ligado
+      else {
+        aviso = [aviso, 'não consegui ligar o decisor ao cartão; as dúvidas ficam para o usuário'].filter(Boolean).join('; ')
+        decisor = undefined
+      }
+    }
+  }
+
+  mudarEspaco(() => proximo, false)
+  if (decisor?.aberto && papelDoDecisor) entregarPrimeiroPedido(decisor.id, papelDoDecisor)
+  const andar = alvo ? proximo.andares.find((a) => a.id === alvo) : undefined
+  return {
+    ...cartao.resposta,
+    ...(aviso ? { aviso } : {}),
+    ...(alvo ? { andarId: alvo } : {}),
+    pasta: andar?.git?.pasta ?? proximo.pasta,
+    ...(criado?.git ? { ramo: criado.git.ramo } : {}),
+    ...(decisor ? { decisor } : {})
+  }
 }
 
 function atenderPartitura(pedido: Extract<PedidoDoAgente, { tipo: 'partitura' }>): RespostaAoAgente {
@@ -304,7 +428,7 @@ function atenderQuadroDoAgente(pedido: Extract<PedidoDoAgente, { tipo: 'quadro' 
 }
 
 /** Um agente pediu pelo `ork`: abrir, fechar ou passar a responsabilidade de cartões. */
-export function atenderAgente(pedido: PedidoDoAgente): RespostaAoAgente {
+export function atenderAgente(pedido: PedidoDoAgente): RespostaAoAgente | Promise<RespostaAoAgente> {
   // Este atendimento precisa continuar síncrono: o resultado puro abaixo parte do espaço lido agora.
   const e = estado.espaco
   // o espaço do pedido pode não ser o do terminal (`ork abrir --espaco`); chegar aqui é a janela ter trocado de espaço no meio

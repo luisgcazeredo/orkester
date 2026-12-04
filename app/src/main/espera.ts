@@ -42,7 +42,7 @@ function saiuParaOShell(s: Sessao, tela: string): boolean {
 }
 
 export function situacaoNaTela(s: Sessao, tela: string): Situacao {
-  if (!s.processo) return 'encerrado'
+  if (!s.processo || s.pastaSumida) return 'encerrado'
   // a pergunta vem antes de "teve saída agora": uma pergunta que acabou de aparecer não pode receber texto
   if (s.espec.agente !== 'shell' && DIALOGO.test(ultimasLinhasComTexto(tela))) return 'pergunta'
   if (Date.now() - s.ultimaSaida < 1200) return 'trabalhando'

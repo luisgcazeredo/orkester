@@ -48,9 +48,9 @@
   font-size: 12px;
 }
 
+/* largura fixa: o texto das opções (agentes, etiquetas, pastas) não desloca os filtros do lado */
 .kanban-filtros select {
-  min-width: 140px;
-  max-width: 260px;
+  width: 160px;
 }
 
 .kanban-filtros .kanban-busca {
@@ -363,8 +363,50 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* 1.9.11: a 1ª frase da descrição, em cinza, até 2 linhas */
+.kanban-tarefa-resumo {
+  display: -webkit-box;
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+/* as etiquetas sobem para a linha do número: texto pequeno, sem pílula */
+.kanban-tarefa-topo {
+  justify-content: flex-start;
+}
+
+.kanban-tarefa-etiquetas {
+  display: inline-flex;
+  min-width: 0;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--texto-suave);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.kanban-tarefa-etiqueta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kanban-tarefa-tempo {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--texto-suave);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .kanban-etiquetas {
@@ -448,15 +490,20 @@
   gap: 6px;
   max-width: 100%;
   min-width: 0;
+  /* cartão estreito: o estado ("· espera resposta") vai inteiro para a linha de baixo em vez de vazar da borda;
+     12px (e não a pílula) para o chip de duas linhas não virar oval */
+  flex-wrap: wrap;
+  row-gap: 0;
   padding: 1px 8px 1px 6px;
   border: 1px solid var(--borda-suave);
-  border-radius: var(--raio-pilula);
+  border-radius: 12px;
   background: var(--painel-alto);
   color: var(--texto);
   font-size: 12px;
 }
 
 .kanban-chip-nome {
+  min-width: 10ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -488,16 +535,15 @@
   --cor-situacao: var(--destaque);
 }
 
-.kanban-chip.situacao-encerrado {
-  opacity: 0.6;
-}
-
+/* 1.9.11: agente fechado = nome inteiro, cinza, ponto vazio; sem risco nem opacidade (ficava ilegível no escuro) */
+.kanban-chip.situacao-encerrado,
 .kanban-chip.situacao-sem-cartao {
-  opacity: 0.6;
+  color: var(--texto-suave);
 }
 
-.kanban-chip.situacao-sem-cartao .kanban-chip-nome {
-  text-decoration: line-through;
+.kanban-chip.situacao-encerrado .kanban-ponto {
+  border: 1px dashed var(--texto-suave);
+  background: transparent;
 }
 
 .kanban-chip.situacao-sem-cartao .kanban-ponto {
@@ -608,6 +654,16 @@
   background: transparent;
   font-size: 16px;
   font-weight: 600;
+  /* 1.9.11: caixa de texto que quebra a linha e cresce sozinha (o título inteiro aparece) */
+  display: block;
+  box-sizing: border-box;
+  font-family: inherit;
+  line-height: 1.3;
+  overflow: hidden;
+  resize: none;
+  /* o corpo do painel é uma coluna flex que rola: sem isto o título (overflow:hidden → min-height 0) é espremido
+     quando o conteúdo passa da altura e aparece cortado ao meio, mesmo com a altura certa medida em JS */
+  flex-shrink: 0;
 }
 
 .kanban .kanban-painel-titulo:hover:not(:disabled) {
@@ -804,6 +860,25 @@
 .kanban-comentario-quem {
   font-size: 12px;
   font-weight: 600;
+}
+
+.kanban-comentario p.cortado {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.kanban-comentario .kanban-link {
+  margin-top: 2px;
+}
+
+.kanban-descricao-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--espaco-2);
 }
 
 .kanban-comentario p {
@@ -1014,4 +1089,256 @@
 
 .kanban-coordenador-opcao:hover {
   background: color-mix(in srgb, var(--destaque) 8%, transparent);
+}
+
+/* ---------- coluna Auto (1.9.11) ---------- */
+.kanban-coluna-auto {
+  min-width: 220px;
+  border-style: dashed;
+}
+
+.kanban-auto-grupo {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  margin: var(--espaco-1) 0 0;
+  color: var(--texto-suave);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kanban-auto-rodando {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+/* na fila do Auto: continua na coluna de origem, só esmaecida (o selo "na fila" diz por quê) */
+.kanban-tarefa.na-fila-do-auto {
+  opacity: 0.6;
+}
+
+.kanban-coluna-auto.estreita .kanban-coluna-vazia {
+  font-size: 12px;
+  text-align: center;
+}
+
+.kanban-auto-limite {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  padding: 0 var(--espaco-3) var(--espaco-2);
+  font-size: 12px;
+}
+
+.kanban-auto-limite label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-1);
+}
+
+.kanban-auto-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--espaco-1);
+  padding: var(--espaco-2);
+  border: 1px solid var(--borda-suave);
+  border-radius: var(--raio);
+  background: var(--painel-alto);
+}
+
+.kanban-auto-item.aberta {
+  border-color: var(--destaque);
+}
+
+/* erro: o botão Dispensar vai para a linha de baixo, sem comer a largura do título */
+.kanban-auto-item.status-erro .kanban-auto-item-corpo {
+  flex-basis: 100%;
+}
+
+.kanban-auto-dispensar {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.kanban-auto-item-corpo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kanban-auto-titulo {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.kanban-auto-resumo {
+  font-size: 12px;
+}
+
+.kanban-auto-soltar {
+  margin: 0;
+  padding: var(--espaco-3);
+  border: 1px dashed var(--destaque);
+  border-radius: var(--raio);
+  text-align: center;
+  font-size: 12px;
+}
+
+/* o estado (item) e o selo (tarefa) usam as mesmas cores: vivo = rodando, atenção = espera você, perigo = erro */
+.kanban-auto-estado,
+.kanban-auto-selo {
+  --cor-selo: var(--texto-suave);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--cor-selo);
+}
+
+.kanban-auto-selo {
+  margin-top: var(--espaco-1);
+  padding: 1px 8px;
+  border: 1px solid var(--cor-selo);
+  border-radius: var(--raio-pilula);
+}
+
+.kanban-auto-selo-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* erro: o motivo é o que o usuário precisa ler: até 2 linhas no cartão (completo no title) e "dispensar" embaixo */
+.kanban-auto-selo.tipo-erro {
+  flex-wrap: wrap;
+  border-radius: var(--raio);
+}
+
+.kanban-auto-selo.tipo-erro .kanban-auto-selo-texto {
+  flex: 1 1 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.kanban-auto-estado.tipo-erro {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.kanban-auto-selo.tipo-rodando,
+.kanban-auto-selo.tipo-comecando,
+.kanban-auto-estado.tipo-rodando,
+.kanban-auto-estado.tipo-comecando,
+.kanban-auto-selo.tipo-feito,
+.kanban-auto-estado.tipo-feito {
+  --cor-selo: var(--vivo);
+}
+
+.kanban-auto-selo.tipo-espera,
+.kanban-auto-estado.tipo-espera {
+  --cor-selo: var(--atencao);
+}
+
+.kanban-auto-selo.tipo-erro,
+.kanban-auto-estado.tipo-erro {
+  /* puxa um pouco para a cor do texto: o vermelho puro some no tema claro; no escuro continua nítido */
+  --cor-selo: color-mix(in srgb, var(--perigo) 72%, var(--texto));
+}
+
+.kanban-auto-selo-dispensar {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* o formulário "Rodar sozinha" */
+.dialogo:has(.kanban-auto-form) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  box-sizing: border-box;
+}
+
+.dialogo:has(.kanban-auto-form) > h3,
+.dialogo:has(.kanban-auto-form) > .dialogo-acoes {
+  flex: none;
+}
+
+.kanban-auto-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  /* o modal inteiro (título + formulário + botões) cabe na janela: só o formulário rola */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* sombra nas bordas quando há mais para rolar (some sozinha no fim): deixa claro que o formulário rola */
+  background:
+    linear-gradient(var(--painel) 30%, transparent) top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--painel) 70%) bottom / 100% 28px no-repeat local,
+    linear-gradient(color-mix(in srgb, var(--texto) 16%, transparent), transparent) top / 100% 10px no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--texto) 16%, transparent)) bottom / 100% 10px no-repeat scroll;
+}
+
+.kanban-auto-campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-1);
+  font-size: 13px;
+}
+
+.kanban-auto-campo > span:first-child {
+  color: var(--texto-suave);
+}
+
+.kanban-auto-dupla {
+  display: grid;
+  /* com um campo só (Codex, sem Esforço) ele ocupa a linha toda: sem buraco ao lado */
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--espaco-3);
+}
+
+.kanban-auto-perigo {
+  margin: 0;
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 1px solid var(--perigo);
+  border-radius: var(--raio);
+  color: color-mix(in srgb, var(--perigo) 72%, var(--texto));
+  font-size: 13px;
+}
+
+/* a linha da caixa "Confiar na pasta" é a pergunta (cor normal); só a explicação embaixo é suave */
+.kanban-auto-campo.kanban-auto-marcar > span:first-child {
+  color: var(--texto);
 }

@@ -88,7 +88,7 @@ export const TEXTO_DA_SITUACAO: Record<SituacaoDoChip, string> = {
   trabalhando: 'ocupado',
   pergunta: 'numa pergunta',
   encerrado: 'fechado',
-  'sem-cartao': 'cartão não existe mais',
+  'sem-cartao': 'fechado no quadro',
   desconhecida: 'situação desconhecida'
 }
 

@@ -17,17 +17,23 @@ export function irParaAndar(andarId: string | null): void {
   definir({ selecao: NADA, editando: null, ferramenta: 'selecionar' })
 }
 
-/** Cria o andar (com git: ramo + worktree, feito pelo processo principal) e vai para ele. */
-export async function criarAndar(nome: string, usarGit: boolean): Promise<void> {
+/**
+ * Cria o andar (com git: ramo + worktree, feito pelo processo principal) e, por padrão, vai para ele.
+ * `{ ir: false }` (1.9.11, Auto): o andar entra no espaço e fica salvo, mas o à mostra continua o mesmo, e a seleção e
+ * a edição do usuário não são tocadas. Devolve o andar criado.
+ */
+export async function criarAndar(nome: string, usarGit: boolean, opcoes: { ir?: boolean } = {}): Promise<Andar> {
   const e = estado.espaco
-  if (!e) return
+  if (!e) throw new Error('nenhum espaço aberto')
   if (!(await salvarAgora())) throw new Error('Não consegui salvar o quadro; o andar não foi criado.')
   const andar = await window.ork.andares.criar(e.id, nome, usarGit)
   // a câmera do andar novo começa onde o térreo está, para a transição ficar no mesmo lugar
   const novo: Andar = { ...andar, camera: planoDe(estado.espaco!).camera }
-  mudarEspaco((esp) => ({ ...esp, andares: [...esp.andares, novo], andarAtivo: novo.id }), false)
-  definir({ selecao: NADA, editando: null })
+  const ir = opcoes.ir !== false
+  mudarEspaco((esp) => ({ ...esp, andares: [...esp.andares, novo], ...(ir ? { andarAtivo: novo.id } : {}) }), false)
+  if (ir) definir({ selecao: NADA, editando: null })
   await salvarAgora()
+  return novo
 }
 
 export function renomearAndar(andarId: string, nome: string): void {
@@ -74,11 +80,11 @@ export async function pousarAndar(andarId: string, apagarRamo: boolean, destino:
   return r
 }
 
-export async function apagarAndar(andarId: string, apagarRamo: boolean, forcar: boolean): Promise<ResultadoGit> {
+export async function apagarAndar(andarId: string, apagarRamo: boolean, forcar: boolean, soSeJuntado = false): Promise<ResultadoGit> {
   const e = estado.espaco
   if (!e) return { ok: false, mensagem: 'nenhum espaço aberto' }
   if (!(await salvarAgora())) return NAO_SALVOU
-  const r = await window.ork.andares.apagar(e.id, andarId, apagarRamo, forcar)
+  const r = await window.ork.andares.apagar(e.id, andarId, apagarRamo, forcar, soSeJuntado)
   if (r.ok) {
     retirarAndar(andarId)
     await salvarAgora()

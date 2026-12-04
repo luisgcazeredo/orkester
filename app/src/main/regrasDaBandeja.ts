@@ -12,9 +12,15 @@
 
 export type DecisaoAoFechar = 'bandeja' | 'sair'
 
-export function decidirAoFecharUltima(e: { ligados: number; autoteste: boolean; medindo: boolean }): DecisaoAoFechar {
+/**
+ * `auto` (1.9.11): tarefas na fila do Auto ou rodando (coluna Auto do Kanban). Com tarefa aberta o app também fica na
+ * bandeja, para a fila seguir com a janela fechada. Conta estranha (não é número, é negativa) vale 0: na dúvida, sai.
+ */
+export function decidirAoFecharUltima(e: { ligados: number; auto?: number; autoteste: boolean; medindo: boolean }): DecisaoAoFechar {
   if (e.autoteste || e.medindo) return 'sair'
-  return Number.isFinite(e.ligados) && e.ligados > 0 ? 'bandeja' : 'sair'
+  const fluxos = Number.isFinite(e.ligados) && e.ligados > 0 ? e.ligados : 0
+  const tarefas = typeof e.auto === 'number' && Number.isFinite(e.auto) && e.auto > 0 ? e.auto : 0
+  return fluxos + tarefas > 0 ? 'bandeja' : 'sair'
 }
 
 /** "3 agentes seguem abertos" (1.9.7, D2). Vazio com 0 ou conta estranha: o que não se sabe não se diz. */
@@ -24,10 +30,33 @@ export function textoDosAgentesAbertos(agentes: number): string {
   return n === 1 ? '1 agente segue aberto' : `${n} agentes seguem abertos`
 }
 
-/** O texto do ícone (dica ao passar o mouse): quantos fluxos estão ligados e, se houver, quantos agentes seguem abertos. */
-export function textoDaBandeja(ligados: number, agentes = 0): string {
+/** "2 tarefas no Auto" (1.9.11). Vazio com 0 ou conta estranha. */
+export function textoDasTarefasDoAuto(auto: number): string {
+  if (!Number.isFinite(auto) || auto < 1) return ''
+  const n = Math.floor(auto)
+  return n === 1 ? '1 tarefa no Auto' : `${n} tarefas no Auto`
+}
+
+/**
+ * (1.9.11) Com o app na bandeja por causa do Auto e a fila esvaziada, o app NÃO sai sozinho: os agentes ficam abertos
+ * para revisão. `undefined` = não é o caso; 0 = fila vazia, nada pronto; n = "Auto: n tarefas prontas para revisão".
+ */
+export function textoDasProntas(prontas?: number): string {
+  if (prontas === undefined || !Number.isFinite(prontas) || prontas < 0) return ''
+  const n = Math.floor(prontas)
+  if (n === 0) return 'Auto: fila vazia'
+  return n === 1 ? 'Auto: 1 tarefa pronta para revisão' : `Auto: ${n} tarefas prontas para revisão`
+}
+
+/**
+ * O texto do ícone (dica ao passar o mouse): quantos fluxos estão ligados (se houver), quantas tarefas no Auto (se houver)
+ * e quantos agentes seguem abertos. Sem fluxo e sem Auto, a frase de sempre ("0 fluxos ligados").
+ */
+export function textoDaBandeja(ligados: number, agentes = 0, auto = 0, prontas?: number): string {
   const abertos = textoDosAgentesAbertos(agentes)
-  return `Orkester · ${ligados} ${ligados === 1 ? 'fluxo ligado' : 'fluxos ligados'}${abertos ? ` · ${abertos}` : ''}`
+  const tarefas = textoDasTarefasDoAuto(auto) || textoDasProntas(prontas)
+  const fluxos = ligados > 0 || !tarefas ? `${ligados} ${ligados === 1 ? 'fluxo ligado' : 'fluxos ligados'}` : ''
+  return `Orkester · ${[fluxos, tarefas, abertos].filter(Boolean).join(' · ')}`
 }
 
 export const BALAO_DA_BANDEJA = {
@@ -36,8 +65,11 @@ export const BALAO_DA_BANDEJA = {
 }
 
 /** O balão da 1ª vez: diz quantos agentes seguem abertos quando se sabe; sem a conta, o texto de sempre. */
-export function textoDoBalao(agentes = 0): string {
+export function textoDoBalao(agentes = 0, auto = 0, ligados = 1): string {
   const abertos = textoDosAgentesAbertos(agentes)
+  const tarefas = textoDasTarefasDoAuto(auto)
+  // só o Auto mantém o app aqui (nenhum fluxo ligado): o motivo é a fila
+  if (tarefas && !(ligados > 0)) return `Há ${tarefas}${abertos ? `: ${abertos}` : ''} aqui na bandeja, e a fila segue. Clique no ícone para abrir; "Sair" encerra tudo.`
   return abertos ? `Há fluxos ligados: ${abertos} aqui na bandeja. Clique no ícone para abrir; "Sair" encerra tudo.` : BALAO_DA_BANDEJA.texto
 }
 
@@ -56,6 +88,12 @@ export interface DependenciasDaBandeja {
   contar(): number
   /** Quantos agentes (não shell) estão vivos agora. Opcional; se faltar ou lançar, a bandeja só não fala deles. */
   agentes?(): number
+  /** (1.9.11) Quantas tarefas há na fila do Auto ou rodando. Opcional; se faltar ou lançar, conta 0 (na dúvida, sai). */
+  auto?(): number
+  /** (1.9.11) Quantas tarefas do Auto terminaram (prontas para revisão) desde `desde` (ms). Opcional; erro conta 0. */
+  prontas?(desde: number): number
+  /** Relógio injetável (ms). */
+  agora?(): number
   /**
    * Cria o ícone com o texto e o menu (Abrir / Sair). Lança se não conseguir; devolver `null` também é falha.
    * `aoAbrir` e `aoSair` são os itens do menu (e o clique no ícone é Abrir).
@@ -90,6 +128,8 @@ export interface Bandeja {
   saindo(): boolean
   /** Há ícone na tela agora? */
   temIcone(): boolean
+  /** (1.9.11) Um balão do ícone (o Auto chamando você). Sem ícone, nada: com a janela aberta o aviso é dela. */
+  avisar(titulo: string, texto: string): void
 }
 
 export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
@@ -99,6 +139,10 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
   let jaMostrouBalao = false
   let pararRelogio: (() => void) | null = null
   let ultimoTexto = ''
+  /** O Auto segurou o app na bandeja: com a fila esvaziada ele fica (os agentes seguem abertos para revisão). */
+  let retidoPeloAuto = false
+  let entrouEm = 0
+  let ultimasProntas = -1
 
   const contar = (): number | null => {
     try {
@@ -106,6 +150,16 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
       return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null
     } catch {
       return null
+    }
+  }
+
+  /** As tarefas do Auto: erro ao contar vale 0 (na dúvida, sai). */
+  const contarAuto = (): number => {
+    try {
+      const n = d.auto ? d.auto() : 0
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+    } catch {
+      return 0
     }
   }
 
@@ -150,7 +204,7 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
   function garantirIcone(ligados: number): boolean {
     if (icone) return true
     try {
-      const texto = textoDaBandeja(ligados, contarAgentes())
+      const texto = textoDaBandeja(ligados, contarAgentes(), contarAuto())
       icone = d.criarIcone(texto, abrir, sairDeVez)
       ultimoTexto = icone ? texto : ''
     } catch {
@@ -162,7 +216,7 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
   function decidir(o: { autoteste: boolean; medindo: boolean }): { decisao: DecisaoAoFechar; ligados: number } {
     const ligados = contar()
     if (ligados === null) return { decisao: 'sair', ligados: 0 }
-    return { decisao: decidirAoFecharUltima({ ligados, ...o }), ligados }
+    return { decisao: decidirAoFecharUltima({ ligados, auto: contarAuto(), ...o }), ligados }
   }
 
   function recontar(): void {
@@ -170,11 +224,32 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
     const ligados = contar()
     // erro ao contar com o app na bandeja: o ícone está lá e o "Sair" funciona; não derruba os agentes por um tropeço
     if (ligados === null) return
-    if (ligados === 0) {
+    const auto = contarAuto()
+    if (auto > 0) retidoPeloAuto = true
+    // sem fluxo ligado e sem tarefa no Auto: só sai se o Auto nunca segurou o app aqui (decisão do Maestro, 04/12: com
+    // o Auto esvaziado o app fica na bandeja até o usuário mandar sair, para revisar o que os agentes fizeram)
+    if (ligados === 0 && auto === 0 && !retidoPeloAuto) {
       sairDeVez()
       return
     }
-    const texto = textoDaBandeja(ligados, contarAgentes())
+    let prontas: number | undefined
+    if (auto === 0 && retidoPeloAuto) {
+      try {
+        const n = d.prontas ? d.prontas(entrouEm) : 0
+        prontas = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+      } catch {
+        prontas = 0
+      }
+      if (prontas > 0 && prontas !== ultimasProntas && icone) {
+        try {
+          icone.balao('Orkester · Auto', textoDasProntas(prontas))
+        } catch {
+          /* o balão é só aviso */
+        }
+      }
+      ultimasProntas = prontas
+    }
+    const texto = textoDaBandeja(ligados, contarAgentes(), auto, prontas)
     if (icone && texto !== ultimoTexto) {
       try {
         icone.mudarTexto(texto)
@@ -200,11 +275,12 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
         sairDeVez()
         return 'sair'
       }
+      if (!naBandeja) entrouEm = d.agora ? d.agora() : Date.now()
       naBandeja = true
       if (!jaMostrouBalao) {
         jaMostrouBalao = true
         try {
-          icone?.balao(BALAO_DA_BANDEJA.titulo, textoDoBalao(contarAgentes()))
+          icone?.balao(BALAO_DA_BANDEJA.titulo, textoDoBalao(contarAgentes(), contarAuto(), ligados))
         } catch {
           /* o balão é só aviso */
         }
@@ -217,7 +293,18 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
     voltou() {
       if (saindo) return
       naBandeja = false
+      // quem voltou é o usuário: o que o Auto tinha de pendente ele vê na janela
+      retidoPeloAuto = false
+      ultimasProntas = -1
       soltarIcone()
+    },
+    avisar(titulo, texto) {
+      if (!icone || saindo) return
+      try {
+        icone.balao(titulo, texto)
+      } catch {
+        /* o balão é só aviso */
+      }
     },
     ativa: () => naBandeja,
     saindo: () => saindo,

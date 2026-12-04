@@ -26,6 +26,7 @@ const KANBAN: Record<string, string> = {
   soltar: 'kanban_soltar (numero, quem)',
   comentar: 'kanban_comentar (numero, texto)',
   apagar: 'kanban_apagar (numero, confirmar: true)',
+  auto: 'kanban_auto (ver), kanban_auto_rodar, kanban_auto_tirar ou kanban_auto_limite',
   coluna: 'a página Kanban (colunas são do usuário)'
 }
 

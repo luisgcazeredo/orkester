@@ -81,7 +81,7 @@ Opções do `ork abrir`:
 --tempo S           quantos segundos esperar
 ```
 
-`ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`.
+`ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`. Um agente que roda na coluna Auto (veja a seção do Kanban) também aceita `ork entregar --duvida "pergunta"`, que leva a pergunta a você e deixa a tarefa onde está; fora do Auto é recusado.
 
 **O que o `ork abrir` diz quando o pedido fica no campo.** Um `--pedido` longo pode deixar o texto escrito no campo de
 entrada sem o Enter (um aviso na tela, por exemplo). Aí o `ork abrir` não cola de novo: responde que o pedido já está
@@ -245,7 +245,7 @@ no histórico de cada tarefa.
 | Comando | O que faz |
 |---|---|
 | `ork kanban [ver] [--coluna C] [--para Nome\|eu\|ninguem] [--etiqueta e]` | as tarefas por coluna, com quem trabalha em cada uma; `ork kanban ver 12` mostra a #12 inteira |
-| `ork kanban criar "Título" [--descricao T \| --arquivo f.md] [--coluna C] [--para Nome] [--etiqueta a,b] [--pasta P]` | cria uma tarefa; sem `--coluna`, nasce em Fazendo (Demandas é do usuário); com `--pasta`, já nasce numa pasta da coluna |
+| `ork kanban criar "Título" [--descricao T \| --arquivo f.md] [--coluna C] [--para Nome] [--etiqueta a,b] [--pasta P]` | cria uma tarefa; título curto (o que muda) e descrição que começa pelo que é, depois Por quê e Pronto quando, uma linha cada (`--arquivo` só para descrição longa escrita para pessoas); sem `--coluna`, nasce em Fazendo (Demandas é do usuário); com `--pasta`, já nasce numa pasta da coluna |
 | `ork kanban pegar <n>` | você entra na lista de quem trabalha nela; de Demandas ou da coluna de delegar ela vai para Fazendo |
 | `ork kanban soltar <n> [Nome]` | você sai da lista (tirar outro: só o coordenador e o usuário) |
 | `ork kanban mover <n> "Coluna" [--posicao topo\|fim\|N]` | muda de coluna; a coluna de delegar é do usuário, a coluna final do usuário e do coordenador |
@@ -256,6 +256,10 @@ no histórico de cada tarefa.
 | `ork kanban comentar <n> "texto"` | comenta (também `--arquivo f.md`) |
 | `ork kanban apagar <n> --confirmar` | manda para a lixeira (a página recupera) |
 | `ork kanban coluna criar "Nome"` | também `renomear "Velho" "Novo"` e `apagar "Nome"` |
+| `ork kanban auto` | a coluna Auto: a fila, o limite e o que está rodando nesta máquina (só leitura para agentes: pôr na fila abre um agente, e isso é do usuário) |
+| `ork kanban auto rodar <n> [--agente claude\|codex] [--funcao "Nome"] [--modelo M] [--esforco E] [--permissao auto\|funcao\|edicoes\|sem-perguntas] [--onde andar\|espaco] [--duvidas voce\|"Nome"]` | só do usuário: põe a tarefa na fila e ela roda sozinha. Padrões: claude, permissão `auto`, andar novo (`--onde andar`, exige pasta git). `sem-perguntas` só vale no andar novo. `--duvidas` diz quem responde às dúvidas de trabalho do agente: você (padrão) ou o agente com aquela função |
+| `ork kanban auto tirar <n>` | só do usuário: tira da fila; só o que ainda não começou (um que está rodando: feche o agente) |
+| `ork kanban auto limite <1 a 4>` | só do usuário: quantas rodam ao mesmo tempo, na máquina inteira (padrão 1) |
 
 `ork abrir --tarefa N` e `ork pedir --tarefa N` põem o agente trabalhando na tarefa #N e citam a tarefa no pedido. `ork abrir shell --tarefa N` é recusado (shell não entra em tarefa) e nada abre.
 

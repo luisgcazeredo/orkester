@@ -14,6 +14,8 @@ export type Realcador = (codigo: string, lingua: string) => string | null
 export interface OpcoesMarkdown {
   /** Realce de sintaxe dos blocos de código. Fica de fora da parte pura porque o highlight.js mora no renderer. */
   realcar?: Realcador
+  /** Quebra de linha simples vira quebra de linha (`<br>`). Só o kanban pede (1.9.11): a descrição em 3 linhas. */
+  quebras?: boolean
 }
 
 const TEM_ESQUEMA = /^[a-z][a-z0-9+.-]*:/i
@@ -66,7 +68,7 @@ function caminhoRelativoSeguro(c: string): boolean {
 }
 
 function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
-  const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: false })
+  const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: !!opcoes.quebras })
   // Dupla trava: mesmo que a regra de link mude, a validação da própria lib só aceita estes esquemas.
   md.validateLink = (url) => {
     const u = url.trim()
@@ -121,9 +123,10 @@ function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
 }
 
 const leitorPadrao = criarLeitor({})
+const leitorComQuebras = criarLeitor({ quebras: true })
 
 /** Renderiza o Markdown em HTML seguro. Sem `opcoes.realcar`, blocos de código saem só escapados. */
 export function renderizarMarkdown(texto: string, opcoes: OpcoesMarkdown = {}): string {
-  const md = opcoes.realcar ? criarLeitor(opcoes) : leitorPadrao
+  const md = opcoes.realcar ? criarLeitor(opcoes) : opcoes.quebras ? leitorComQuebras : leitorPadrao
   return md.render(texto)
 }

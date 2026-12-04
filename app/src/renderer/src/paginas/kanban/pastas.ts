@@ -19,7 +19,8 @@ export interface ColunaAgrupada {
 const semCaixa = (t: string): string =>
   t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR').trim()
 
-const VERSAO = /^v?(\d+(?:\.\d+)*)$/i
+// 1.9.11: uma letra no fim também é versão (1.9.8b); na ordem, 1.9.8 < 1.9.8b < 1.9.9
+const VERSAO = /^v?(\d+(?:\.\d+)*)([a-z])?$/i
 const MES = /^\d{4}-\d{2}$/
 
 /** Versão (1.9.6, v2.0) antes de mês (2026-11) antes do resto. */
@@ -40,7 +41,10 @@ export function compararPastas(a: string, b: string): number {
       const d = (nb[i] ?? 0) - (na[i] ?? 0)
       if (d) return d
     }
-    return 0
+    // mesmos números: a letra desempata (a maior vem primeiro; sem letra é a mais velha)
+    const la = (VERSAO.exec(a.trim())![2] ?? '').toLowerCase()
+    const lb = (VERSAO.exec(b.trim())![2] ?? '').toLowerCase()
+    return la === lb ? 0 : la < lb ? 1 : -1
   }
   if (ca === 1) return a < b ? 1 : a > b ? -1 : 0
   return a.localeCompare(b, 'pt-BR')

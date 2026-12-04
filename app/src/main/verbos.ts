@@ -59,9 +59,9 @@ export const VERBOS = [
   },
   {
     nome: 'entregar', aliases: ['responder', 'devolver'], posicionais: [{ nome: 'texto', resto: true }],
-    opcoes: [texto('arquivo'), texto('para')],
+    opcoes: [texto('arquivo'), texto('para'), texto('duvida')],
     descricao: 'manda o resultado a quem te deu a tarefa (entra na caixa de entrada dele)',
-    ajuda: '  ork entregar "texto" | --arquivo entrega.md [--para "Nome"]\n                                      manda o resultado a quem te deu a tarefa (ou a quem te abriu);\n                                      entra na caixa de entrada dele, sem recibo a esperar'
+    ajuda: '  ork entregar "texto" | --arquivo entrega.md [--para "Nome"]\n                                      manda o resultado a quem te deu a tarefa (ou a quem te abriu);\n                                      entra na caixa de entrada dele, sem recibo a esperar\n  ork entregar --duvida "a pergunta"   só na tarefa que roda sozinha no Auto: a dúvida vai ao usuário, a tarefa fica onde\n                                      está e você para e espera a resposta'
   },
   { nome: 'esperar', aliases: [], posicionais: [obrigatorio('nome')], opcoes: [numero('tempo', 1, 3600)], descricao: 'espera terminar o que está fazendo', ajuda: '  ork esperar <nome> [--tempo S]     espera terminar o que está fazendo' },
   { nome: 'ver', aliases: [], posicionais: [obrigatorio('nome')], opcoes: [numero('linhas', 1, 2000)], descricao: 'lê a tela sem mandar nada', ajuda: '  ork ver <nome> [--linhas N]        lê a tela sem mandar nada' },
@@ -128,12 +128,14 @@ export const VERBOS = [
   {
     // `--espaco` é declarado só para o agente ouvir um "não" claro (ele só mexe no kanban do próprio espaço);
     // pela chave de usuário ele sai antes da validação e escolhe o espaço, como nos outros verbos
-    nome: 'kanban', aliases: [], posicionais: [{ nome: 'ver|criar|mover|editar|pasta|atribuir|entregar|pegar|soltar|comentar|apagar|coluna' }, { nome: 'argumentos', resto: true }],
-    opcoes: [texto('coluna'), texto('para'), texto('etiqueta'), texto('titulo'), texto('descricao'), texto('arquivo'), texto('posicao'), texto('pasta'), bandeira('confirmar'), texto('espaco')],
+    nome: 'kanban', aliases: [], posicionais: [{ nome: 'ver|criar|mover|editar|pasta|atribuir|entregar|pegar|soltar|comentar|apagar|coluna|auto' }, { nome: 'argumentos', resto: true }],
+    opcoes: [texto('coluna'), texto('para'), texto('etiqueta'), texto('titulo'), texto('descricao'), texto('arquivo'), texto('posicao'), texto('pasta'), bandeira('confirmar'), texto('espaco'), texto('agente'), texto('funcao'), texto('modelo'), texto('esforco'), texto('permissao'), texto('onde'), texto('duvidas')],
     descricao: 'as tarefas do espaço: ver, criar, pegar, soltar, mover, comentar',
     ajuda:
       '  ork kanban [ver] [--coluna C] [--para Nome|eu|ninguem] [--etiqueta e]\n                                      as tarefas do espaço, por coluna, com quem trabalha em cada uma\n                                      (`ork kanban ver 12` mostra uma inteira; --para: quem está nela)\n' +
       '  ork kanban criar "Título" [--descricao T | --arquivo f.md] [--coluna C] [--para Nome] [--etiqueta a,b] [--pasta P]\n                                      sem --coluna, nasce em Fazendo (Demandas é do usuário)\n' +
+      '                                      título curto, no que muda; descrição: "O que é: … Por quê: … Pronto quando: …" (o cartão mostra a 1ª frase)\n' +
+      '                                      --arquivo é para descrição longa escrita para pessoas; caminho ou brief só no fim\n' +
       '  ork kanban pegar <n>                         você entra na lista de quem trabalha nela; de Demandas ou\n                                      da coluna do coordenador ela vai para Fazendo, senão fica onde está\n' +
       '  ork kanban soltar <n> [Nome]                 você sai da lista (tirar outro: só o usuário e o coordenador\n                                      do espaço, se houver)\n' +
       '  ork kanban mover <n> "Coluna" [--posicao topo|fim|N]\n                                      Demandas e a coluna do coordenador são do usuário; Feito, do usuário\n                                      (e do coordenador do espaço, se houver)\n' +
@@ -143,7 +145,11 @@ export const VERBOS = [
       '  ork kanban atribuir <n> Nome|eu|ninguem      põe na lista e avisa o agente na caixa dele (ninguem esvazia)\n' +
       '  ork kanban comentar <n> "texto" | --arquivo f.md\n' +
       '  ork kanban apagar <n> --confirmar            vai para a lixeira (a página recupera)\n' +
-      '  ork kanban coluna criar "Nome" | renomear "Velho" "Novo" | apagar "Nome"'
+      '  ork kanban coluna criar "Nome" | renomear "Velho" "Novo" | apagar "Nome"\n' +
+      '  ork kanban auto                              a coluna Auto: a fila das tarefas que rodam sozinhas, o limite e o que está rodando (só leitura\n                                      para agentes: pôr na fila abre agente, e isso é do usuário)\n' +
+      '  ork kanban auto rodar <n> [--agente claude|codex] [--funcao "Papel"] [--modelo M] [--esforco E] [--permissao auto|funcao|edicoes|sem-perguntas]\n                                      [--onde andar|espaco] [--duvidas voce|"Função"]   põe a tarefa na fila (padrão: claude, permissão auto, andar novo)\n' +
+      '  ork kanban auto tirar <n>                    tira da fila (só o que ainda não começou)\n' +
+      '  ork kanban auto limite <1 a 4>               quantas rodam ao mesmo tempo, na máquina inteira'
   },
   {
     // `--espaco` é declarado só para o agente ouvir um "não" claro; pela chave ele sai antes da validação

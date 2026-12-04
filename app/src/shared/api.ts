@@ -17,6 +17,7 @@ import type { FichaDeCatalogo } from './catalogo'
 import type { PreferenciasParciais } from './preferencias'
 import type { Esforco, PadraoDoMotor } from './modelos'
 import type { TarefaDoAgente } from './kanban'
+import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto } from './kanbanAuto'
 
 /** O que o processo principal precisa para manter o processo de um cartão de terminal. */
 
@@ -87,6 +88,10 @@ export interface EspecTerminal {
   esforco?: Esforco
 }
 
+/** Como o terminal parou: o código de saída do processo, ou `PASTA_SUMIDA` (a pasta do cartão sumiu e nada foi aberto). */
+export type SaidaDoTerminal = number | typeof PASTA_SUMIDA
+export const PASTA_SUMIDA = 'pasta-sumida' as const
+
 /** Retrato do terminal para um cartão que acabou de se ligar a ele. */
 export interface RetratoTerminal {
   /** Tela e histórico, prontos para escrever no xterm. */
@@ -94,7 +99,7 @@ export interface RetratoTerminal {
   colunas: number
   linhas: number
   /** Código de saída, se o processo já terminou. */
-  saiu: number | null
+  saiu: SaidaDoTerminal | null
 }
 
 /** Por que os recados de um cartão estão esperando (ver main/caixa.ts). */
@@ -123,10 +128,10 @@ interface ApiTerminal {
   escrever(id: string, dados: string): void
   redimensionar(id: string, colunas: number, linhas: number): void
   /** Processo que terminou: abre de novo (retomando a conversa do agente). */
-  reiniciar(id: string): Promise<void>
+  reiniciar(id: string): Promise<boolean>
   /** Saída de um terminal só. Devolve a função que cancela a inscrição. */
   aoReceber(id: string, ouvinte: (dados: string) => void): () => void
-  aoSair(id: string, ouvinte: (codigo: number) => void): () => void
+  aoSair(id: string, ouvinte: (codigo: SaidaDoTerminal) => void): () => void
   /** O processo principal descobriu a conversa do agente (Codex) de um cartão. */
   aoDescobrirSessao(ouvinte: (id: string, sessao: string) => void): void
   /** A caixa de entrada de um cartão mudou (recados esperando para entrar nele). */
@@ -178,7 +183,29 @@ export type PedidoDoAgente =
    * Quem fala é o **usuário**, por uma chave (um cliente MCP), não um cartão: não há `eu` no quadro, e
    * por isso nada nasce com dono nem com corda — é a mesma coisa que o usuário fazer pela tela.
    */
-  | { tipo: 'usuario'; espacoId: string; acao: 'quadro' | 'partitura' | 'abrir' | 'modelo'; nome?: string; alvo?: string; agente?: Agente; preset?: string; pasta?: string; funcao?: string; modelo?: string; esforco?: Esforco }
+  | {
+      tipo: 'usuario'
+      espacoId: string
+      acao: 'quadro' | 'partitura' | 'abrir' | 'modelo' | 'apagar-andar'
+      nome?: string
+      alvo?: string
+      agente?: Agente
+      preset?: string
+      pasta?: string
+      funcao?: string
+      modelo?: string
+      esforco?: Esforco
+      /**
+       * (1.9.11, Auto) Só no `abrir`. `permissao`: o que `aplicarPermissao` põe no comando (ausente = não mexe).
+       * `andarNovo`: cria um andar (worktree + ramo) com esse nome e abre o cartão nele **sem levar o usuário até lá**;
+       * `andarId`: abre num andar que já existe. Os dois juntos: recusa. Se o cartão falhar, o andar novo é desfeito.
+       * `decisor`: acha (no mesmo plano do cartão) ou abre um agente com a função, liga por corda e devolve em `decisor`.
+       */
+      permissao?: PermissaoDoAuto
+      andarNovo?: { nome: string }
+      andarId?: string
+      decisor?: { funcao: string }
+    }
   | { tipo: 'fechar'; espacoId: string; id: string }
   /** Árvores de código do cartão do próprio agente: listar, criar, usar, mostrar arquivos e desfazer. */
   | {
@@ -225,7 +252,24 @@ export type PedidoDoAgente =
     }
 
 /** `modelo`/`esforco`/`agente`: o que o cartão aberto recebeu (só quando há modelo ou esforço), para o aviso de modelo fora da lista. */
-export type RespostaAoAgente = { ok: true; id?: string; nome?: string; texto?: string; modelo?: string; esforco?: Esforco; agente?: Agente; aviso?: string } | { ok: false; erro: string }
+export type RespostaAoAgente =
+  | {
+      ok: true
+      id?: string
+      nome?: string
+      texto?: string
+      modelo?: string
+      esforco?: Esforco
+      agente?: Agente
+      aviso?: string
+      /** (1.9.11) O andar onde o cartão nasceu (`andarNovo`/`andarId`), a pasta dele e o ramo do andar novo. */
+      andarId?: string
+      pasta?: string
+      ramo?: string
+      /** (1.9.11) O decisor ligado ao cartão; `aberto`: a janela o abriu agora (o Auto o fecha depois). */
+      decisor?: { id: string; nome: string; aberto: boolean }
+    }
+  | { ok: false; erro: string }
 
 interface ApiAgentes {
   /** A janela atende os pedidos dos agentes para o espaço que ela mostra. */
@@ -356,7 +400,8 @@ export interface ApiAndares {
   situacao(espacoId: string, andarId: string): Promise<SituacaoAndar | null | undefined>
   /** Junta o ramo do andar em `destino` (o ramo do principal que o usuário confirmou) e remove o worktree. */
   pousar(espacoId: string, andarId: string, apagarRamo: boolean, destino: string): Promise<ResultadoGit>
-  apagar(espacoId: string, andarId: string, apagarRamo: boolean, forcar: boolean): Promise<ResultadoGit>
+  /** `soSeJuntado`: o ramo sai com `git branch -d` (só se já está dentro do principal), nunca `-D` (o desfazer de um andar que não chegou a abrir cartão). */
+  apagar(espacoId: string, andarId: string, apagarRamo: boolean, forcar: boolean, soSeJuntado?: boolean): Promise<ResultadoGit>
 }
 
 /** O que estava na área de transferência, já interpretado pelo processo principal. */
@@ -595,6 +640,10 @@ export type AvisoJanelas =
   | { tipo: 'temas' }
   /** O kanban de um espaço mudou (agente, MCP ou outra janela): a página relê. */
   | { tipo: 'kanban'; espacoId: string }
+  /** (1.9.11) A fila do Auto mudou (entrou, começou, terminou, limite): a coluna Auto relê com `kanbanAuto.ler`. */
+  | { tipo: 'kanban-auto'; espacoId: string }
+  /** (1.9.11) Um item do Auto precisa do usuário (pergunta, dúvida do agente ou erro): aviso na janela do espaço. */
+  | { tipo: 'kanban-auto-atencao'; espacoId: string; numero: number; titulo: string; motivo: 'pergunta' | 'duvida' | 'erro' | 'segundo-plano' }
   /** O registro das páginas "+" mudou (chave geral, aceite, revogação, cordas, quedas): `paginas.listar()` de novo. */
   | { tipo: 'paginas' }
   /** Uma página "+" aberta nesta janela travou, estourou memória ou caiu, e foi fechada: a moldura mostra o aviso. */
@@ -657,6 +706,27 @@ export interface ApiKanban {
    * duas). Tirar o coordenador não apaga a coluna. Só no espaço da própria janela.
    */
   coordenador(espacoId: string, funcao: string | null): Promise<{ ok: true; texto: string } | { ok: false; erro: string }>
+}
+
+/**
+ * Coluna Auto do Kanban (1.9.11, ver shared/kanbanAuto.ts). A fila é uma só no app (limite de 1 a 4 para a máquina
+ * inteira). Tudo aqui é do usuário: só vale no espaço da própria janela. O agente só vê, por `ork kanban auto`.
+ */
+export interface ApiKanbanAuto {
+  /** O limite, quantos rodam agora na máquina e os itens deste espaço (abertos e os terminados recentes). */
+  ler(espacoId: string): Promise<EstadoDoAuto>
+  /** Põe a tarefa na fila (`podeEntrar` confere). Função inexistente do decisor é recusada aqui, antes de qualquer andar. */
+  rodar(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto>
+  /** Tira da fila o item que ainda não começou (o ×). Rodando não sai por aqui: feche o agente. */
+  tirar(espacoId: string, numero: number): Promise<ResultadoDoAuto>
+  /** Muda o limite (de 1 a 4). */
+  limite(valor: number): Promise<ResultadoDoAuto>
+  /** Dispensa um item terminado (o erro que o selo mostra), para a tarefa poder entrar de novo sem ruído. */
+  dispensar(espacoId: string, itemId: string): Promise<ResultadoDoAuto>
+  /** A raiz do repositório do espaço (`raiz`, ou `null` se a pasta não tem git) e se ela já é confiável para o Claude (a pergunta de confiança não vai travar o andar novo). */
+  confiancaDoRepositorio(espacoId: string): Promise<{ confiavel: boolean; raiz: string | null }>
+  /** O "OK único" do usuário (decisão 1 do Luís): grava a confiança só dessa pasta, só para o Claude. */
+  confiarNoRepositorio(espacoId: string): Promise<ResultadoDoAuto>
 }
 
 // ---------------------------------------------------------------- páginas "+" (1.9.5)
@@ -981,6 +1051,7 @@ export interface ApiOrkester {
   portais: ApiPortais
   temas: ApiTemas
   kanban: ApiKanban
+  kanbanAuto: ApiKanbanAuto
   fluxos: ApiFluxos
   credenciais: ApiCredenciais
   paginas: ApiPaginas
@@ -1019,6 +1090,17 @@ export const CANAIS_KANBAN = {
   ler: 'kanban:ler',
   aplicar: 'kanban:aplicar',
   coordenador: 'espacos:coordenador'
+} as const
+
+/** Coluna Auto do Kanban (1.9.11). */
+export const CANAIS_KANBAN_AUTO = {
+  ler: 'kanban-auto:ler',
+  rodar: 'kanban-auto:rodar',
+  tirar: 'kanban-auto:tirar',
+  limite: 'kanban-auto:limite',
+  dispensar: 'kanban-auto:dispensar',
+  confiancaDoRepositorio: 'kanban-auto:confianca-do-repositorio',
+  confiarNoRepositorio: 'kanban-auto:confiar-no-repositorio'
 } as const
 
 /**

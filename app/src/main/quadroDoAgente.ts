@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import { semRoubarFoco, semFocoNestaChamada } from './semFoco'
 import { randomUUID } from 'node:crypto'
 import { CANAIS_AGENTES, type PedidoDoAgente } from '../shared/api'
 import { abrirJanela, donoDe } from './janelas'
@@ -9,6 +10,8 @@ export const esperar = (ms: number): Promise<void> => new Promise((r) => setTime
 // ---------- pedidos que mexem no quadro: vão para a janela dona do espaço ----------
 
 export const respostas = new Map<string, Pendente>()
+export { semRoubarFoco }
+
 /** Janelas cujo renderer anunciou `pronta`: já carregou o espaço e instalou o atendente (ver `abrirJanelaPronta`). */
 export const janelasProntas = new Set<number>()
 
@@ -22,9 +25,9 @@ export function janelaDoEspaco(espacoId: string) {
  * Uma janela reservada ainda está carregando: espera ela anunciar `pronta` (carregou o espaço). Se a janela aberta por
  * este pedido já anunciou e não é dona do espaço, o espaço não carregou: recusa na hora, sem esperar o prazo.
  */
-export async function abrirJanelaPronta(espacoId: string): Promise<{ jaEstavaAberta: boolean }> {
+export async function abrirJanelaPronta(espacoId: string, opcoes?: { semFoco?: boolean }): Promise<{ jaEstavaAberta: boolean }> {
   const jaEstavaAberta = !!janelaDoEspaco(espacoId)
-  const aberta = abrirJanela(espacoId)
+  const aberta = abrirJanela(espacoId, { semFoco: opcoes?.semFoco ?? semFocoNestaChamada() })
   if (!aberta) throw new Error('não consegui abrir uma janela para este espaço')
   const idAberta = aberta.webContents.id
   for (const limite = Date.now() + 10_000; Date.now() < limite; await esperar(50)) {
@@ -45,13 +48,13 @@ function prazoDaJanela(pedido: PedidoDoAgente): number {
  * `depois` (1.9.8, Q3): se o prazo acabar, quem chamou recebe `semResposta` e a resposta atrasada, se vier, vai para
  * `depois` (uma vez só, até o teto do módulo). Só para ações que a janela termina sozinha (abrir, fechar).
  */
-export function pedirAJanela(pedido: PedidoDoAgente, opcoes?: { depois?: (r: RespostaDaJanela) => void }): Promise<RespostaDaJanela> {
+export function pedirAJanela(pedido: PedidoDoAgente, opcoes?: { depois?: (r: RespostaDaJanela) => void; prazo?: number }): Promise<RespostaDaJanela> {
   const janela = janelaDoEspaco(pedido.espacoId)
   if (!janela) {
     return Promise.resolve({ ok: false, erro: 'o espaço deste terminal não está aberto em nenhuma janela; peça ao usuário para abri-lo' })
   }
   const id = randomUUID()
-  const prazo = prazoDaJanela(pedido)
+  const prazo = opcoes?.prazo ?? prazoDaJanela(pedido)
   return esperarRespostaDaJanela({
     respostas,
     id,

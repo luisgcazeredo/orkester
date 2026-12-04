@@ -398,6 +398,55 @@ servidor.registerTool(
   ({ numero: n, espaco: ondeEspaco }) => rodarKanban(['apagar', String(n)], comEspaco({ confirmar: true }, ondeEspaco))
 )
 
+// ---------- coluna Auto (1.9.11): o mesmo `ork kanban auto …`; o agente só vê, o usuário faz tudo ----------
+
+servidor.registerTool(
+  'kanban_auto',
+  {
+    ...metaDaFerramenta('kanban_auto'),
+    inputSchema: { espaco: espacoDoKanban }
+  },
+  ({ espaco: ondeEspaco }) => rodarKanban(['auto'], comEspaco({}, ondeEspaco))
+)
+
+servidor.registerTool(
+  'kanban_auto_rodar',
+  {
+    ...metaDaFerramenta('kanban_auto_rodar'),
+    inputSchema: {
+      numero,
+      agente: z.enum(['claude', 'codex']).optional().describe('Qual agente roda. Padrão: claude.'),
+      funcao: z.string().optional().describe('Função (papel) do agente; o motor, o modelo e o esforço saem dela.'),
+      modelo: z.string().optional().describe('Modelo (manda sobre a função).'),
+      esforco: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional().describe('Esforço (manda sobre a função).'),
+      permissao: z.enum(['auto', 'funcao', 'edicoes', 'sem-perguntas']).optional().describe('Permissão da CLI na sessão. Padrão: auto (o próprio agente decide o que é seguro). "sem-perguntas" pula todas e só vale no andar novo.'),
+      onde: z.enum(['andar', 'espaco']).optional().describe('Padrão: andar (pasta nova com ramo próprio; exige pasta git). "espaco" roda na pasta do espaço.'),
+      duvidas: z.string().optional().describe('Para onde vão as dúvidas de trabalho: "voce" (padrão) ou o nome de uma função decisora do espaço.'),
+      espaco: espacoDoKanban
+    }
+  },
+  ({ numero: n, agente, funcao, modelo, esforco, permissao, onde, duvidas, espaco: ondeEspaco }) =>
+    rodarKanban(['auto', 'rodar', String(n)], comEspaco({ agente, funcao, modelo, esforco, permissao, onde, duvidas }, ondeEspaco))
+)
+
+servidor.registerTool(
+  'kanban_auto_tirar',
+  {
+    ...metaDaFerramenta('kanban_auto_tirar'),
+    inputSchema: { numero, espaco: espacoDoKanban }
+  },
+  ({ numero: n, espaco: ondeEspaco }) => rodarKanban(['auto', 'tirar', String(n)], comEspaco({}, ondeEspaco))
+)
+
+servidor.registerTool(
+  'kanban_auto_limite',
+  {
+    ...metaDaFerramenta('kanban_auto_limite'),
+    inputSchema: { limite: z.number().int().min(1).max(4).describe('De 1 a 4 tarefas rodando ao mesmo tempo, na máquina inteira.'), espaco: espacoDoKanban }
+  },
+  ({ limite, espaco: ondeEspaco }) => rodarKanban(['auto', 'limite', String(limite)], comEspaco({}, ondeEspaco))
+)
+
 // ---------- fluxos: o mesmo `ork fluxo <ação>`; como o kanban, age como quem chama (crachá ou chave) ----------
 
 const nomeDoFluxo = z.string().describe('Nome do fluxo (ou o começo dele).')

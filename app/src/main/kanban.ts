@@ -5,6 +5,9 @@
 // então dois agentes mexendo juntos não se atropelam e o MCP mexe num espaço sem janela aberta.
 import { ipcMain } from 'electron'
 import { readFileSync } from 'node:fs'
+import * as kanbanAuto from './kanbanAuto'
+import { QUEM_DO_AUTO } from './kanbanAuto'
+import { depoisDeApagar, filaSegura, moverPeloAutoCom, recusaAoApagar, type ResultadoDoMoverPeloAuto } from './kanbanAutoVerbos'
 import { join } from 'node:path'
 import { CANAIS_KANBAN } from '../shared/api'
 import {
@@ -33,6 +36,7 @@ import {
   type AvisoDoKanban,
   type Coluna,
   type LeituraDoKanban,
+  type PapelDaColuna,
   type Pessoa,
   type Quem,
   type RegrasDoKanban,
@@ -64,6 +68,26 @@ export const PERMISSOES_DO_KANBAN: { agenteEmOutroEspaco: 'nada' | 'ler' } & Reg
 
 /** O usuário pela tela. Sem id: não é agente, não tem "eu" nem recebe aviso. */
 const USUARIO: Quem = { nome: 'Usuário' }
+
+/** A fila do Auto vista pelo kanban (C2). As leituras que não podem quebrar o caminho de todo mundo avisam e seguem (`filaSegura`). */
+const filaDoAuto = () => filaSegura(kanbanAuto, (aviso) => console.warn(`[kanban-auto] ${aviso}`)) // na hora do uso: kanbanAuto também importa este módulo
+
+/**
+ * O Auto (1.9.11) comenta numa tarefa e a leva para a coluna do papel (Revisão), como "Auto" (sem id: a autoridade do
+ * usuário, que a soltou na coluna). Achada pelo papel, nunca pelo nome; sem coluna do papel, só comenta e avisa.
+ */
+export function moverPeloAuto(espacoId: string, numero: number, papel: PapelDaColuna, comentario: string): ResultadoDoMoverPeloAuto {
+  return moverPeloAutoCom(
+    (operacao) => {
+      const r = aplicarNoKanban(espacoId, operacao, QUEM_DO_AUTO)
+      return r.ok ? { ok: true, texto: r.texto } : { ok: false, erro: r.erro }
+    },
+    ler(espacoId).arquivo.colunas,
+    numero,
+    papel,
+    comentario
+  )
+}
 
 // ---------- disco ----------
 
@@ -214,6 +238,9 @@ export function aplicarNoKanban(
 ): ResultadoDoKanban & { avisados?: string[] } {
   const lido = ler(espacoId)
   if (lido.soLeitura) return { ok: false, erro: lido.soLeitura }
+  // Auto (1.9.11, C2): apagar uma tarefa que está rodando sozinha é recusado (a cola; o `aplicarOperacao` puro não muda)
+  const recusa = mudanca ? null : recusaAoApagar(filaDoAuto(), espacoId, operacao)
+  if (recusa) return { ok: false, erro: recusa }
   // a marca da automação não vai para o arquivo (`criadaPor`/`atualizadaPor`): só decide o evento abaixo
   const { automacao: _marca, ...quem } = por
   const r = mudanca ? mudanca(lido.arquivo) : aplicarOperacao(lido.arquivo, operacao, {
@@ -231,6 +258,8 @@ export function aplicarNoKanban(
     return { ok: false, erro: `não consegui gravar o kanban: ${e instanceof Error ? e.message : String(e)}` }
   }
   avisarTodas({ tipo: 'kanban', espacoId }, exceto)
+  // Auto: a tarefa apagada que só estava na fila sai da fila junto
+  if (!mudanca) depoisDeApagar(filaDoAuto(), espacoId, operacao)
   emitirMudancasDeColuna(espacoId, lido.arquivo, r.arquivo, por)
   const usadas = avisoDeColunasQueSairam(espacoId, lido.arquivo, r.arquivo)
   if (usadas) r.texto = `${r.texto} ${usadas}`

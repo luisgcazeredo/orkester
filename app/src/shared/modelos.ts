@@ -1,4 +1,5 @@
 import type { Agente } from './modelo.ts'
+import type { PermissaoDoAuto } from './kanbanAuto.ts'
 // Modelo e esforço por agente: contrato e montagem da linha de comando. Puro (sem disco, sem Electron).
 // Modelo e esforço viram texto digitado no PowerShell, então TODO valor passa por `modeloValido` / `esforcoValido`
 // antes de entrar numa linha: o que não passa é ignorado aqui (defesa em profundidade; quem recebe o valor do
@@ -136,6 +137,67 @@ export function aplicarModelo(agente: Agente, comando: string, modelo?: string, 
     if (e) novos.push('-c', `model_reasoning_effort=${e}`)
   }
   return [motor, ...novos, ...mantidos].join(' ')
+}
+
+/**
+ * As flags de permissão que o Orkester conhece (medidas no E0 da 1.9.11, claude 2.1.336 e codex-cli 0.172.0).
+ * Claude: `--permission-mode <modo>`. Codex: `--approve-for-me` (auto) e `--dangerously-bypass-approvals-and-sandbox`
+ * (sem perguntas). "Aceitar edições" do Codex não foi medido: sem a opção para ele (devolve a linha igual).
+ */
+const FLAGS_DE_PERMISSAO: Record<'claude' | 'codex', Partial<Record<PermissaoDoAuto, string[]>>> = {
+  claude: { auto: ['--permission-mode', 'auto'], edicoes: ['--permission-mode', 'acceptEdits'], 'sem-perguntas': ['--permission-mode', 'bypassPermissions'] },
+  codex: { auto: ['--approve-for-me'], 'sem-perguntas': ['--dangerously-bypass-approvals-and-sandbox'] }
+}
+
+/** Esta permissão existe para este motor? `funcao` (não mexe) vale para os dois; shell nunca tem. */
+export function permissaoSuportada(agente: Agente, permissao: PermissaoDoAuto): boolean {
+  if (agente === 'shell') return false
+  return permissao === 'funcao' || FLAGS_DE_PERMISSAO[agente][permissao] !== undefined
+}
+
+/** Flags de permissão de um motor que a linha pode já trazer (tiradas antes de pôr a nova). Sem `=`: valem as duas formas. */
+const COM_VALOR_CLAUDE = ['--permission-mode']
+const SOZINHAS_CLAUDE = ['--dangerously-skip-permissions']
+const COM_VALOR_CODEX = ['-s', '--sandbox', '-a', '--ask-for-approval']
+const SOZINHAS_CODEX = ['--approve-for-me', '--dangerously-bypass-approvals-and-sandbox', '--full-auto']
+/** Chaves de `-c` do Codex que dão permissão (aprovação e sandbox): saem junto com as flags, para um preset não deixar nada perigoso. */
+const CHAVES_DE_PERMISSAO_CODEX: ReadonlySet<string> = new Set(['approval_policy', 'sandbox_mode', 'sandbox_permissions', 'sandbox_workspace_write', 'default_permissions'])
+const chaveDoConfig = (valor: string): string => semAspas(valor).split('=')[0].trim()
+
+/**
+ * Põe a permissão na linha do agente, no molde de `aplicarModelo`: tira a flag de permissão antiga (todas as formas
+ * que o motor tem) e põe a nova logo depois do comando do motor, sem empilhar. `funcao`, permissão que o motor não
+ * tem, shell ou linha que não começa pelo motor: devolve igual.
+ */
+export function aplicarPermissao(agente: Agente, comando: string, permissao: PermissaoDoAuto): string {
+  if (agente === 'shell' || permissao === 'funcao') return comando
+  const novas = FLAGS_DE_PERMISSAO[agente][permissao]
+  if (!novas) return comando
+  const pedacos = comando.match(PEDACO) ?? []
+  const motor = pedacos[0]
+  if (motor === undefined || !eOMotor(motor, agente)) return comando
+  const comValor = agente === 'claude' ? COM_VALOR_CLAUDE : COM_VALOR_CODEX
+  const sozinhas = agente === 'claude' ? SOZINHAS_CLAUDE : SOZINHAS_CODEX
+  const resto = pedacos.slice(1)
+  const mantidos: string[] = []
+  for (let i = 0; i < resto.length; i++) {
+    const p = resto[i]
+    if (sozinhas.includes(p)) continue
+    if (comValor.includes(p)) { i++; continue }
+    if (comValor.some((f) => (f.startsWith('--') ? p.startsWith(`${f}=`) : /^-[sa][^-\s]/.test(p) && p.startsWith(f)))) continue
+    if (agente === 'codex') {
+      // a permissão também entra por `-c chave=valor` (ou --config): sai antes de pôr a escolhida
+      const junto = /^(?:--config=|-c(?=\S))(.*)$/.exec(p)
+      if (junto) {
+        if (CHAVES_DE_PERMISSAO_CODEX.has(chaveDoConfig(junto[1]))) continue
+      } else if ((p === '-c' || p === '--config') && i + 1 < resto.length && CHAVES_DE_PERMISSAO_CODEX.has(chaveDoConfig(resto[i + 1]))) {
+        i++
+        continue
+      }
+    }
+    mantidos.push(p)
+  }
+  return [motor, ...novas, ...mantidos].join(' ')
 }
 
 /** O valor de uma flag `chave=valor` do `-c` do Codex, sem aspas; `undefined` se a chave é outra. */

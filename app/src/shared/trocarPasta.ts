@@ -173,6 +173,27 @@ export function pastaDoTerminal(pasta: unknown, o: { redeLiberada: (p: string) =
 }
 
 /**
+ * A pasta gravada no cartão de um AGENTE não pode ser trocada em silêncio pela casa: devolve a pasta que sumiu (ou é de
+ * rede não liberada) quando o agente NÃO deve abrir, ou null quando pode (shell puro, sem pasta gravada, pasta boa).
+ */
+export function pastaQueImpedeOAgente(
+  agente: string,
+  pasta: unknown,
+  o: { redeLiberada: (p: string) => boolean; ehPasta: (p: string) => boolean }
+): string | null {
+  if (agente === 'shell' || typeof pasta !== 'string' || !pasta) return null
+  if (pastaDeRede(pasta) && !o.redeLiberada(pasta)) return pasta
+  return o.ehPasta(pasta) ? null : pasta
+}
+
+/** Texto do terminal e do cartão quando o agente não abre por falta da pasta. */
+export function avisoDePastaSumida(pasta: string, lingua: 'pt' | 'en'): string {
+  return lingua === 'en'
+    ? `This card's folder no longer exists: ${pasta}. The agent was not opened, so it would not run in another folder.`
+    : `A pasta deste cartão não existe mais: ${pasta}. O agente não foi aberto, para não rodar em outra pasta.`
+}
+
+/**
  * 1.9.10: a pasta do ESPAÇO só pode ser tocada (existsSync, git, listar) se não for de rede, ou se a rede já foi liberada
  * nesta sessão. Pasta de rede recusada ou com a pergunta ainda aberta conta como "sem git agora": nem olhar o caminho.
  */

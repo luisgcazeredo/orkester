@@ -76,6 +76,13 @@ Terminou uma tarefa que um agente te deu (ou foi aberto por um agente)? Mande o 
 \`--para\`, é quem pediu por último ou quem te abriu) e entra na caixa de entrada dele. **Não há recibo a esperar:**
 o Orkester confirma que entrou, ou diz que está na fila e entrega sozinho. Depois de entregar, pode parar.
 
+**Se você roda uma tarefa da coluna Auto do kanban** (o pedido começa com \`[ork · tarefa #N do kanban, rodando
+sozinha (coluna Auto)]\`), \`ork entregar\` vai para o kanban, não para um agente: o Orkester comenta na tarefa (até 2 KB;
+o que passar disso fica num arquivo que o comentário cita), a leva para Revisão e libera a vaga. Com \`--para "Nome"\`
+vale o caminho de sempre. Travou numa dúvida que é do usuário? \`ork entregar --duvida "a pergunta"\`: ela vira
+comentário na tarefa ("Dúvida para você: …"), a tarefa fica onde está com o selo "espera você", a sua vaga fica livre
+para a próxima da fila, e você para e espera a resposta dele no terminal. \`--duvida\` fora do Auto é recusado.
+
 Se você parar sem entregar, o Orkester avisa quem te deu a tarefa (com as últimas linhas da sua tela) depois de uns
 20 s parado; numa pergunta, mais cedo. Quem delega **não precisa vigiar** com \`ork esperar\`: o resultado (ou o
 aviso) chega sozinho no terminal dele, como uma mensagem que começa com \`[ork · entrega de "Nome"]\` ou
@@ -93,6 +100,7 @@ aviso) chega sozinho no terminal dele, como uma mensagem que começa com \`[ork 
 - Quem está parado numa pergunta (confiar na pasta, servidores MCP, permissão de ferramenta, atualização) aparece como
   \`pergunta\` no \`ork quem\`, e o \`ork\` não digita pedido nenhum em cima dela: devolve a tela. Responda com
   \`ork teclas\` só se for seguro (veja onde está o cursor antes do \`enter\`); na dúvida, pergunte ao usuário.
+  **Exceção:** a permissão pedida por um agente que roda uma tarefa do Auto é do usuário: \`ork teclas\` nele é recusado.
 
 ## Mostrar o código que você está mexendo
 
@@ -264,7 +272,7 @@ ele que você fala dela. Cartão continua sendo o do agente no quadro.
 ork kanban                               # as tarefas por coluna, com quem trabalha em cada uma e se está livre
 ork kanban ver 12                        # uma tarefa inteira: descrição, a quem foi entregue e últimos comentários
 ork kanban ver --para eu                 # só as em que você está (ou --para "Nome", --para ninguem, --etiqueta e)
-ork kanban criar "Revisar o login" --para "Revisor" --etiqueta back --arquivo tarefa.md
+ork kanban criar "Revisar o login" --para "Revisor" --etiqueta back --descricao "O que é: revisar o login com e-mail. Por quê: o login falha para quem usa e-mail. Pronto quando: o teste do login passa."
 ork kanban pegar 12                      # você entra na lista (cabem vários); de Demandas vai para Fazendo
 ork kanban soltar 12                     # você sai da lista
 ork kanban mover 12 "Revisão"            # coluna pelo nome, sem caixa nem acento
@@ -283,7 +291,11 @@ ork kanban pasta 12 "1.9.7"              # põe a tarefa numa pasta (sem o nome,
 - **Atribuir só avisa:** o agente recebe \`[ork · kanban] Tarefa #12 ... atribuída a você\` na caixa de entrada
   (quando estiver livre). Não é pedido de trabalho: quem pede trabalho continua sendo o \`ork pedir\`.
 - Só o kanban do **seu** espaço; quem trabalha é agente Claude ou Codex (shell não pega tarefa).
-- Descrição e comentário longos: \`--arquivo\`. Detalhe grande vai num arquivo do projeto, e a tarefa cita o caminho.
+- **Título e descrição:** o título diz o que muda, em até ~60 letras, sem código interno, versão ou nome de quem faz. A descrição começa pelo que é (é a 1ª frase que o cartão mostra), depois \`Por quê:\` e \`Pronto quando:\`, uma linha cada. Não cole o brief inteiro: ele é para o agente, e a descrição é para quem olha o quadro. \`--arquivo\` serve para descrição longa escrita para pessoas; detalhe grande vai num arquivo do projeto, e a tarefa cita o caminho.
+- **A coluna Auto** (tarefas que rodam sozinhas, uma fila para a máquina inteira): \`ork kanban auto\` mostra o limite,
+  o que está na fila e o que roda. **Você só vê:** pôr na fila abre um agente, e isso é do usuário (\`ork kanban auto rodar <n>\`,
+  \`tirar <n>\` e \`limite <1 a 4>\` são dele, pela página, pelo MCP ou pelo \`ork\` dele). Apagar uma tarefa que está rodando
+  no Auto é recusado ("feche o agente antes"); a que só está na fila sai da fila junto.
 
 ### Pastas do kanban
 

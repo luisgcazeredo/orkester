@@ -14,11 +14,19 @@ import { todasAsSessoes } from './terminais'
 import { criarBandeja, type Bandeja, type IconeDaBandeja } from './regrasDaBandeja'
 
 let contarLigados: () => number = () => 0
+let contarAuto: () => number = () => 0
+let contarProntas: (desde: number) => number = () => 0
 let bandeja: Bandeja | null = null
 
 /** O motor dos Fluxos diz como contar os fluxos ligados (de todos os espaços). */
 export function contarLigadosCom(contar: () => number): void {
   contarLigados = contar
+}
+
+/** (1.9.11) A fila do Auto diz quantas tarefas há (na fila ou rodando): com tarefa aberta o app também fica na bandeja. */
+export function contarAutoCom(contar: () => number, prontas?: (desde: number) => number): void {
+  contarAuto = contar
+  if (prontas) contarProntas = prontas
 }
 
 /** Imagem do ícone, no tamanho da bandeja. Vazia = sem ícone visível: a regra trata como "não deu" e sai. */
@@ -59,6 +67,8 @@ function criarIcone(texto: string, aoAbrir: () => void, aoSair: () => void): Ico
 export function iniciarBandeja(pontas: { abrir: () => void; sair: () => void }): Bandeja {
   bandeja = criarBandeja({
     contar: () => contarLigados(),
+    auto: () => contarAuto(),
+    prontas: (desde) => contarProntas(desde),
     // os agentes vivos (claude/codex): é o que "segue aberto" com a janela fechada
     agentes: () => todasAsSessoes().filter((s) => !s.fim && s.espec.agente !== 'shell').length,
     criarIcone,
@@ -80,4 +90,9 @@ export function iniciarBandeja(pontas: { abrir: () => void; sair: () => void }):
  */
 export function avisarLigadosMudaram(): void {
   bandeja?.recontar()
+}
+
+/** (1.9.11) Um balão do ícone, se o app está na bandeja (o Auto chamando você). Com janela aberta, o aviso é dela. */
+export function avisarNaBandeja(titulo: string, texto: string): void {
+  bandeja?.avisar(titulo, texto)
 }

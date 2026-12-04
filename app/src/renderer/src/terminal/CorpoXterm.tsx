@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { usarLoja } from '../estado/loja'
+import { PASTA_SUMIDA, type SaidaDoTerminal } from '../../../shared/api'
 import { corrigirEscalaDoMouse } from './escalaDoMouse'
 import { temaXtermComCores } from './temaXterm'
 import { usarCoresDoTerminal } from '../paginas/temas/aplicar'
@@ -33,7 +34,7 @@ export function CorpoXterm({ id, ativo }: Props) {
   // as cores do tema do usuário (página Temas), se a base dele é o tema em tela; sem elas, o tema de fábrica
   const cores = usarCoresDoTerminal(tema)
   const temaXterm = useMemo(() => temaXtermComCores(tema, cores), [tema, cores])
-  const [saiu, setSaiu] = useState<number | null>(null)
+  const [saiu, setSaiu] = useState<SaidaDoTerminal | null>(null)
 
   useEffect(() => {
     const caixa = caixaRef.current!
@@ -171,8 +172,8 @@ export function CorpoXterm({ id, ativo }: Props) {
       <div className="terminal-xterm" ref={areaRef} />
       {saiu !== null && (
         <div className="terminal-saiu" data-sem-arrasto>
-          <span>Processo encerrado (código {saiu}).</span>
-          <button onClick={() => void window.ork.terminal.reiniciar(id).then(() => setSaiu(null))}>Abrir de novo</button>
+          <span>{saiu === PASTA_SUMIDA ? 'A pasta deste cartão não existe mais.' : `Processo encerrado (código ${saiu}).`}</span>
+          <button onClick={() => void window.ork.terminal.reiniciar(id).then((abriu) => abriu && setSaiu(null))}>Abrir de novo</button>
         </div>
       )}
     </div>

@@ -1,43 +1,22 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Andar, ResultadoGit, SituacaoAndar } from '../shared/modelo'
 import { CANAIS_ANDARES } from '../shared/api'
 import { PASTA_DADOS, lerEspacoSalvo, pastaDeRedeLiberada } from './dados'
 import { pastaDoEspacoTocavel } from '../shared/trocarPasta'
 import { exigirDono } from './janelas'
+import { apagarAndarGit, criarAndarGit, git, ramoAtual } from './andaresGit'
 import { arquivosDaPasta, classificarPasta, lerWorktrees, pastaEmUso, provisoriaDe } from './andaresPasta'
 
 // Andares com git: cada um é um worktree num ramo próprio, guardado em ~/.orkester/andares/<espaço>/,
 // fora das pastas de projeto. O git roda direto (execFile, sem shell), sempre com a pasta lida do disco.
 
-interface Saida {
-  codigo: number
-  saida: string
-  erro: string
-}
-
-function git(pasta: string, args: string[]): Promise<Saida> {
-  return new Promise((resolver) => {
-    // GIT_OPTIONAL_LOCKS=0: `git status` não pega o index.lock só para atualizar o índice (a leitura a cada 5 s não
-    // pode fazer o `git add`/`commit` de um agente falhar); mesmo cuidado do gitSeguro.ts
-    execFile('git', args, { cwd: pasta, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }, (falha, saida, erro) => {
-      const codigo = falha ? (typeof falha.code === 'number' ? falha.code : 1) : 0
-      resolver({ codigo, saida: saida.trim(), erro: erro.trim() })
-    })
-  })
-}
-
 async function ehRepositorio(pasta: string): Promise<boolean> {
   // 1.9.10: pasta de rede recusada ou ainda na pergunta não é tocada (nem existsSync): "sem git agora"
   if (!pastaDoEspacoTocavel(pasta, pastaDeRedeLiberada)) return false
   return existsSync(pasta) && (await git(pasta, ['rev-parse', '--is-inside-work-tree'])).saida === 'true'
-}
-
-async function ramoAtual(pasta: string): Promise<string> {
-  return (await git(pasta, ['rev-parse', '--abbrev-ref', 'HEAD'])).saida
 }
 
 /** Linhas de `git status --porcelain`, cada uma um arquivo mudado. */
@@ -46,24 +25,14 @@ async function mudados(pasta: string, comNaoRastreados: boolean): Promise<string
   return r.saida ? r.saida.split('\n').map((l) => l.slice(3)) : []
 }
 
-/** Nome de ramo a partir do nome do andar: "Arrumar login!" → "andar/arrumar-login". */
-function ramoDoNome(nome: string): string {
-  const base = nome
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-  return `andar/${base || 'novo'}`
-}
-
 function localizar(espacoId: string, andarId: string): { pastaEspaco: string; andar: Andar } {
   const espaco = lerEspacoSalvo(espacoId)
   const andar = espaco?.andares?.find((a) => a.id === andarId)
   if (!espaco || !andar) throw new Error('andar não encontrado (salve o quadro antes)')
   return { pastaEspaco: espaco.pasta, andar }
 }
+
+export { apagarAndarGit, criarAndarGit }
 
 export function registrarAndares(): void {
   ipcMain.handle(CANAIS_ANDARES.situacaoGit, async (_e, espacoId: string) => {
@@ -96,17 +65,7 @@ export function registrarAndares(): void {
       )
     }
 
-    // ramo novo e livre: andar/nome, andar/nome-2, andar/nome-3…
-    let ramo = ramoDoNome(limpo)
-    for (let n = 2; (await git(espaco.pasta, ['rev-parse', '--verify', '--quiet', `refs/heads/${ramo}`])).codigo === 0; n++) {
-      ramo = `${ramoDoNome(limpo)}-${n}`
-    }
-    const pastaAndar = join(PASTA_DADOS, 'andares', espacoId, ramo.replace('andar/', '') + '-' + andar.id.slice(0, 6))
-    mkdirSync(join(PASTA_DADOS, 'andares', espacoId), { recursive: true })
-    const ramoBase = await ramoAtual(espaco.pasta)
-    const r = await git(espaco.pasta, ['worktree', 'add', '-b', ramo, pastaAndar])
-    if (r.codigo !== 0) throw new Error(`git worktree falhou: ${r.erro || r.saida}`)
-    andar.git = { ramo, pasta: pastaAndar, ramoBase }
+    andar.git = await criarAndarGit({ espacoId, pastaEspaco: espaco.pasta, pastaDados: PASTA_DADOS, nome: limpo, andarId: andar.id })
     return andar
   })
 
@@ -244,7 +203,7 @@ export function registrarAndares(): void {
   /** Apaga o andar: remove o worktree e, se pedido, o ramo. `forcar` descarta mudanças fora de commit. */
   ipcMain.handle(
     CANAIS_ANDARES.apagar,
-    async (evento, espacoId: string, andarId: string, apagarRamo: boolean, forcar: boolean): Promise<ResultadoGit> => {
+    async (evento, espacoId: string, andarId: string, apagarRamo: boolean, forcar: boolean, soSeJuntado = false): Promise<ResultadoGit> => {
       exigirDono(evento, espacoId)
       const { pastaEspaco, andar } = localizar(espacoId, andarId)
       if (!andar.git) return { ok: true, mensagem: 'andar apagado' }
@@ -261,7 +220,7 @@ export function registrarAndares(): void {
           return { ok: false, mensagem: 'A pasta que sobrou do andar ainda tem arquivos, que seriam perdidos.', arquivos: sobrou }
         }
         const feito = apagarRamo ? 'Andar e ramo apagados' : `Andar apagado; o ramo "${ramo}" continua no projeto`
-        return terminarSemWorktree(pastaEspaco, ramo, pasta, apagarRamo, feito, true)
+        return terminarSemWorktree(pastaEspaco, ramo, pasta, apagarRamo, feito, !soSeJuntado)
       }
       const pendentes = await mudados(pasta, true)
       if (pendentes.length && !forcar) {
@@ -269,13 +228,7 @@ export function registrarAndares(): void {
       }
       const emUso = await pastaEmUso(pasta)
       if (emUso) return { ok: false, mensagem: mensagemEmUso(pasta, emUso, 'Nada foi apagado') }
-      const r = await git(pastaEspaco, ['worktree', 'remove', ...(forcar ? ['--force'] : []), pasta])
-      if (r.codigo !== 0) return { ok: false, mensagem: `A pasta do andar não saiu (${r.erro}). Feche o que estiver usando "${pasta}" e apague de novo.` }
-      if (apagarRamo) {
-        const b = await git(pastaEspaco, ['branch', '-D', ramo])
-        if (b.codigo !== 0) return { ok: true, mensagem: `Andar apagado; o ramo ficou: ${b.erro}` }
-      }
-      return { ok: true, mensagem: apagarRamo ? 'Andar e ramo apagados.' : `Andar apagado; o ramo "${ramo}" continua no projeto.` }
+      return apagarAndarGit(pastaEspaco, andar.git, { apagarRamo, forcar, soSeJuntado })
     }
   )
 }

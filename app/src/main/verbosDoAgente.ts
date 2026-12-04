@@ -1,16 +1,20 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Agente } from '../shared/modelo'
 import type { Esforco } from '../shared/modelos'
 import { MAX_FICHAS, lerFicha, type FichaDeCatalogo } from '../shared/catalogo'
 import type { PedidoNoQuadro } from '../shared/quadro/agente'
 import { recusaDaPassagem } from '../shared/quadro/transformacoes'
-import { confirmarPastaDeRede, criarEspacoDoAgente, resumosDosEspacos } from './dados'
+import { PASTA_DADOS, confirmarPastaDeRede, criarEspacoDoAgente, resumosDosEspacos } from './dados'
 import { arquivoAcompanhado } from './codigo'
 import { rodarGitDoAgente } from './verbosGit'
 import { AJUDA } from './manual'
 import { acaoDoKanban, conferirTarefa, PERMISSOES_DO_KANBAN, porNaTarefa, rodarKanban } from './kanban'
 import type { Tarefa } from '../shared/kanban'
+import * as kanbanAuto from './kanbanAuto'
+import { BYTES_DO_COMENTARIO_DE_ENTREGA, ERRO_AGENTE_NO_AUTO, PERMISSOES_DO_AUTO, AGENTES_DO_AUTO, nomeDoArquivoDeEntrega } from '../shared/kanbanAuto'
+import { ESFORCOS } from '../shared/modelos'
+import { entregarNoAuto, filaSegura, recusaDeTecla, rodarKanbanAuto, type DepsDoAuto } from './kanbanAutoVerbos'
 import { responderAPagina } from './paginas'
 import { servicoDeFluxos } from './fluxos'
 import { rodarFluxo } from './fluxos/verbos'
@@ -128,6 +132,26 @@ export interface Pedido {
   posicionais?: unknown
   opcoes?: unknown
   texto?: unknown
+}
+
+/** A fila do Auto (1.9.11, Frente C) e o que a Frente C precisa dela; a lógica está em `kanbanAutoVerbos.ts`, com prova. */
+export function depsDoAuto(): DepsDoAuto {
+  return {
+    fila: filaSegura(kanbanAuto, (aviso) => console.warn(`[kanban-auto] ${aviso}`)),
+    erroAgente: ERRO_AGENTE_NO_AUTO,
+    bytesDoComentario: BYTES_DO_COMENTARIO_DE_ENTREGA,
+    permissoes: PERMISSOES_DO_AUTO,
+    esforcos: ESFORCOS,
+    agentes: AGENTES_DO_AUTO,
+    // a entrega inteira, para o comentário (até 2 KB) poder citá-la: ~/.orkester/auto/<item>-entrega.md
+    gravarEntrega: (item, texto) => {
+      const pasta = join(PASTA_DADOS, 'auto')
+      mkdirSync(pasta, { recursive: true })
+      const arquivo = join(pasta, nomeDoArquivoDeEntrega(item.id))
+      writeFileSync(arquivo, texto, 'utf8')
+      return arquivo
+    }
+  }
 }
 
 /** A1: `caixa: N recados (…)` do cartão, ou nada se a caixa está vazia. `antes` só vai quando há linha. */
@@ -445,6 +469,14 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
   },
 
   entregar: async ({ eu, opcoes, texto, cancelado }) => {
+    // Auto (1.9.11, C1/C4): o cartão que roda uma tarefa da coluna Auto entrega ao kanban, não a um agente. Vem antes do
+    // caminho de hoje e só pega o cartão do Auto (sem `--para`); `--duvida` só existe nele.
+    const doAuto = await entregarNoAuto(depsDoAuto(), eu.id, {
+      texto,
+      duvida: typeof opcoes.duvida === 'string' ? opcoes.duvida : undefined,
+      para: typeof opcoes.para === 'string' ? opcoes.para : undefined
+    })
+    if (doAuto) return doAuto
     if (!texto.trim()) throw new Error('falta a entrega: ork entregar "texto" (ou --arquivo entrega.md)')
     const possiveis = quemRecebeDe(eu)
     let destino: Sessao | undefined
@@ -489,6 +521,9 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
 
   teclas: async ({ eu, pos }) => {
     const alvo = acharEntre(ligadosA(eu), pos[0])
+    // Auto (1.9.11, C5): aprovação da CLI de um agente do Auto é do usuário; nenhum agente aperta tecla nele (nem o decisor)
+    const recusa = recusaDeTecla(depsDoAuto().fila, alvo.id, 'agente')
+    if (recusa) throw new Error(recusa)
     const teclas = pos.slice(1)
     if (!teclas.length) throw new Error('quais teclas? ex.: ork teclas <nome> enter (veja `ork ajuda`)')
     const sequencias = teclas.map((t) => {
@@ -627,7 +662,8 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
    * (`PERMISSOES_DO_KANBAN`, em main/kanban.ts).
    */
   kanban: async ({ eu, pos, opcoes, texto }) => {
-    const acao = acaoDoKanban(pos)
+    // `ork kanban auto …` (1.9.11, C3): o agente só lê; conta como `ver` para o `--espaco`, e o resto é recusado por `rodarKanbanAuto`
+    const acao = pos[0]?.toLowerCase() === 'auto' ? 'ver' : acaoDoKanban(pos)
     let espacoId = eu.espacoId
     if (typeof opcoes.espaco === 'string') {
       if (PERMISSOES_DO_KANBAN.agenteEmOutroEspaco !== 'ler' || acao !== 'ver') {
@@ -635,6 +671,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
       }
       espacoId = espacoPorNome(opcoes.espaco).id
     }
+    if (pos[0]?.toLowerCase() === 'auto') return { saida: await rodarKanbanAuto(depsDoAuto(), espacoId, eu.id, pos.slice(1), opcoes) }
     return { saida: await rodarKanban(espacoId, { id: eu.id, nome: eu.espec.nome }, pos, opcoes, texto) }
   },
 

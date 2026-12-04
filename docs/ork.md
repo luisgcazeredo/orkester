@@ -83,7 +83,7 @@ Options for `ork abrir`:
 --tempo S           how many seconds to wait
 ```
 
-`ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`.
+`ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`. An agent that runs in the Auto column (see the kanban section) also takes `ork entregar --duvida "question"`, which puts the question to the user and leaves the task where it is; outside the Auto it is refused.
 
 **What `ork abrir` says when the request stays in the field.** A long `--pedido` can leave the text written in the input
 field without the Enter (a warning on screen, for example). Then `ork abrir` does not paste it again: it answers that
@@ -251,7 +251,7 @@ goes into each task's history.
 | Command | What it does |
 |---|---|
 | `ork kanban [ver] [--coluna C] [--para Name\|eu\|ninguem] [--etiqueta e]` | the tasks by column, with who works on each; `ork kanban ver 12` shows #12 in full |
-| `ork kanban criar "Title" [--descricao T \| --arquivo f.md] [--coluna C] [--para Name] [--etiqueta a,b] [--pasta P]` | creates a task; without `--coluna`, it starts in Fazendo (Demandas belongs to the user); with `--pasta`, it starts inside a folder of the column |
+| `ork kanban criar "Title" [--descricao T \| --arquivo f.md] [--coluna C] [--para Name] [--etiqueta a,b] [--pasta P]` | creates a task; short title (what changes) and a description that starts with what it is, then Why and Done when, one line each (`--arquivo` only for a long description written for people); without `--coluna`, it starts in Fazendo (Demandas belongs to the user); with `--pasta`, it starts inside a folder of the column |
 | `ork kanban pegar <n>` | you join the list of who works on it; from Demandas or from the delegate column it moves to Fazendo |
 | `ork kanban soltar <n> [Name]` | you leave the list (removing someone else: only the coordinator and the user) |
 | `ork kanban mover <n> "Column" [--posicao topo\|fim\|N]` | moves it to another column; the delegate column belongs to the user, the final column to the user and the coordinator |
@@ -262,6 +262,10 @@ goes into each task's history.
 | `ork kanban comentar <n> "text"` | comments (also `--arquivo f.md`) |
 | `ork kanban apagar <n> --confirmar` | sends it to the bin (the page restores it) |
 | `ork kanban coluna criar "Name"` | also `renomear "Old" "New"` and `apagar "Name"` |
+| `ork kanban auto` | the Auto column: the queue, the limit, and what is running on this PC (read-only for agents: putting a task in the queue opens an agent, which is the user's call) |
+| `ork kanban auto rodar <n> [--agente claude\|codex] [--funcao "Name"] [--modelo M] [--esforco E] [--permissao auto\|funcao\|edicoes\|sem-perguntas] [--onde andar\|espaco] [--duvidas voce\|"Name"]` | user only: puts the task in the queue and it runs by itself. Defaults: claude, permission `auto`, a new floor (`--onde andar`, needs a git folder). `sem-perguntas` only works on a new floor. `--duvidas` says who answers the agent's work questions: you (default) or the agent with that role |
+| `ork kanban auto tirar <n>` | user only: takes it out of the queue; only one that has not started yet (a running one: close its agent) |
+| `ork kanban auto limite <1 a 4>` | user only: how many tasks run at once, on the whole PC (default 1) |
 
 `ork abrir --tarefa N` and `ork pedir --tarefa N` put the agent to work on task #N and quote the task in the request. `ork abrir shell --tarefa N` is refused: nothing opens.
 

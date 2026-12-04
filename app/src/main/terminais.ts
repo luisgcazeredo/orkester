@@ -1,4 +1,4 @@
-import { ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { app, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { delimiter, join, resolve } from 'node:path'
 import * as pty from 'node-pty'
 import { Terminal as Espelho } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
-import { CANAIS, type EspecTerminal, type RetratoTerminal } from '../shared/api'
+import { CANAIS, type EspecTerminal, type RetratoTerminal, type SaidaDoTerminal, PASTA_SUMIDA } from '../shared/api'
 import { aplicarModelo, esforcoValido, modeloValido } from '../shared/modelos'
 import { sessaoQueFica } from '../shared/quadro/trocar'
 import { ambienteDoComando } from './instalarOrk'
@@ -16,7 +16,7 @@ import { AMBIENTE_DO_CLAUDE, juntarLinhasDaTela, tuiDoCodexPronta } from './envi
 import { entradaVazia, FechamentosDeProposito, lerEntradaDoUsuario, type EntradaDoUsuario } from './caixa'
 import { donoDe, exigirDono } from './janelas'
 import { aguardarPerguntaDeRede, pastaDeRedeEsperando, pastaDeRedeLiberada } from './dados'
-import { TEXTO_ESPERA_DA_REDE, pastaDoTerminal, vagasOcupadas } from '../shared/trocarPasta'
+import { TEXTO_ESPERA_DA_REDE, avisoDePastaSumida, pastaDoTerminal, pastaQueImpedeOAgente, vagasOcupadas } from '../shared/trocarPasta'
 
 // Cada cartão de terminal é um processo de verdade (ConPTY no Windows). O processo é do app, não da janela:
 // trocar de espaço, fechar uma janela ou recarregar não o encerra (decisão do Luís, 28/10/2026); o cartão só
@@ -63,7 +63,7 @@ export interface Sessao {
   /** Número do processo atual (novo a cada `iniciarProcesso`): a marca de fechamento vale só para um processo. */
   geracao: number
   /** Código de saída; null enquanto o processo vive. */
-  saiu: number | null
+  saiu: SaidaDoTerminal | null
   /** Identifica o terminal no `ork` (vai no ambiente do processo, nunca para a janela). */
   cracha: string
   fim: ReturnType<typeof setTimeout> | null
@@ -71,6 +71,8 @@ export interface Sessao {
   usuario: EntradaDoUsuario
   /** O app digitou o comando de um agente neste processo: se a tela voltar ao prompt do PowerShell, o agente saiu. */
   lancouAgente?: boolean
+  /** A pasta gravada no cartão sumiu: o terminal é só um shell na casa e o agente NÃO foi aberto (o cartão conta como parado). */
+  pastaSumida?: string
   /** Codex: resolve quando a oferta de atualização foi pulada (ou não veio); a ficha só é olhada depois disso. */
   puloDaAtualizacao?: Promise<void>
 }
@@ -94,8 +96,10 @@ function inteiroEntre(valor: unknown, minimo: number, maximo: number): number | 
 
 function pastaValida(pasta: unknown): string {
   // 1.9.10: pasta de rede sem a confirmação desta sessão não é tocada (o terminal abre na casa)
-  return pastaDoTerminal(pasta, { redeLiberada: pastaDeRedeLiberada, ehPasta: (p) => existsSync(p) && statSync(p).isDirectory(), casa: homedir() })
+  return pastaDoTerminal(pasta, { redeLiberada: pastaDeRedeLiberada, ehPasta: pastaExiste, casa: homedir() })
 }
+
+const pastaExiste = (p: string): boolean => existsSync(p) && statSync(p).isDirectory()
 
 const pastaClaude = (): string => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 const pastaCodex = (): string => process.env.CODEX_HOME || join(homedir(), '.codex')
@@ -182,6 +186,19 @@ function iniciarProcesso(s: Sessao): void {
       avisarVistas(s, CANAIS.dados, '[2J[H')
       iniciarProcesso(s)
     })
+    return
+  }
+  // pasta do cartão sumida (ou de rede não liberada): nem o agente nem o shell abrem — nunca roda na casa. Sem processo,
+  // ninguém limpa a tela depois do aviso (um shell novo apagava o que escrevíamos antes do 1º prompt). O cartão fica
+  // parado, com o aviso na tela e o "Abrir de novo", que confere a pasta outra vez.
+  const sumida = pastaQueImpedeOAgente(s.espec.agente, s.espec.pasta, { redeLiberada: pastaDeRedeLiberada, ehPasta: pastaExiste })
+  s.pastaSumida = sumida ?? undefined
+  if (sumida) {
+    s.processo = null
+    s.cracha = ''
+    s.saiu = PASTA_SUMIDA
+    escreverAviso(s, `\x1b[33m— ${avisoDePastaSumida(sumida, app.getLocale().toLowerCase().startsWith('en') ? 'en' : 'pt')} —\x1b[0m\r\n`)
+    avisarVistas(s, CANAIS.saida, s.saiu)
     return
   }
   const { arquivo, argumentos } = shellPadrao()
@@ -598,12 +615,14 @@ export function registrarTerminais(): void {
     iniciarProcesso(s)
   })
 
-  ipcMain.handle(CANAIS.reiniciar, (evento, id: unknown) => {
+  // devolve se o processo abriu (false = a pasta do cartão ainda sumiu: segue parado, com o aviso)
+  ipcMain.handle(CANAIS.reiniciar, (evento, id: unknown): boolean => {
     const s = daJanelaDona(evento, id)
-    if (!s || s.processo) return
+    if (!s || s.processo) return false
     s.espelho.write('\r\n\x1b[2m— reaberto —\x1b[0m\r\n')
     avisarVistas(s, CANAIS.dados, '\r\n\x1b[2m— reaberto —\x1b[0m\r\n')
     iniciarProcesso(s)
+    return !!s.processo
   })
 }
 

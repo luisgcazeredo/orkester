@@ -28,7 +28,7 @@ import {
   type AvisoJanelas,
   type MudancaArquivo,
   type ApiOrkester,
-  type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora } from '../shared/api'
+  type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_KANBAN_AUTO, type ApiKanbanAuto, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora, type SaidaDoTerminal } from '../shared/api'
 
 /** Cada canal vira uma função que chama o processo principal e devolve a resposta. */
 function chamadas<T>(canais: Record<string, string>): T {
@@ -191,6 +191,9 @@ const temas = chamadas<ApiTemas>(CANAIS_TEMAS)
 // Kanban do espaço: a página lê e pede mudanças; o principal é o dono do arquivo e avisa as janelas.
 const kanban = chamadas<ApiKanban>(CANAIS_KANBAN)
 
+// Coluna Auto do Kanban (1.9.11): a fila de tarefas que rodam sozinhas; o principal é o dono dela.
+const kanbanAuto = chamadas<ApiKanbanAuto>(CANAIS_KANBAN_AUTO)
+
 // Fluxos do espaço: a página lê e pede mudanças; o principal é o dono dos arquivos, roda o motor e avisa as janelas.
 const { mudou: canalDosFluxos, execucaoMudou: canalDasExecucoes, ...canaisDosFluxos } = CANAIS_FLUXOS
 const ouvintesDosFluxos = new Set<(espacoId: string, aviso?: string, tipo?: 'erro') => void>()
@@ -241,7 +244,7 @@ const api: ApiOrkester = {
     redimensionar: (id, colunas, linhas) => ipcRenderer.send(CANAIS.redimensionar, id, colunas, linhas),
     reiniciar: (id) => ipcRenderer.invoke(CANAIS.reiniciar, id),
     aoReceber: distribuidor<string>(CANAIS.dados),
-    aoSair: distribuidor<number>(CANAIS.saida),
+    aoSair: distribuidor<SaidaDoTerminal>(CANAIS.saida),
     aoDescobrirSessao: (ouvinte) => {
       ipcRenderer.on(CANAIS.sessao, (_evento, id: string, sessao: string) => ouvinte(id, sessao))
     },
@@ -274,6 +277,7 @@ const api: ApiOrkester = {
   portais,
   temas,
   kanban,
+  kanbanAuto,
   fluxos,
   credenciais,
   paginas,

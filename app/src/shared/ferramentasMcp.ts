@@ -68,7 +68,7 @@ export const FERRAMENTAS_MCP = {
   kanban_criar: {
     titulo: 'Criar uma tarefa no kanban',
     descricao:
-      'Cria uma tarefa e devolve o número dela (#N). Sem `coluna`, o usuário cria em Demandas e um agente em Fazendo. Com `responsavel`, o agente entra na lista de quem trabalha nela e é avisado na caixa de entrada dele. Com `pasta`, ela já nasce numa pasta da coluna.'
+      'Cria uma tarefa e devolve o número dela (#N). Sem `coluna`, o usuário cria em Demandas e um agente em Fazendo. Com `responsavel`, o agente entra na lista de quem trabalha nela e é avisado na caixa de entrada dele. Com `pasta`, ela já nasce numa pasta da coluna. Título curto, no que muda (até ~60 letras, sem código interno nem versão). A descrição começa pelo que é (é a 1ª frase que o cartão mostra), depois "Por quê:" e "Pronto quando:", cada um numa linha. Caminho ou brief vão no fim, nunca sozinhos.'
   },
   kanban_mover: {
     titulo: 'Mover uma tarefa',
@@ -83,7 +83,7 @@ export const FERRAMENTAS_MCP = {
   kanban_editar: {
     titulo: 'Editar uma tarefa',
     descricao:
-      'Troca o título, a descrição, as etiquetas ou a pasta de uma tarefa. Etiquetas com +a,-b põem e tiram; sem sinal, trocam a lista. Pasta vazia tira a tarefa da pasta.'
+      'Troca o título, a descrição, as etiquetas ou a pasta de uma tarefa. Etiquetas com +a,-b põem e tiram; sem sinal, trocam a lista. Pasta vazia tira a tarefa da pasta. Título e descrição seguem as regras de texto de kanban_criar.'
   },
   kanban_atribuir: {
     titulo: 'Atribuir uma tarefa',
@@ -104,6 +104,26 @@ export const FERRAMENTAS_MCP = {
     titulo: 'Apagar uma tarefa',
     descricao:
       'Manda a tarefa para a lixeira do kanban; a página Kanban recupera. Exige confirmar.'
+  },
+  kanban_auto: {
+    titulo: 'Ver a coluna Auto',
+    descricao:
+      'A fila das tarefas que rodam sozinhas (coluna Auto): o limite de tarefas ao mesmo tempo (vale para a máquina inteira), quantas estão em uso e, do espaço, o que está na fila, rodando, esperando o usuário, feito ou com erro. Só leitura: também serve a um agente num terminal do Orkester.'
+  },
+  kanban_auto_rodar: {
+    titulo: 'Rodar uma tarefa sozinha (Auto)',
+    descricao:
+      'Põe a tarefa na fila do Auto: o Orkester abre um agente Claude ou Codex (num andar novo com ramo próprio, ou na pasta do espaço), entrega a tarefa inteira, e no fim comenta na tarefa e a leva para Revisão. Só do usuário: um agente num terminal do Orkester é recusado. A tarefa precisa estar fora da coluna final, sem ninguém trabalhando nela e fora da fila.'
+  },
+  kanban_auto_tirar: {
+    titulo: 'Tirar uma tarefa da fila do Auto',
+    descricao:
+      'Tira da fila uma tarefa que ainda não começou. Uma que já está rodando não sai por aqui: feche o agente. Só do usuário.'
+  },
+  kanban_auto_limite: {
+    titulo: 'Limite de tarefas do Auto',
+    descricao:
+      'Quantas tarefas rodam sozinhas ao mesmo tempo, de 1 a 4, na máquina inteira (o que se gasta é CPU e cota, não espaço). Só do usuário.'
   },
   fluxo_ver: {
     titulo: 'Ver os fluxos',

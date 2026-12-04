@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoDePonteiro } from 'react'
-import { Columns3, FolderTree, MoreHorizontal, Pencil, Plus, Search, Send, Tag, Tags, Trash2, Undo2, UserCog, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as EventoDePonteiro } from 'react'
+import { Columns3, EyeOff, FolderTree, MoreHorizontal, Pencil, Plus, Search, Send, Tag, Tags, Trash2, Undo2, UserCog, X } from 'lucide-react'
 import { mudancasParaDesfazer, type AntesDeOrganizar, type ArquivoDoKanban, type OperacaoDoKanban, type Posicao } from '../../../../shared/kanban'
 import { etiquetasDaColuna, organizacaoInicial, organizarColuna, type PedidoDeOrganizar } from '../../../../shared/kanbanOrganizar'
 import { abrirEspaco, enquadrarNo, usarLoja } from '../../estado/loja'
@@ -19,7 +19,10 @@ import { OcupadosSemTarefa } from './OcupadosSemTarefa'
 import { agruparEmPastas, chaveDaPasta, chaveDoArmazenamento, estaRecolhida, lerRecolhidas, mesmaPasta, ordemNaTela, pastaAtual, pastasEmUso, type Recolhidas } from './pastas'
 import { PainelDaLixeira, PainelDaTarefa } from './PainelDaTarefa'
 import { TarefaNoKanban } from './TarefaNoKanban'
-import { usarKanban } from './usarKanban'
+import { usarAuto, usarKanban } from './usarKanban'
+import { ColunaAuto } from './ColunaAuto'
+import { DialogoRodarSozinha } from './DialogoRodarSozinha'
+import { FAIXA_DA_AUTO, ID_DA_COLUNA_AUTO, gradeComAuto, indiceDaAuto, itensPorTarefa, seloDoAuto } from './auto'
 import '../../estilos/kanban.css'
 
 // Kanban (página, 1.9.4): as tarefas do espaço desta janela, em colunas na largura toda. Agentes (`ork kanban`), o MCP
@@ -38,6 +41,17 @@ function lerRecolhidasDoEspaco(espacoId: string | undefined): Recolhidas {
     return lerRecolhidas(localStorage.getItem(chaveDoArmazenamento(espacoId)))
   } catch {
     return {}
+  }
+}
+
+/** A coluna Auto (virtual, 1.9.11) escondida neste espaço: preferência desta máquina. */
+const chaveDaAutoEscondida = (espacoId: string): string => `orkester.kanban.auto-escondida.${espacoId}`
+function lerAutoEscondida(espacoId: string | undefined): boolean {
+  if (!espacoId) return false
+  try {
+    return localStorage.getItem(chaveDaAutoEscondida(espacoId)) === '1'
+  } catch {
+    return false
   }
 }
 
@@ -80,6 +94,10 @@ export function Kanban() {
   const espacos = usarLoja((e) => e.espacos)
   const emOutras = usarLoja((e) => e.emOutrasJanelas)
   const { leitura, erro: erroDeLeitura, aplicar, reler } = usarKanban(espacoId)
+  const auto = usarAuto(espacoId)
+  // 1.9.11: a coluna Auto (esconder é por espaço, nesta máquina) e o "Rodar sozinha" aberto ao soltar uma tarefa nela
+  const [autoEscondida, setAutoEscondida] = useState(() => lerAutoEscondida(espacoId))
+  const [rodandoSozinha, setRodandoSozinha] = useState<number | null>(null)
   // F1: filtros e painel de cada espaço, guardados na memória da janela (voltar do Quadro ou de outro espaço os traz)
   const [filtro, setFiltro] = useState<FiltroDaPagina>(() => (espacoId ? lerEstadoDaPagina(espacoId).filtro : FILTRO_INICIAL))
   const [painel, setPainel] = useState<number | 'lixeira' | null>(() => (espacoId ? lerEstadoDaPagina(espacoId).painel : null))
@@ -107,6 +125,8 @@ export function Kanban() {
     setDesfazer(null)
     setEntregue(null)
     setEscolhendoCoordenador(false)
+    setAutoEscondida(lerAutoEscondida(espacoId))
+    setRodandoSozinha(null)
   }
   useEffect(() => {
     if (espacoId && espacoId === espacoDoEstado) gravarEstadoDaPagina(espacoId, { filtro, painel: typeof painel === 'number' ? painel : null })
@@ -286,6 +306,11 @@ export function Kanban() {
         return
       }
       const alvo = alvoSob(e.clientX, e.clientY, a.numero)
+      // soltar na coluna Auto (virtual) não move nada: abre o "Rodar sozinha"
+      if (alvo?.coluna === ID_DA_COLUNA_AUTO) {
+        setRodandoSozinha(a.numero)
+        return
+      }
       const coluna = alvo && colunas.find((c) => c.id === alvo.coluna)
       if (!alvo || !coluna) return
       const todas = coluna.todas.map((t) => t.numero)
@@ -393,6 +418,7 @@ export function Kanban() {
       { separador: true },
       { rotulo: 'Coordenador do espaço…', icone: UserCog, desligado: !podeEditar, acao: () => setEscolhendoCoordenador(true) },
       { separador: true },
+      { rotulo: autoEscondida ? 'Mostrar a coluna Auto' : 'Esconder a coluna Auto', icone: EyeOff, desligado: !auto.estado, acao: () => esconderAuto(!autoEscondida) },
       { rotulo: `Lixeira (${arquivo.lixeira.length})`, icone: Trash2, acao: () => setPainel('lixeira') }
     ]
     abrirMenu(x, y, itens)
@@ -519,6 +545,60 @@ export function Kanban() {
   const tarefaAberta = typeof painel === 'number' ? arquivo?.tarefas.find((t) => t.numero === painel) : undefined
   const arrastada = arrasto ? arquivo?.tarefas.find((t) => t.numero === arrasto.numero) : undefined
   const total = arquivo?.tarefas.length ?? 0
+  // ---------- coluna Auto e selos (1.9.11) ----------
+  const mostrarAuto = !!auto.estado && !autoEscondida
+  // a grade dá à Auto uma faixa fixa, igual vazia, cheia ou no arrasto: ela não alarga nem empurra as outras colunas
+  const gradeComAutoFixa = useMemo(() => {
+    if (!mostrarAuto) return undefined
+    const minimo = painel !== null ? 150 : 200
+    return gradeComAuto(colunas.map((c) => c.papel), minimo, FAIXA_DA_AUTO)
+  }, [mostrarAuto, painel, colunas])
+  // sem coluna de entrada, a Auto vai para a primeira posição (não some nem deixa faixa vazia na grade)
+  const posicaoDaAuto = indiceDaAuto(colunas.map((c) => c.papel))
+  const elementoAuto = (estadoAuto: NonNullable<typeof auto.estado>): ReactNode => (
+    <ColunaAuto
+      key={ID_DA_COLUNA_AUTO}
+      estado={estadoAuto}
+      podeEditar={podeEditar}
+      arrastando={!!arrasto}
+      alvo={arrasto?.alvo?.coluna === ID_DA_COLUNA_AUTO}
+      aberta={typeof painel === 'number' ? painel : null}
+      nomeDoCartao={nomeDoCartao}
+      aoAbrirTarefa={(n) => setPainel(n)}
+      aoMudarLimite={(v) => erroDoAuto(auto.limite(v))}
+      aoTirar={(n) => erroDoAuto(auto.tirar(n))}
+      aoDispensar={(id) => erroDoAuto(auto.dispensar(id))}
+      aoMenu={(x, y) => abrirMenu(x, y, [{ rotulo: 'Esconder a coluna Auto', icone: EyeOff, acao: () => esconderAuto(true) }])}
+    />
+  )
+  const colunaFinal = arquivo?.colunas.find((c) => c.final)?.id
+  const itemDaTarefa = useMemo(() => itensPorTarefa(auto.estado?.itens ?? []), [auto.estado])
+  const nomeDoCartao = useCallback((id: string): string | undefined => agentes.find((a) => a.id === id)?.nome, [agentes])
+  /** O selo "Auto · …" da tarefa (null = nenhum); o item vem junto para o "dispensar" do erro. */
+  const seloDe = useCallback(
+    (t: { numero: number; coluna: string }) => {
+      const item = itemDaTarefa.get(t.numero)
+      // no cartão da tarefa o chip já diz quem roda: o selo diz só o estado (sem "em <nome>")
+      const selo = seloDoAuto(item, undefined, t.coluna === colunaFinal)
+      return selo && item ? { selo, itemId: item.id } : null
+    },
+    [itemDaTarefa, colunaFinal]
+  )
+  const esconderAuto = (esconder: boolean): void => {
+    setAutoEscondida(esconder)
+    if (!espacoId) return
+    try {
+      if (esconder) localStorage.setItem(chaveDaAutoEscondida(espacoId), '1')
+      else localStorage.removeItem(chaveDaAutoEscondida(espacoId))
+    } catch {
+      // sem armazenamento: vale só nesta sessão
+    }
+  }
+  const erroDoAuto = async (f: Promise<{ ok: boolean; erro?: string }>): Promise<string | null> => {
+    const r = await f
+    return r.ok ? null : (r.erro ?? 'não deu')
+  }
+  const tarefaDoRodar = rodandoSozinha !== null ? arquivo?.tarefas.find((t) => t.numero === rodandoSozinha) : undefined
   const visiveis = colunas.reduce((n, c) => n + c.visiveis.length, 0)
 
   return (
@@ -693,10 +773,11 @@ export function Kanban() {
       )}
 
       <div className={`kanban-corpo ${painel !== null ? 'com-painel' : ''}`}>
-        <div className="kanban-colunas" style={{ '--kanban-n': colunas.length || 1 } as CSSProperties}>
-          {colunas.map((c) => (
+        <div className="kanban-colunas" style={{ '--kanban-n': (colunas.length + (mostrarAuto ? 1 : 0)) || 1, gridTemplateColumns: gradeComAutoFixa } as CSSProperties}>
+          {mostrarAuto && auto.estado && posicaoDaAuto === 0 && elementoAuto(auto.estado)}
+          {colunas.map((c, idx) => (
+            <Fragment key={c.id}>
             <Coluna
-              key={c.id}
               coluna={c}
               agentes={agentes}
               maestro={maestro}
@@ -719,7 +800,12 @@ export function Kanban() {
               buscando={buscando}
               aoAlternarPasta={alternarPasta}
               aoMenu={arquivo ? (x, y) => void abrirMenuDaColuna(c, x, y) : undefined}
+              seloDe={seloDe}
+              aoDispensar={(itemId) => void auto.dispensar(itemId)}
             />
+            {/* a coluna Auto (virtual) vem logo depois da de entrada (sem entrada, ela abre a grade) */}
+            {mostrarAuto && auto.estado && idx + 1 === posicaoDaAuto && elementoAuto(auto.estado)}
+            </Fragment>
           ))}
         </div>
         {tarefaAberta && arquivo && (
@@ -742,6 +828,17 @@ export function Kanban() {
         {painel === 'lixeira' && arquivo && <PainelDaLixeira arquivo={arquivo} podeEditar={podeEditar} aplicar={aplicar} esvaziar={() => void esvaziarLixeira()} fechar={() => setPainel(null)} />}
       </div>
 
+      {rodandoSozinha !== null && espacoId && (
+        <DialogoRodarSozinha
+          numero={rodandoSozinha}
+          titulo={tarefaDoRodar?.titulo ?? ''}
+          espacoId={espacoId}
+          funcoes={(funcoesGuardadas ?? []).map((f) => f.nome)}
+          aoRodar={(opcoes) => auto.rodar(rodandoSozinha, opcoes)}
+          aoFechar={() => setRodandoSozinha(null)}
+        />
+      )}
+
       {escolhendoCoordenador && (
         <DialogoCoordenador
           atual={coordenador}
@@ -760,6 +857,7 @@ export function Kanban() {
             aberta={false}
             arrastando={false}
             fantasma
+            selo={seloDe(arrastada)?.selo}
           />
         </div>
       )}

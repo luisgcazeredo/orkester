@@ -10,7 +10,8 @@ const dono = new Map<string, number>()
 /** Espaço com que cada janela nova começa. */
 const inicial = new Map<number, string | null>()
 
-type Fabrica = (espacoId: string | null, caixa?: Partial<Rectangle> & { maximizada?: boolean }) => BrowserWindow
+/** `semFoco` (1.9.11, Auto): a janela nasce sem tirar o foco de quem está usando o computador. */
+type Fabrica = (espacoId: string | null, caixa?: Partial<Rectangle> & { maximizada?: boolean }, semFoco?: boolean) => BrowserWindow
 
 let fabrica: Fabrica | null = null
 let listarIds: () => string[] = () => []
@@ -167,16 +168,17 @@ export function lembrarInicial(idConteudo: number, espacoId: string | null): voi
 }
 
 /** Janela nova: traz a que já mostra o espaço pedido, ou cria uma com ele (ou com o primeiro espaço livre). */
-export function abrirJanela(espacoId: string | null): BrowserWindow | null {
+export function abrirJanela(espacoId: string | null, opcoes?: { semFoco?: boolean }): BrowserWindow | null {
   if (espacoId) {
     const existente = dono.has(espacoId) ? janelaDe(dono.get(espacoId)!) : undefined
     if (existente) {
-      trazer(existente)
+      // o Auto (semFoco) nunca traz janela para a frente
+      if (!opcoes?.semFoco) trazer(existente)
       return existente
     }
   }
   const livre = espacoId ?? listarIds().find((id) => !dono.has(id)) ?? null
-  const janela = fabrica?.(livre) ?? null
+  const janela = fabrica?.(livre, undefined, opcoes?.semFoco) ?? null
   // já reservado para a janela nova: várias "Nova janela" seguidas não pegam o mesmo espaço
   if (janela && livre) {
     dono.set(livre, janela.webContents.id)

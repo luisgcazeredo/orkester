@@ -307,6 +307,7 @@ right corner) and on the **Agentes** page.
 - **Off screen** for more than 20 s: the card stops drawing and shows "fora da tela · o processo continua" (off
   screen, the process continues).
 - **Process ended**: "Processo encerrado (código N)." with **Abrir de novo**.
+- **The card's folder is gone**: if the folder no longer exists (or a network folder was not released), no process opens, not even a shell, so the agent is never started in another folder. The card shows "A pasta deste cartão não existe mais." (this card's folder no longer exists) with **Abrir de novo**, and its chip reads "encerrado".
 - **Clearing the context**: there is no button; an agent does it with `ork limpar <name>` (`/clear` in Claude,
   `/new` in Codex), or you type the client's own command in the terminal.
 
@@ -680,6 +681,8 @@ edit), **Comentários** (Ctrl+Enter sends) and **Apagar (vai para a lixeira)**.
 the live Claude or Codex agent with the function chosen in **Coordenador do espaço…**; without it open, the column
 refuses and nothing moves. Moving the task back to Demandas, or deleting it, undoes the delivery.
 
+**Task text**: short title, saying what changes; the description starts with what it is (the card shows that first sentence), then Why and Done when, one line each. Don't paste the whole brief: it is for the agent. The card shows the whole title (up to three lines) and the first sentence of the description; the panel shows the whole title and keeps line breaks in the description. A long comment is cut with **ver mais** (show more), and each comment shows how long ago it was posted ("há X"). Tags sit on the number line.
+
 **Rules**: delegating is yours alone. Agents work on the tasks through `ork kanban` (take, move, comment); an agent
 that is not the coordinator takes it to Revisão, and Feito belongs to you and the coordinator. Assigning only notifies the
 agent. The **#N** badge on the agent's card shows its task.
@@ -737,6 +740,82 @@ Feito does not become an endless list. It works for any space: folders come from
 - **Coordenador do espaço** (space coordinator, optional): in the Kanban's **⋯**. Choose the function that receives tasks dropped on the delegate column ("Com o Maestro"). **nenhum** (none) leaves the space without one: the column keeps its name and says "sem coordenador". Nothing else breaks.
 - An agent that receives a task does not become a coordinator. A third agent does not cancel someone else's delivery. Delivering is yours: from the page, from `ork kanban entregar` outside the app, or from MCP (`kanban_entregar`). Between agents, the pedido goes with `ork pedir --tarefa N`.
 - A new install starts as **Meu espaço** (my space), with no coordinator, four columns and an empty board that shows what to do.
+
+### The Auto column (1.9.11)
+
+[//]: # "shared/kanbanAuto.ts, main/kanbanAuto.ts, main/kanbanAutoVerbos.ts, main/confiancaClaude.ts, main/bandeja.ts, paginas/kanban/{ColunaAuto,DialogoRodarSozinha}.tsx. Plano: PLANEJAMENTO-1-9-11.md (§0, §2, §5, §6 e §7)"
+
+The **Auto** column runs tasks by itself. You drop a task on it, and the app opens an agent (Claude or Codex) and works
+the task while you do something else. It is the same kanban as always: no coordinator, no required role.
+
+- **The column is virtual.** It shows the tasks waiting in the queue and the ones running. A task stays in the column
+  it was in; the board's file does not change format. The column sits right after the entry column. With an empty
+  queue it is narrow, and its **⋯** menu can hide it for the space.
+- **Dropping a task on it** opens **Rodar sozinha** (run by itself), with:
+  - **Agent**: Claude or Codex; **role** (optional), **model**, **effort**.
+  - **Permission**, default **auto** (the CLI decides what is safe itself; what still asks for approval waits for you).
+    The other choices: the role's or preset's own permission (nothing changes), accept edits, and **sem perguntas**
+    (skip every permission prompt). "Sem perguntas" only exists for a new floor, and shows a red warning.
+  - **Where**: a **new floor** (a folder of its own, on a branch of its own, so it cannot touch the space's files) or the
+    **space's folder**. A new floor needs the folder to be a git repository; the option only appears where it is.
+  - **Dúvidas vão para** (questions go to): **you** (the default) or an agent with a role (see *Questions* below).
+- **Trust for new floors (Claude only).** A floor is a git worktree, and Claude asks about the **root of the repository**,
+  not about the floor. So, when the space's folder is in a git repository and Claude does not trust it yet, the form
+  offers **Confiar no repositório deste espaço (<root>)**: same as answering Yes in Claude, it adds one line to
+  `~/.claude.json` (that entry only; nothing else in the file is touched) and only when you click. Without it, a Claude on
+  a new floor stops at its own trust question, and the task waits for you. Already trusted: the form says so. No git: no
+  box (and no new floor). **Codex** does not get this: on a new floor it asks its question, and the task shows
+  **waiting for you** until you answer.
+- **The queue.**
+  - The **limit** (1 to 4, default 1) is for the whole PC, not for each space. You change it at the top of the column.
+  - The same task never enters twice.
+  - A queued item that has not started yet has a **×** that takes it out.
+  - Finished items (done, error, cancelled) are kept, up to the last 40, under **recentes** (recent), collapsed.
+  - Each item shows a label: **queued**, **running in** (the card it runs in), **waiting for you**, **error** (with the
+    reason; you can dismiss it) or **delivered**.
+  - **Waiting for you does not hold a slot:** while an item waits for an answer from you (a prompt or a question), the next one in the queue starts. When you answer, it counts again and may go over the limit for a while; nothing is closed because of it, and the queue only moves again when usage drops below the limit.
+  - **An error gives the task back:** if the terminal closes, the agent fails to open or the app restarts, the task goes back to the column it came from, with a comment about the error. The floor the Auto created is deleted only if it is empty (no changes and no commits; the branch goes with `-d`, never forced); with work inside, it stays and the comment says where. If Windows still holds that empty floor's folder, the app tries again after 5 s, 15 s, 45 s and 2 min, and comments only the result; it never forces the deletion.
+- **What the agent receives** (when its turn comes). The app checks everything first: the task still exists and is
+  still open, nobody is working on it, and the chosen role exists. Only then it creates the new floor (if chosen),
+  opens the agent on a card of the board, and sends the request. The request holds the task's title and description,
+  its last five comments, the folder it works in, and these rules:
+  - work only in that folder, and finish the task end to end, running the project's checks;
+  - files outside git (such as `.env`) did not come along, and must not be copied or searched for;
+  - no push and no pull request; do not touch other tasks; do not move anything to Feito;
+  - when done, or if stuck, `ork entregar` with what changed, where, and what to check.
+
+  The task moves to **Fazendo** (or to the work column) as the agent takes it.
+- **How it ends.**
+  - `ork entregar` → the delivery becomes a comment on the task (long deliveries go to a file, and the comment says
+    where), and the task moves to **Revisão**. It never goes to Feito by itself.
+  - The agent stops without delivering → the task still moves to **Revisão**, with a comment saying it stopped.
+  - The terminal closes before the end → the item shows an **error**.
+  - The app crashes or restarts while a task runs → the item shows an **error**, and it **never runs again by itself**.
+    To run it again, drop it on the Auto column again.
+  - The board has no review column → the task stays where it was, with a comment and a note saying so.
+- **Questions.**
+  - **Permission prompts of the CLI never go to an agent.** An agent cannot press approve keys on the Auto's card
+    (`ork teclas` is refused there). A prompt makes the task **waiting for you**, and it goes on after you answer.
+  - **Work questions** go to the place you chose in **Dúvidas vão para**. Chosen a role, the app links the Auto's
+    agent to the first open agent with that role on the same floor (or opens one, if none is open). It is told to
+    decide only what is technical and reversible (how, where, which of two equivalent paths), and to send back to you
+    anything about the product, money, external accounts or access, deleting what is not the task, push or
+    publishing, or whatever it is not sure of. Each decision it makes is recorded as a comment on the task, for you to
+    review.
+  - If the decider does not answer in 10 minutes, or sends the question back, the task shows **waiting for you**.
+  - The decider the Auto opened closes with the last item that uses it. One that was already open is never closed.
+  - An agent that cannot decide sends `ork entregar --duvida "the question"`: the question becomes a comment, and the
+    task stays where it is with the **waiting for you (question)** label, and its slot is freed for the next one in the queue.
+- **Who does what.** Only you put a task in the queue, take it out, and change the limit. Agents can read the queue
+  (`ork kanban auto`) and nothing more. The Auto's cards are protected from agents: an agent that asks to press
+  approve keys on another's card is refused.
+- **Deleting.** A task that is running in the Auto cannot be deleted; close its agent first. A task that is only in the
+  queue leaves the queue with it.
+- **The tray.** While there is a queued or running task, the app stays in the tray even with every window closed. The
+  tray balloon says how many tasks are ready for review. When the app starts a task with no window open, it opens the
+  space's window **without taking focus**, and the new card appears on its floor while you stay where you were.
+- **Commands and tools**: `ork kanban auto` and the MCP tools `kanban_auto`, `kanban_auto_rodar`, `kanban_auto_tirar` and
+  `kanban_auto_limite` are in [`ork.md`](ork.md#kanban) and [`mcp.md`](mcp.md#tools).
 
 ## The Fluxos page
 

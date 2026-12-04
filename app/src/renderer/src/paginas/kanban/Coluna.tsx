@@ -4,6 +4,7 @@ import type { AgenteDoKanban, Tarefa } from '../../../../shared/kanban'
 import { DEMANDAS_VAZIA, textoDoCoordenador, type ColunaNaTela, type MaestroDaLeitura } from './filtros'
 import { agruparEmPastas, estaRecolhida, mesmaPasta, pastaAtual, type Recolhidas } from './pastas'
 import { TarefaNoKanban } from './TarefaNoKanban'
+import type { Selo } from './auto'
 
 // Uma coluna: cabeçalho com nome e contagem (duplo clique renomeia), as tarefas que passam nos filtros e, durante um
 // arrasto que passa por ela, a vaga onde a tarefa vai cair. A coluna de entrada (Demandas) tem no topo o campo
@@ -44,6 +45,9 @@ interface Props {
   aoAlternarPasta: (colunaId: string, pasta: string, recolher: boolean) => void
   /** 1.9.7: o menu ⋯ da coluna (organizar em pastas por versão ou etiquetas, e o automático na coluna final). */
   aoMenu?: (x: number, y: number) => void
+  /** 1.9.11: o selo "Auto · …" da tarefa (e o item, para dispensar o erro); null = sem selo. */
+  seloDe?: (t: Tarefa) => { selo: Selo; itemId: string } | null
+  aoDispensar?: (itemId: string) => void
 }
 
 function CampoDeDemanda({ aoCriar, aoFechar }: { aoCriar: (titulo: string) => Promise<string | null>; aoFechar: () => void }) {
@@ -112,6 +116,7 @@ export function Coluna(p: Props) {
   let restantes = 0
   const desenhar = (t: Tarefa) => {
     const indice = t.numero === arrastada ? -1 : restantes++
+    const doAuto = p.seloDe?.(t) ?? null
     return (
       <Fragment key={t.numero}>
         {vaga !== null && indice === vaga && <div className="kanban-vaga" aria-hidden />}
@@ -119,10 +124,13 @@ export function Coluna(p: Props) {
           tarefa={t}
           agentes={agentes}
           naFila={p.naFila}
+          final={coluna.final}
           aberta={aberta === t.numero}
           arrastando={arrastada === t.numero}
           aoApertar={aoApertar}
           aoAbrir={aoAbrir}
+          selo={doAuto?.selo}
+          aoDispensar={doAuto?.selo.dispensavel && p.aoDispensar ? () => p.aoDispensar!(doAuto.itemId) : undefined}
         />
       </Fragment>
     )

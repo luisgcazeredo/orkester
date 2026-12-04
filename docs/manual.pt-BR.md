@@ -296,6 +296,7 @@ inferior direito) e na página **Agentes**.
 - **Zoom**: o terminal acompanha o zoom do quadro (nítido até 200%). Não há zoom só do terminal.
 - **Fora da tela** há mais de 20 s: o cartão para de desenhar e mostra "fora da tela · o processo continua".
 - **Processo terminou**: "Processo encerrado (código N)." com **Abrir de novo**.
+- **A pasta do cartão sumiu**: se a pasta não existe mais (ou uma pasta de rede não foi liberada), nenhum processo abre, nem o shell, então o agente nunca roda em outra pasta. O cartão mostra "A pasta deste cartão não existe mais." com **Abrir de novo**, e o chip diz "encerrado".
 - **Zerar o contexto**: não há botão; um agente faz isso com `ork limpar <nome>` (`/clear` no Claude, `/new` no
   Codex), ou você digita o comando do próprio cliente no terminal.
 
@@ -651,6 +652,8 @@ na criação vai só o título: as etiquetas entram depois, no painel), descriç
 agente Claude ou Codex vivo com a função escolhida em **Coordenador do espaço…**; sem ele aberto, a coluna recusa e
 nada se move. Voltar a tarefa a Demandas, ou apagá-la, desfaz a entrega.
 
+**Texto da tarefa**: título curto, no que muda; a descrição começa pelo que é (é a 1ª frase que o cartão mostra), depois Por quê e Pronto quando, uma linha cada. O cartão mostra o título inteiro (até três linhas) e a 1ª frase da descrição; o painel mostra o título inteiro e mantém as quebras de linha da descrição. Comentário longo é cortado com **ver mais**, e cada comentário mostra há quanto tempo foi postado ("há X"). As etiquetas ficam na linha do número. Não cole o brief inteiro: ele é para o agente.
+
 **Regras**: delegar é só seu. Agentes trabalham nas tarefas pelo `ork kanban` (pegar, mover, comentar); um agente
 que não é o coordenador leva para Revisão, e Feito é seu e do coordenador. Atribuir só avisa o agente. O selo **#N** no
 cartão do agente mostra a tarefa dele.
@@ -705,6 +708,85 @@ virar uma lista sem fim. Serve para qualquer espaço: as pastas vêm das **etiqu
 - **Coordenador do espaço** (opcional): no **⋯** do Kanban. Escolha a função que recebe as tarefas soltas na coluna de delegar ("Com o Maestro"). **nenhum** deixa o espaço sem coordenador: a coluna mantém o nome e diz "sem coordenador". Nada mais quebra.
 - Agente que recebe uma tarefa não vira coordenador. Terceiro agente não cancela a entrega alheia. Entregar é só do usuário: pela página, por `ork kanban entregar` de fora do app, ou pelo MCP (`kanban_entregar`). Entre agentes, o pedido vai com `ork pedir --tarefa N`.
 - Instalação nova começa como **Meu espaço**, sem coordenador, com quatro colunas e um quadro vazio que mostra o que fazer.
+
+### A coluna Auto (1.9.11)
+
+[//]: # "shared/kanbanAuto.ts, main/kanbanAuto.ts, main/kanbanAutoVerbos.ts, main/confiancaClaude.ts, main/bandeja.ts, paginas/kanban/{ColunaAuto,DialogoRodarSozinha}.tsx. Plano: PLANEJAMENTO-1-9-11.md (§0, §2, §5, §6 e §7)"
+
+A coluna **Auto** roda tarefas sozinha. Você solta uma tarefa nela, e o app abre um agente (Claude ou Codex) e trabalha
+na tarefa enquanto você faz outra coisa. É o mesmo Kanban de sempre: sem coordenador e sem função obrigatória.
+
+- **A coluna é virtual.** Ela mostra as tarefas esperando na fila e as que estão rodando. A tarefa continua na coluna
+  em que estava; o arquivo do quadro não muda de formato. A coluna fica logo depois da coluna de entrada. Com a fila
+  vazia, ela fica estreita, e o menu **⋯** dela pode escondê-la neste espaço.
+- **Soltar uma tarefa nela** abre **Rodar sozinha**, com:
+  - **Agente**: Claude ou Codex; **função** (opcional), **modelo**, **esforço**.
+  - **Permissão**, padrão **auto** (a própria CLI decide o que é seguro; o que ainda pedir aprovação espera você). As
+    outras opções: a permissão da função ou do preset (nada muda), aceitar edições, e **sem perguntas** (pula todas as
+    permissões). "Sem perguntas" só existe no andar novo, e aparece com um aviso vermelho.
+  - **Onde**: um **andar novo** (uma pasta própria, num ramo próprio, que não mexe nos arquivos do espaço) ou a **pasta
+    do espaço**. Andar novo exige que a pasta seja um repositório git; a opção só aparece onde ela é.
+  - **Dúvidas vão para**: **você** (o padrão) ou um agente com uma função (veja *Dúvidas* abaixo).
+- **Confiança do repositório (só Claude).** O andar é um worktree do git, e o Claude pergunta pela **raiz do repositório**,
+  não pelo andar. Por isso, quando a pasta do espaço está num repositório git que o Claude ainda não confia, o
+  formulário oferece **Confiar no repositório deste espaço (<raiz>)**: igual a responder Sim no Claude, grava uma linha
+  no `~/.claude.json` (só essa entrada; o resto do arquivo não é tocado), e só quando você clica. Sem isso, um Claude no
+  andar novo para na pergunta de confiança dele, e a tarefa espera você. Já confiável: o formulário avisa. Sem git: a
+  caixa não aparece (e não há andar novo). O **Codex** não tem isso: no andar novo ele faz a pergunta dele, e a tarefa
+  mostra **espera você** até você responder.
+- **A fila.**
+  - O **limite** (de 1 a 4, padrão 1) vale para o PC inteiro, não para cada espaço. Você o muda no topo da coluna.
+  - A mesma tarefa nunca entra duas vezes.
+  - Um item da fila que ainda não começou tem um **×** que o tira da fila.
+  - Os terminados (feito, erro, cancelado) ficam guardados, até os 40 últimos, em **recentes**, recolhidos.
+  - Cada item mostra um selo: **na fila**, **rodando em** (o cartão em que roda), **espera você**, **erro** (com o
+    motivo; dá para dispensar) ou **entregou**.
+  - **Espera você não ocupa vaga:** enquanto um item espera uma resposta sua (pergunta ou dúvida), a próxima da fila
+    começa. Quando você responde, ele volta a contar e pode passar do limite por um tempo; nada é fechado por isso, e
+    a fila só anda de novo quando o uso cair abaixo do limite.
+  - **Erro devolve a tarefa:** se o terminal fecha, o agente não abre ou o app reinicia, a tarefa volta para a coluna de
+    onde saiu, com um comentário do erro. O andar que o Auto criou é apagado só se estiver vazio (sem mudança e sem
+    commit; o ramo sai com `-d`, nunca forçado); com trabalho dentro, ele fica e o comentário diz onde. Se o Windows ainda segura a pasta desse andar vazio, o app tenta de novo depois de 5 s, 15 s, 45 s e 2 min, e comenta só o resultado; nunca força a exclusão.
+- **O que o agente recebe** (quando chega a vez). O app confere tudo antes: a tarefa ainda existe e está aberta, ninguém
+  trabalha nela, e a função escolhida existe. Só então cria o andar novo (se escolhido), abre o agente num cartão do
+  quadro e manda o pedido. O pedido traz o título e a descrição da tarefa, os cinco últimos comentários, a pasta em que
+  ele trabalha, e estas regras:
+  - trabalhar só nessa pasta, e terminar a tarefa de ponta a ponta, rodando as verificações do projeto;
+  - arquivos fora do git (como `.env`) não vieram, e não devem ser copiados nem procurados;
+  - sem push e sem pull request; não mexer em outras tarefas; não mover nada para Feito;
+  - ao terminar, ou se travar: `ork entregar` com o que mudou, onde, e o que conferir.
+
+  A tarefa vai para **Fazendo** (ou para a coluna de trabalho) quando o agente a pega.
+- **Como termina.**
+  - `ork entregar` → a entrega vira comentário na tarefa (entrega longa vai para um arquivo, e o comentário diz onde),
+    e a tarefa vai para **Revisão**. Nunca vai para Feito sozinha.
+  - O agente para sem entregar → a tarefa vai mesmo assim para **Revisão**, com um comentário dizendo que ele parou.
+  - O terminal fecha antes do fim → o item mostra um **erro**.
+  - O app cai ou reinicia com uma tarefa rodando → o item mostra um **erro**, e ele **nunca roda sozinho de novo**.
+    Para rodar outra vez, solte de novo na coluna Auto.
+  - O quadro não tem coluna de revisão → a tarefa fica onde estava, com um comentário e um aviso.
+- **Perguntas.**
+  - **Pedido de permissão da CLI nunca vai para agente.** Um agente não aperta tecla de aprovação no cartão do Auto
+    (`ork teclas` é recusado ali). O pedido deixa a tarefa **esperando você**, e ela segue depois da sua resposta.
+  - **Dúvidas de trabalho** vão para quem você escolheu em **Dúvidas vão para**. Com uma função escolhida, o app liga o
+    agente do Auto ao primeiro agente aberto com essa função no mesmo andar (ou abre um, se nenhum estiver aberto). Ele
+    recebe a orientação de decidir só o que é técnico e dá para desfazer (como fazer, onde pôr, qual de dois caminhos
+    equivalentes), e de devolver a você o que é de produto, dinheiro, conta ou acesso externo, apagar o que não é da
+    tarefa, push ou publicação, e o que não tiver certeza. Cada decisão dele vira um comentário na tarefa, para você
+    revisar.
+  - Se ele não responder em 10 minutos, ou devolver a pergunta, a tarefa mostra **espera você**.
+  - O decisor que o Auto abriu fecha junto com o último item que o usa. Um que já estava aberto nunca é fechado.
+  - Um agente que não consegue decidir manda `ork entregar --duvida "a pergunta"`: a pergunta vira comentário, e a
+    tarefa fica onde está, com o selo de dúvida (espera você), e a vaga fica livre para a próxima da fila.
+- **Quem faz o quê.** Só você põe tarefa na fila, tira e muda o limite. Agentes só leem a fila (`ork kanban auto`).
+- **Apagar.** Uma tarefa rodando no Auto não pode ser apagada: feche o agente antes. Uma que só está na fila sai da
+  fila junto.
+- **A bandeja.** Enquanto houver tarefa na fila ou rodando, o app fica na bandeja mesmo com todas as janelas fechadas.
+  O balão da bandeja diz quantas tarefas estão prontas para revisão. Quando o app começa uma tarefa sem janela aberta,
+  abre a janela do espaço **sem roubar o foco**: o cartão novo aparece no andar dele, e você continua onde estava.
+- **Comandos e ferramentas**: `ork kanban auto` e as ferramentas MCP `kanban_auto`, `kanban_auto_rodar`,
+  `kanban_auto_tirar` e `kanban_auto_limite` estão em [`ork.pt-BR.md`](ork.pt-BR.md#kanban) e
+  [`mcp.pt-BR.md`](mcp.pt-BR.md#ferramentas).
 
 ## Página Fluxos
 
