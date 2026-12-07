@@ -639,14 +639,7 @@ cartão**.
 **Colunas**: duplo clique no nome renomeia. Em Demandas, **+ Demanda** abre um campo que fica aberto para a
 próxima. A coluna de delegar mostra quem é o coordenador e se está livre, ou "sem coordenador" (ou "<função> não está aberto").
 
-**Tarefa**: número, título, etiquetas, comentários e um chip por agente trabalhando nela (com a situação). Clique
-abre o **painel** à direita: título editável, coluna, **Entregar a…** (qualquer agente Claude ou Codex aberto; **Retirar** desfaz), **Trabalhando nela**
-(Ir ao cartão, tirar, **+ pôr um agente**, que avisa a caixa dele), etiquetas (até 8, de até 24 letras; dá para
-digitar várias de uma vez separadas por vírgula, `cliente-a, 1.9.7`, e Enter; repetida entra uma vez só, a mais
-longa é cortada em 24 e a que passa de 8 fica de fora, e o aviso diz qual; o campo sugere as etiquetas em uso no
-espaço;
-na criação vai só o título: as etiquetas entram depois, no painel), descrição em Markdown
-(lápis para editar), **Comentários** (Ctrl+Enter envia) e **Apagar (vai para a lixeira)**.
+**Tarefa**: número, título, etiquetas, comentários, um chip por agente trabalhando nela (com a situação) e, desde a 1.9.12, a linha **Agora** e o tempo na coluna (veja Ler o cartão, logo abaixo). Clique abre o **painel** à direita, em três blocos: **Entender** (o `#N`, o tempo na coluna, o título editável, a descrição em Markdown, com o lápis para editar, e a caixa **Agora**); **Agir** (**Entregar a…** (qualquer agente Claude ou Codex aberto; **Retirar** desfaz), **Coluna**, **Trabalhando nela** (Ir ao cartão, tirar, **+ pôr um agente**, que avisa a caixa dele) e **Comentários** (Ctrl+Enter envia)); e **Histórico**, recolhido toda vez que você abre a tarefa: os comentários anteriores, **Trabalhou nela** (os agentes que já passaram por ela; os abertos ficam em Trabalhando nela), as etiquetas (até 8, de até 24 letras; dá para digitar várias de uma vez separadas por vírgula, `cliente-a, 1.9.7`, e Enter; repetida entra uma vez só, a mais longa é cortada em 24 e a que passa de 8 fica de fora, e o aviso diz qual; o campo sugere as etiquetas em uso no espaço; na criação vai só o título, e as etiquetas entram depois, no painel), a pasta e quem criou. **Apagar (vai para a lixeira)** fica no fim do painel, fora do Histórico.
 
 **Arrastar**: leve a tarefa entre colunas (Esc cancela). **Soltar na coluna de delegar = entregar ao coordenador**: ele recebe o pedido na caixa dele. O coordenador é o
 agente Claude ou Codex vivo com a função escolhida em **Coordenador do espaço…**; sem ele aberto, a coluna recusa e
@@ -663,6 +656,27 @@ cartão do agente mostra a tarefa dele.
 **Lixeira**: **Restaurar** (volta à coluna de onde saiu; o que estava na coluna de delegar volta para Demandas; nunca com entrega) e **Esvaziar a lixeira**.
 
 Limites: 500 tarefas, título 120 caracteres, descrição 8 KB, 12 colunas, lixeira de 50.
+
+### Ler o cartão (1.9.12)
+
+[//]: # "paginas/kanban/{resumo,TarefaNoKanban,PainelDaTarefa,PaginaKanban,Coluna}.tsx, shared/linksDoTexto.ts, shared/markdown.ts (links: kanban), main/kanban.ts e main/caminhoDoKanban.ts (abrir caminho). Plano: PLANEJAMENTO-1-9-12.md (§0, §2 e §5)"
+
+**Agora**: o cartão mostra, numa linha, a 1ª frase do **último comentário** (`Agora: …`), para saber em que pé está sem abrir a tarefa. No painel, a caixa **Agora** traz o comentário inteiro, com **ver mais**. Sem comentário, não aparece. Não aparece na coluna final nem no modo compacto.
+
+**Tempo na coluna**: o cartão diz há quanto tempo a tarefa está na coluna (`em Revisão há 2 d`). Tarefa movida desde a 1.9.12 conta da entrada na coluna. Tarefa de antes não guarda essa data: conta da última mudança e aparece como `há pelo menos 3 d`, porque ela está ali pelo menos desde então. A coluna final (Feito) não mostra tempo. O topo do painel mostra o mesmo tempo.
+
+**Limite de tempo da coluna**: no **⋯** da coluna, **Limite de tempo** escolhe **Sem limite**, **4 horas**, **1 dia**, **2 dias** ou **1 semana**. Todas começam sem limite. Passado o limite, o tempo do cartão fica âmbar (`passou do limite da coluna`) e o cartão ganha uma borda fina (no compacto, o tempo curto: `⚠ 3 d`); sem limite, não há cor. O limite é seu: nenhum comando do `ork` nem ferramenta do MCP muda, e o agente não tem como pôr um. A coluna final não tem limite. Vale para todas as janelas do espaço.
+
+**Cartões detalhados ou compactos**: no **⋯** do Kanban, **Cartões** › **Detalhados** (o padrão) ou **Compactos (número e título)**. A escolha vale para este espaço, nesta máquina, e continua depois de fechar o app. No compacto, o cartão é o número, o título (até três linhas) e a contagem de comentários 💬, mais o que pede ação: o agente numa pergunta (`espera resposta`), o selo do Auto e a borda do limite; quem passou do limite mostra o tempo curto (`⚠ 3 d`). A coluna final é sempre compacta, mas mostra os agentes abertos e a entrega; só os fechados somem.
+
+**Links**: na descrição e nos comentários, estes viram link:
+
+- `http://` e `https://` abrem no navegador. Outros esquemas (`mailto:`, `file:`) ficam texto.
+- **Um `.md`** dentro da pasta do espaço abre no **Leitor**. Vale o caminho relativo à pasta do espaço (`.contexto/nota.md`, `./x.md`, `docs/a.md`) ou um absoluto que esteja dentro dela, ou dentro da pasta da entrega do Auto (`~/.orkester/auto/`).
+- **Outro arquivo ou pasta** dentro desses lugares: só **Mostrar na pasta**, que abre o Explorador com o item selecionado. Nunca abre nem executa o arquivo.
+- **Fora** da pasta do espaço (caminho absoluto de outro lugar, `..` que escapa, caminho de rede `\servidor`): vira link, e o clique mostra `Esse caminho (…) está fora da pasta do espaço.`, sem abrir nada. Esquemas como `mailto:` e `file:` ficam texto.
+- **Não existe**: o link aparece; ao clicar, logo abaixo do link clicado aparece `Não achei … na pasta do espaço.`, sem trocar de página.
+- **Nome com espaço**: escreva entre crases, por exemplo `` `docs/meu arquivo.md` ``.
 
 ### Pastas e Organizar
 

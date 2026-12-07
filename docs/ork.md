@@ -275,6 +275,10 @@ with a version label (`1.9.7`, `v2.0`) goes into that version's folder on its ow
 Organizing many tasks at once (by version or by label) belongs to the user, through the column's ⋯ menu on the Kanban
 page: there is no `ork` verb or MCP tool for it.
 
+**Warning on create and edit (1.9.12).** It does not block: the task is created (or edited) anyway. If the description comes empty or is only a path, or the title goes past 80 letters, the reply has `Aviso: …` lines (the text is in Portuguese) after the first line (`#7 criada em "Fazendo".`), which does not change. Adjust with `ork kanban editar`. Editing only the tag does not warn.
+
+**Column time limit (1.9.12).** How long a task may stay in a column before it turns amber is set only by the user, in the column's ⋯ on the Kanban page: there is no `ork` command and no MCP tool for it.
+
 The `--arquivo` file may carry a UTF-8 BOM (Windows PowerShell's `Set-Content -Encoding utf8` writes one): `ork` strips it when reading, in every command.
 
 ## Flows

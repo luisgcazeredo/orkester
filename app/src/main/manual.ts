@@ -292,6 +292,8 @@ ork kanban pasta 12 "1.9.7"              # põe a tarefa numa pasta (sem o nome,
   (quando estiver livre). Não é pedido de trabalho: quem pede trabalho continua sendo o \`ork pedir\`.
 - Só o kanban do **seu** espaço; quem trabalha é agente Claude ou Codex (shell não pega tarefa).
 - **Título e descrição:** o título diz o que muda, em até ~60 letras, sem código interno, versão ou nome de quem faz. A descrição começa pelo que é (é a 1ª frase que o cartão mostra), depois \`Por quê:\` e \`Pronto quando:\`, uma linha cada. Não cole o brief inteiro: ele é para o agente, e a descrição é para quem olha o quadro. \`--arquivo\` serve para descrição longa escrita para pessoas; detalhe grande vai num arquivo do projeto, e a tarefa cita o caminho.
+- **Aviso, não bloqueio:** ao criar ou editar, se a descrição vier vazia ou for só um caminho, ou se o título passar de 80 letras, a resposta traz linhas \`Aviso: …\` depois da primeira (\`#7 criada em "Fazendo".\`). A tarefa já foi criada; ajuste com \`ork kanban editar\`. Editar só a etiqueta não avisa.
+- **Links na página:** caminho (\`.contexto/x.md\`, \`docs\\a.md\`, ou um absoluto da pasta do espaço) e endereço http(s) na descrição e nos comentários viram link. \`.md\` abre no Leitor; outro arquivo ou pasta só é mostrado na pasta (nunca abre nem roda); fora da pasta do espaço, não vale. Nome com espaço só entre crases.
 - **A coluna Auto** (tarefas que rodam sozinhas, uma fila para a máquina inteira): \`ork kanban auto\` mostra o limite,
   o que está na fila e o que roda. **Você só vê:** pôr na fila abre um agente, e isso é do usuário (\`ork kanban auto rodar <n>\`,
   \`tirar <n>\` e \`limite <1 a 4>\` são dele, pela página, pelo MCP ou pelo \`ork\` dele). Apagar uma tarefa que está rodando

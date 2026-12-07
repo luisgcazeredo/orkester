@@ -3,13 +3,17 @@
 //
 // Dono dos dados = processo principal, não a janela (diferente do quadro): ler → aplicar → gravar é síncrono aqui,
 // então dois agentes mexendo juntos não se atropelam e o MCP mexe num espaço sem janela aberta.
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import { readFileSync } from 'node:fs'
 import * as kanbanAuto from './kanbanAuto'
 import { QUEM_DO_AUTO } from './kanbanAuto'
 import { depoisDeApagar, filaSegura, moverPeloAutoCom, recusaAoApagar, type ResultadoDoMoverPeloAuto } from './kanbanAutoVerbos'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CANAIS_KANBAN } from '../shared/api'
+import { CANAIS_KANBAN, type ResultadoDoCaminho } from '../shared/api'
+import { respostaComAvisos } from './avisoDoKanban'
+import { destinoDoCaminho } from './caminhoDoKanban'
+import { concederArquivo } from './leitor'
 import {
   acaoDoKanban,
   aplicarOperacao,
@@ -44,7 +48,7 @@ import {
   type Tarefa,
   type TarefaDoAgente
 } from '../shared/kanban'
-import { coordenadorDoEspaco, gravarCoordenador, gravarJsonAtomico, idsDosEspacos, PASTA_DADOS } from './dados'
+import { coordenadorDoEspaco, gravarCoordenador, gravarJsonAtomico, idsDosEspacos, lerEspacoSalvo, PASTA_DADOS } from './dados'
 import { emitir } from './eventosDeAutomacao'
 import { caixa, situacaoNaTela } from './espera'
 import { avisarTodas, exigirDono } from './janelas'
@@ -409,7 +413,31 @@ export function definirCoordenador(espacoId: string, pedida: unknown): { ok: tru
   }
 }
 
+/**
+ * (1.9.12) Clique num caminho do texto da tarefa. O renderer só manda o texto; aqui se resolve (`destinoDoCaminho`:
+ * dentro da pasta do espaço ou de ~/.orkester/auto/, pelo caminho real, sem .., UNC, file: nem link para fora).
+ * .md existente → concede ao Leitor; o resto → só REVELA na pasta (`showItemInFolder`: nunca abre nem executa).
+ */
+export function abrirCaminhoDoKanban(espacoId: string, texto: unknown): ResultadoDoCaminho {
+  const d = destinoDoCaminho(texto, { espaco: lerEspacoSalvo(espacoId)?.pasta, auto: join(PASTA_DADOS, 'auto'), casa: homedir() })
+  if (!d.ok) return { ok: false, erro: d.erro }
+  if (d.acao === 'mostrar') {
+    shell.showItemInFolder(d.caminho)
+    return { ok: true, acao: 'mostrar' }
+  }
+  const concessao = concederArquivo(d.caminho)
+  return 'erro' in concessao ? { ok: false, erro: concessao.erro } : { ok: true, acao: 'leitor', de: concessao.caminho }
+}
+
 export function registrarKanban(): void {
+  ipcMain.handle(CANAIS_KANBAN.abrirCaminho, (evento, espacoId: unknown, caminho: unknown): ResultadoDoCaminho => {
+    try {
+      exigirDono(evento, String(espacoId))
+      return abrirCaminhoDoKanban(String(espacoId), caminho)
+    } catch (e) {
+      return { ok: false, erro: e instanceof Error ? e.message : String(e) }
+    }
+  })
   ipcMain.handle(CANAIS_KANBAN.ler, (_evento, espacoId: unknown): Promise<LeituraDoKanban> => lerKanban(String(espacoId)))
   ipcMain.handle(CANAIS_KANBAN.coordenador, (evento, espacoId: unknown, funcao: unknown) => {
     try {
@@ -453,7 +481,10 @@ export async function rodarKanban(
     if (resto[0]) return textoDaTarefa(kanban, resto[0], agentes)
     return textoDoKanban(kanban, agentes, { coluna: opcaoTexto(opcoes.coluna), para: opcaoTexto(opcoes.para), etiqueta: opcaoTexto(opcoes.etiqueta) }, por.id)
   }
-  const r = aplicarNoKanban(espacoId, operacaoDoComando(acao, resto, opcoes, texto), por)
+  const op = operacaoDoComando(acao, resto, opcoes, texto)
+  const r = aplicarNoKanban(espacoId, op, por)
   if (!r.ok) throw new Error(r.erro)
-  return r.avisados?.length ? `${r.texto} Na caixa de: ${r.avisados.map((n) => `"${n}"`).join(', ')}.` : r.texto
+  const resposta = r.avisados?.length ? `${r.texto} Na caixa de: ${r.avisados.map((n) => `"${n}"`).join(', ')}.` : r.texto
+  // (1.9.12, M6) o aviso do texto (só criar e editar; não bloqueia): `avisoDoKanban.ts`
+  return respostaComAvisos(resposta, op)
 }

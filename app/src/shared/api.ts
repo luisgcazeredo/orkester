@@ -706,7 +706,18 @@ export interface ApiKanban {
    * duas). Tirar o coordenador não apaga a coluna. Só no espaço da própria janela.
    */
   coordenador(espacoId: string, funcao: string | null): Promise<{ ok: true; texto: string } | { ok: false; erro: string }>
+  /**
+   * (1.9.12) Clique num caminho do texto da tarefa. O renderer só manda o texto; o principal resolve na pasta do espaço
+   * (ou em ~/.orkester/auto/), faz o realpath e confere que está dentro, sem `..` que escape, UNC, `file:` nem link
+   * simbólico para fora. .md existente → `leitor` (já concedido; o painel chama `pedirEIr({ de })`); qualquer outro
+   * caminho (arquivo ou pasta) → `mostrar` (o principal já revelou na pasta com `shell.showItemInFolder`; nunca abre
+   * nem executa). Recusa (inexistente, fora da pasta, espaço sem pasta) → a frase pronta para o painel.
+   */
+  abrirCaminho(espacoId: string, caminho: string): Promise<ResultadoDoCaminho>
 }
+
+/** Resposta do `ApiKanban.abrirCaminho`. */
+export type ResultadoDoCaminho = { ok: true; acao: 'leitor'; de: string } | { ok: true; acao: 'mostrar' } | { ok: false; erro: string }
 
 /**
  * Coluna Auto do Kanban (1.9.11, ver shared/kanbanAuto.ts). A fila é uma só no app (limite de 1 a 4 para a máquina
@@ -1089,7 +1100,8 @@ export const CANAIS_TEMAS = {
 export const CANAIS_KANBAN = {
   ler: 'kanban:ler',
   aplicar: 'kanban:aplicar',
-  coordenador: 'espacos:coordenador'
+  coordenador: 'espacos:coordenador',
+  abrirCaminho: 'kanban:abrir-caminho'
 } as const
 
 /** Coluna Auto do Kanban (1.9.11). */

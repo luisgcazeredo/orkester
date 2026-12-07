@@ -1127,6 +1127,16 @@ body.em-gesto webview {
   opacity: 0.7;
 }
 
+.menu-titulo {
+  padding: 4px 10px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--texto-suave);
+  border-bottom: 1px solid var(--pilula-borda);
+  margin-bottom: 3px;
+}
+
 .menu-separador {
   height: 1px;
   margin: 5px 6px;

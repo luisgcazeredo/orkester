@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as EventoDeMouse } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as EventoDeTecla, type MouseEvent as EventoDeMouse } from 'react'
 import { ArchiveRestore, ChevronDown, Crosshair, Pencil, Send, Trash2, X } from 'lucide-react'
 import type { AgenteDoKanban, ArquivoDoKanban, OperacaoDoKanban, Quem, ResultadoDoKanban, Tarefa } from '../../../../shared/kanban'
 import { renderizarMarkdown } from '../../../../shared/markdown'
@@ -6,7 +6,10 @@ import { nomeNaTela, pastaParaGravar, separarEtiquetas, textoDoRodape } from './
 import { abrirMenu } from '../../ui/MenuContexto'
 import { SEM_AGENTE_PARA_ENTREGAR, TEXTO_DA_SITUACAO, chipDe, chipsDaTarefa, coordenadorNaEntrega, etiquetasEmUso, opcoesDeEntrega, textoDaEntrega, type Chip, type MaestroDaLeitura } from './filtros'
 import { ChipDeAgente, estaFechado } from './TarefaNoKanban'
-import { descricaoSoCaminho } from './resumo'
+import { descricaoSoCaminho, tempoNaColuna } from './resumo'
+import { partirTexto } from '../../../../shared/linksDoTexto'
+import { irParaPagina } from '../../casca/paginas'
+import { pedirEIr } from '../leitor/pedido'
 
 // Painel à direita com a tarefa inteira: título, "Entregar a… ▾" (1.9.8b: o pedido completo a qualquer agente aberto,
 // o coordenador primeiro se houver; em todas as colunas menos a final) e a coluna (a alternativa ao arrasto pelo
@@ -22,19 +25,56 @@ export function quando(ms: number): string {
 }
 const quem = (q: Quem): string => nomeNaTela(q)
 
-/** Link da prévia: http(s) e mailto abrem no navegador (o principal revalida); o resto não vai a lugar nenhum. */
-function cliqueNaPrevia(e: EventoDeMouse<HTMLDivElement>): void {
+/**
+ * Link do texto (descrição e comentários): http(s) abre no navegador (o principal revalida); caminho de arquivo vai ao
+ * principal por `aoCaminho` (ele resolve na pasta do espaço e responde); o resto não vai a lugar nenhum.
+ */
+function cliqueNaPrevia(e: EventoDeMouse<HTMLElement>, aoCaminho: (caminho: string) => void): void {
   const a = (e.target as HTMLElement).closest('a')
   if (!a) return
   e.preventDefault()
   const externo = a.getAttribute('data-externo')
-  if (externo) void window.ork.leitor.externo(externo)
+  if (externo) return void window.ork.leitor.externo(externo)
+  const arquivo = a.getAttribute('data-arquivo')
+  if (arquivo) aoCaminho(arquivo)
 }
+
+/** Enter num link do texto faz o mesmo que o clique. */
+const teclaNoLink =
+  (clique: (e: EventoDeMouse<HTMLElement>) => void) =>
+  (e: EventoDeTecla<HTMLElement>): void => {
+    if (e.key === 'Enter' && (e.target as HTMLElement).closest('a')) clique(e as unknown as EventoDeMouse<HTMLElement>)
+  }
+
+/** Comentário em texto puro; os endereços e caminhos viram links (nada de HTML: pedaços de React). */
+function TextoComLinks({ texto, aoCaminho }: { texto: string; aoCaminho: (caminho: string) => void }) {
+  const pedacos = useMemo(() => partirTexto(texto), [texto])
+  const clique = (e: EventoDeMouse<HTMLElement>): void => cliqueNaPrevia(e, aoCaminho)
+  return (
+    <>
+      {pedacos.map((p, i) =>
+        p.tipo === 'texto' ? (
+          <Fragment key={i}>{p.texto}</Fragment>
+        ) : p.tipo === 'externo' ? (
+          <a key={i} className="md-link" role="link" tabIndex={0} data-externo={p.url} onClick={clique} onKeyDown={teclaNoLink(clique)}>
+            {p.texto}
+          </a>
+        ) : (
+          <a key={i} className="md-link" role="link" tabIndex={0} data-arquivo={p.caminho} onClick={clique} onKeyDown={teclaNoLink(clique)}>
+            {p.texto}
+          </a>
+        )
+      )}
+    </>
+  )
+}
+
+type OndeDoAviso = 'descricao' | 'agora' | 'historico'
 
 const MODELO_DA_DESCRICAO = 'O que é: (uma frase; aparece no cartão)\nPor quê:\nPronto quando:'
 
 /** Um comentário: o longo é cortado em 4 linhas, com "ver mais" (1.9.11, P10). */
-function ComentarioDaTarefa({ c }: { c: Tarefa['comentarios'][number] }) {
+function ComentarioDaTarefa({ c, destaque, aoCaminho }: { c: Tarefa['comentarios'][number]; /** o "Agora": fora da lista, em caixa própria */ destaque?: boolean; aoCaminho: (caminho: string) => void }) {
   const [aberto, setAberto] = useState(false)
   const [longo, setLongo] = useState(false)
   const texto = useRef<HTMLParagraphElement>(null)
@@ -43,25 +83,28 @@ function ComentarioDaTarefa({ c }: { c: Tarefa['comentarios'][number] }) {
     const p = texto.current
     if (p && !aberto) setLongo(p.scrollHeight > p.clientHeight + 1)
   }, [c.texto, aberto])
+  const Caixa = destaque ? 'div' : 'li'
   return (
-    <li className="kanban-comentario">
+    <Caixa className={`kanban-comentario${destaque ? ' kanban-comentario-agora' : ''}`}>
       <span className="kanban-comentario-quem">
         {quem(c.por)} <span className="suave">· {quando(c.em)}</span>
       </span>
       <p ref={texto} className={aberto ? undefined : 'cortado'}>
-        {c.texto}
+        <TextoComLinks texto={c.texto} aoCaminho={aoCaminho} />
       </p>
       {(longo || aberto) && (
         <button type="button" className="kanban-link" data-acao="ver-mais" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
           {aberto ? 'ver menos' : 'ver mais'}
         </button>
       )}
-    </li>
+    </Caixa>
   )
 }
 
 interface Props {
   tarefa: Tarefa
+  /** O espaço da janela: o clique num caminho do texto vai ao principal com ele. */
+  espacoId?: string
   arquivo: ArquivoDoKanban
   agentes: readonly AgenteDoKanban[]
   podeEditar: boolean
@@ -80,7 +123,7 @@ interface Props {
   aoEntregar?: (numero: number, nome: string) => void
 }
 
-export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplicar, fechar, irAoCartao, pastas = [], maestro, naFila = [], funcaoDe, aoEntregar }: Props) {
+export function PainelDaTarefa({ tarefa: t, espacoId, arquivo, agentes, podeEditar, aplicar, fechar, irAoCartao, pastas = [], maestro, naFila = [], funcaoDe, aoEntregar }: Props) {
   const [titulo, setTitulo] = useState(t.titulo)
   const [editandoDescricao, setEditandoDescricao] = useState(false)
   const [descricao, setDescricao] = useState(t.descricao)
@@ -194,7 +237,6 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
   // o aviso "Nenhum agente aberto…" só na coluna de entrada (Demandas), onde entregar é o próximo passo
   const entrada = colunaDela?.papel === 'entrada'
   const soCaminho = !naFinal && descricaoSoCaminho(t.descricao)
-  const ninguemAberto = chips.length > 0 && chips.every(estaFechado)
   const opcoes = opcoesDeEntrega(agentes, coordenadorNaEntrega(maestro, arquivo), t.delegada?.id, funcaoDe)
   const entregar = async (id: string, nome: string): Promise<void> => {
     if (await pedir({ tipo: 'entregar', numero: t.numero, para: id })) aoEntregar?.(t.numero, nome)
@@ -205,7 +247,7 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
       y,
       opcoes.map((o) => ({ rotulo: o.rotulo, acao: () => void entregar(o.id, o.nome) }))
     )
-  const previa = useMemo(() => (t.descricao ? renderizarMarkdown(t.descricao, { quebras: true }) : ''), [t.descricao])
+  const previa = useMemo(() => (t.descricao ? renderizarMarkdown(t.descricao, { quebras: true, links: 'kanban' }) : ''), [t.descricao])
   const linhaDoChip = (c: Chip, soltar?: () => void) => (
     <li key={c.id} className="kanban-trabalhando-item" data-trabalhando={c.id}>
       <ChipDeAgente chip={c} painel />
@@ -223,174 +265,248 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
     </li>
   )
 
+  const fechados = chips.filter(estaFechado)
+  const abertos = chips.filter((c) => !estaFechado(c))
+  const ultimo = t.comentarios[t.comentarios.length - 1]
+  const anteriores = t.comentarios.slice(0, -1)
+  const tempo = colunaDela ? tempoNaColuna(t, colunaDela, Date.now()) : null
+  const [avisoDoCaminho, setAvisoDoCaminho] = useState<string | null>(null)
+  // A2 (1.9.12, G1): o aviso aparece logo abaixo do bloco onde está o link clicado (descrição, "Agora" ou comentários do
+  // Histórico), sem mexer na rolagem. Só se a frase cair fora da área visível o corpo do painel rola o mínimo (nunca a página).
+  const [ondeDoAviso, setOndeDoAviso] = useState<OndeDoAviso>('descricao')
+  const [vezDoAviso, setVezDoAviso] = useState(0)
+  const avisoRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => setAvisoDoCaminho(null), [t.numero])
+  useEffect(() => {
+    const a = avisoRef.current
+    const corpo = a?.closest<HTMLElement>('.kanban-painel-corpo')
+    if (!a || !corpo || vezDoAviso === 0) return
+    const r = a.getBoundingClientRect()
+    const c = corpo.getBoundingClientRect()
+    if (r.bottom > c.bottom) corpo.scrollTop += r.bottom - c.bottom + 8
+    else if (r.top < c.top) corpo.scrollTop -= c.top - r.top + 8
+  }, [vezDoAviso])
+  const avisoNo = (onde: OndeDoAviso) =>
+    avisoDoCaminho && ondeDoAviso === onde ? (
+      <p key={vezDoAviso} ref={avisoRef} className="suave kanban-dica kanban-aviso-caminho" data-aviso="caminho" role="status">
+        {avisoDoCaminho}
+      </p>
+    ) : null
+  const vivo = useRef(true)
+  useEffect(() => {
+    vivo.current = true
+    return () => void (vivo.current = false)
+  }, [])
+  // M4: o clique num caminho do texto vai ao principal, que confere e responde (Leitor, "mostrar na pasta" ou a frase de recusa)
+  const abrirCaminho = async (caminho: string, onde: OndeDoAviso): Promise<void> => {
+    setOndeDoAviso(onde)
+    if (!espacoId) {
+      setAvisoDoCaminho('Abra um espaço para abrir caminhos.')
+      setVezDoAviso((n) => n + 1)
+      return
+    }
+    const r = await window.ork.kanban.abrirCaminho(espacoId, caminho)
+    if (!vivo.current) return // o painel já fechou ou trocou de tarefa: nada de tirar a pessoa do kanban depois
+    if (!r.ok) {
+      setAvisoDoCaminho(r.erro)
+      setVezDoAviso((n) => n + 1)
+      return
+    }
+    setAvisoDoCaminho(null)
+    if (r.acao === 'leitor') pedirEIr({ de: r.de }, irParaPagina)
+  }
+  const cliqueNoTexto = (e: EventoDeMouse<HTMLElement>): void => cliqueNaPrevia(e, (c) => void abrirCaminho(c, 'descricao'))
+
   return (
     <aside className="kanban-painel" aria-label={`Tarefa #${t.numero}`} data-painel-tarefa={t.numero}>
       <header className="kanban-painel-topo">
         <span className="kanban-numero">#{t.numero}</span>
+        {tempo && (
+          <span className={`kanban-painel-tempo${tempo.passou ? ' passou' : ''}`} data-tempo={tempo.passou ? 'passou' : 'normal'} title={tempo.pelomenos ? 'Esta tarefa é de antes do contador: vale a data da última mudança' : 'Desde que entrou nesta coluna'}>
+            · {tempo.texto}
+            {tempo.passou && (<><span className="sr-somente"> passou do limite da coluna</span>
+            <span aria-hidden>{" ⚠"}</span></>)}
+          </span>
+        )}
+        {t.etiquetas.length > 0 && (
+          <span className="kanban-painel-etiquetas suave" title={t.etiquetas.join(', ')}>
+            · {t.etiquetas.slice(0, 2).join(', ')}
+            {t.etiquetas.length > 2 ? ` +${t.etiquetas.length - 2}` : ''}
+          </span>
+        )}
         <span className="espaco-flex" />
         <button type="button" className="kanban-icone" title="Fechar (Esc)" aria-label="Fechar o painel" onClick={fechar}>
           <X size={16} />
         </button>
       </header>
       <div className="kanban-painel-corpo">
-        <textarea
-          ref={campoDoTitulo}
-          className="kanban-painel-titulo"
-          rows={1}
-          value={titulo}
-          maxLength={120}
-          aria-label="Título"
-          disabled={!podeEditar}
-          onChange={(e) => setTitulo(e.target.value.replace(/\s*\n+\s*/g, ' '))}
-          onBlur={salvarTitulo}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return
-            e.preventDefault()
-            salvarTitulo()
-            ;(e.target as HTMLTextAreaElement).blur()
-          }}
-        />
+        {/* 1 · ENTENDER: o que é a tarefa e como está agora */}
+        <div className="kanban-bloco" data-bloco="entender">
+          <textarea
+            ref={campoDoTitulo}
+            className="kanban-painel-titulo"
+            rows={1}
+            value={titulo}
+            maxLength={120}
+            aria-label="Título"
+            disabled={!podeEditar}
+            onChange={(e) => setTitulo(e.target.value.replace(/\s*\n+\s*/g, ' '))}
+            onBlur={salvarTitulo}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              salvarTitulo()
+              ;(e.target as HTMLTextAreaElement).blur()
+            }}
+          />
 
-        <div className="kanban-painel-campos">
-          {podeEditar && !naFinal && (
-            <button
-              type="button"
-              className={`kanban-botao kanban-entregar${opcoes.length ? ' primario' : ''}`}
-              data-acao="entregar"
-              disabled={!opcoes.length}
-              aria-haspopup="menu"
-              title={opcoes.length ? 'Manda o pedido completo a um agente aberto' : delegada ? `Só ${delegada.nome} está aberto, e já recebeu. Abra outro agente no Quadro para entregar a outro.` : SEM_AGENTE_PARA_ENTREGAR}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                abrirEntrega(r.left, r.bottom + 4)
-              }}
-            >
-              <Send size={13} aria-hidden /> {t.delegada ? 'Entregar a outro…' : 'Entregar a…'} <ChevronDown size={13} aria-hidden />
-            </button>
+          <section className="kanban-painel-secao">
+            <h4>
+              Descrição
+              {podeEditar && !editandoDescricao && (
+                <button type="button" className="kanban-icone" title="Editar a descrição" aria-label="Editar a descrição" data-acao="editar-descricao" onClick={() => setEditandoDescricao(true)}>
+                  <Pencil size={13} />
+                </button>
+              )}
+            </h4>
+            {editandoDescricao ? (
+              <>
+                <textarea className="kanban-descricao-campo" autoFocus rows={8} value={descricao} placeholder={MODELO_DA_DESCRICAO} aria-label="Descrição (Markdown)" onChange={(e) => setDescricao(e.target.value)} />
+                <div className="kanban-acoes">
+                  <button
+                    type="button"
+                    className="kanban-botao primario"
+                    onClick={async () => {
+                      if (descricao === t.descricao || (await pedir({ tipo: 'editar', numero: t.numero, descricao }))) setEditandoDescricao(false)
+                    }}
+                  >
+                    Salvar
+                  </button>
+                  <button type="button" className="kanban-botao" onClick={() => (setDescricao(t.descricao), setEditandoDescricao(false))}>
+                    Cancelar
+                  </button>
+                </div>
+              </>
+            ) : previa ? (
+              <>
+                {/* HTML do markdown-it com `html: false` e links sem href (shared/markdown.ts): o texto não é de confiança */}
+                <div className="kanban-descricao md-corpo" onClick={cliqueNoTexto} onKeyDown={teclaNoLink(cliqueNoTexto)} dangerouslySetInnerHTML={{ __html: previa }} />
+                {podeEditar && soCaminho && (
+                  <p className="suave kanban-dica kanban-descricao-aviso" data-aviso="so-caminho">
+                    <span>A descrição é só um caminho. Escreva em uma frase o que é a tarefa (ela aparece no cartão); o caminho pode ficar no fim.</span>
+                    <button type="button" className="kanban-link" data-acao="escrever-descricao" onClick={() => setEditandoDescricao(true)}>
+                      Escrever
+                    </button>
+                  </p>
+                )}
+              </>
+            ) : podeEditar && !naFinal ? (
+              <p className="suave kanban-dica">
+                <button type="button" className="kanban-link" data-acao="escrever-descricao" onClick={() => setEditandoDescricao(true)}>
+                  Escrever o que é
+                </button>
+              </p>
+            ) : (
+              <p className="suave kanban-dica">Sem descrição.</p>
+            )}
+          </section>
+          {avisoNo('descricao')}
+
+          {ultimo && (
+            <section className="kanban-painel-secao kanban-agora" data-bloco="agora">
+              <h4>Agora</h4>
+              <ComentarioDaTarefa key={`agora-${t.numero}-${ultimo.em}`} c={ultimo} destaque aoCaminho={(c) => void abrirCaminho(c, 'agora')} />
+            </section>
           )}
-          <label>
-            <span>Coluna</span>
-            <select value={t.coluna} disabled={!podeEditar} data-campo="coluna" onChange={(e) => void pedir({ tipo: 'mover', numero: t.numero, coluna: e.target.value, posicao: 'fim' })}>
-              {arquivo.colunas.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </select>
-          </label>
+          {avisoNo('agora')}
         </div>
-        {podeEditar && !naFinal && !opcoes.length && !t.delegada && entrada && (
-          <p className="suave kanban-dica" data-dica="sem-agente">
-            {SEM_AGENTE_PARA_ENTREGAR}
-          </p>
-        )}
-        {delegada && t.delegada && (
-          <p className="suave kanban-delegada" data-delegada={delegada.id}>
-            <span>
-              {textoDaEntrega(delegada.nome, quando(t.delegada.em), naFila.includes(t.numero))}
-              {delegada.situacao === 'sem-cartao' ? ' (fechado no quadro)' : ''}
-            </span>
+
+        {/* 2 · AGIR: entregar, mover, quem está, comentar */}
+        <div className="kanban-bloco" data-bloco="agir">
+          <div className="kanban-painel-campos">
             {podeEditar && !naFinal && (
               <button
                 type="button"
-                className="kanban-link"
-                data-acao="retirar"
-                title="Tira a tarefa de quem recebeu e a devolve para onde estava"
-                onClick={() => void pedir({ tipo: 'entregar', numero: t.numero, para: 'ninguem' })}
+                className={`kanban-botao kanban-entregar${opcoes.length ? ' primario' : ''}`}
+                data-acao="entregar"
+                disabled={!opcoes.length}
+                aria-haspopup="menu"
+                title={opcoes.length ? 'Manda o pedido completo a um agente aberto' : delegada ? `Só ${delegada.nome} está aberto, e já recebeu. Abra outro agente no Quadro para entregar a outro.` : SEM_AGENTE_PARA_ENTREGAR}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  abrirEntrega(r.left, r.bottom + 4)
+                }}
               >
-                Retirar
+                <Send size={13} aria-hidden /> {t.delegada ? 'Entregar a outro…' : 'Entregar a…'} <ChevronDown size={13} aria-hidden />
               </button>
             )}
-          </p>
-        )}
-
-        <section className="kanban-painel-secao">
-          <h4>
-            Descrição
-            {podeEditar && !editandoDescricao && (
-              <button type="button" className="kanban-icone" title="Editar a descrição" aria-label="Editar a descrição" data-acao="editar-descricao" onClick={() => setEditandoDescricao(true)}>
-                <Pencil size={13} />
-              </button>
-            )}
-          </h4>
-          {editandoDescricao ? (
-            <>
-              <textarea className="kanban-descricao-campo" autoFocus rows={8} value={descricao} placeholder={MODELO_DA_DESCRICAO} aria-label="Descrição (Markdown)" onChange={(e) => setDescricao(e.target.value)} />
-              <div className="kanban-acoes">
+            <label>
+              <span>Coluna</span>
+              <select value={t.coluna} disabled={!podeEditar} data-campo="coluna" onChange={(e) => void pedir({ tipo: 'mover', numero: t.numero, coluna: e.target.value, posicao: 'fim' })}>
+                {arquivo.colunas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {podeEditar && !naFinal && !opcoes.length && !t.delegada && entrada && (
+            <p className="suave kanban-dica" data-dica="sem-agente">
+              {SEM_AGENTE_PARA_ENTREGAR}
+            </p>
+          )}
+          {delegada && t.delegada && (
+            <p className="suave kanban-delegada" data-delegada={delegada.id}>
+              <span>
+                {textoDaEntrega(delegada.nome, quando(t.delegada.em), naFila.includes(t.numero))}
+                {delegada.situacao === 'sem-cartao' ? ' (fechado no quadro)' : ''}
+              </span>
+              {podeEditar && !naFinal && (
                 <button
                   type="button"
-                  className="kanban-botao primario"
-                  onClick={async () => {
-                    if (descricao === t.descricao || (await pedir({ tipo: 'editar', numero: t.numero, descricao }))) setEditandoDescricao(false)
-                  }}
+                  className="kanban-link"
+                  data-acao="retirar"
+                  title="Tira a tarefa de quem recebeu e a devolve para onde estava"
+                  onClick={() => void pedir({ tipo: 'entregar', numero: t.numero, para: 'ninguem' })}
                 >
-                  Salvar
+                  Retirar
                 </button>
-                <button type="button" className="kanban-botao" onClick={() => (setDescricao(t.descricao), setEditandoDescricao(false))}>
-                  Cancelar
-                </button>
-              </div>
-            </>
-          ) : previa ? (
-            <>
-              {/* HTML do markdown-it com `html: false` e links sem href (shared/markdown.ts): o texto não é de confiança */}
-              <div className="kanban-descricao md-corpo" onClick={cliqueNaPrevia} dangerouslySetInnerHTML={{ __html: previa }} />
-              {podeEditar && soCaminho && (
-                <p className="suave kanban-dica kanban-descricao-aviso" data-aviso="so-caminho">
-                  <span>A descrição é só um caminho. Escreva em uma frase o que é a tarefa (ela aparece no cartão); o caminho pode ficar no fim.</span>
-                  <button type="button" className="kanban-link" data-acao="escrever-descricao" onClick={() => setEditandoDescricao(true)}>
-                    Escrever
-                  </button>
-                </p>
               )}
-            </>
-          ) : podeEditar && !naFinal ? (
-            <p className="suave kanban-dica">
-              <button type="button" className="kanban-link" data-acao="escrever-descricao" onClick={() => setEditandoDescricao(true)}>
-                Escrever o que é
-              </button>
             </p>
-          ) : (
-            <p className="suave kanban-dica">Sem descrição.</p>
           )}
-        </section>
 
-        <section className="kanban-painel-secao">
-          <h4>{ninguemAberto ? 'Trabalhou nela' : 'Trabalhando nela'} ({chips.length})</h4>
-          {chips.length > 0 ? (
-            <ul className="kanban-trabalhando">{chips.map((c) => linhaDoChip(c, () => void pedir({ tipo: 'soltar', numero: t.numero, quem: c.id })))}</ul>
-          ) : (
-            <p className="suave kanban-dica">{naFinal ? 'Ninguém.' : 'Ninguém ainda. Use "Entregar a…" acima, ou um agente pega sozinho.'}</p>
+          {(abertos.length > 0 || !naFinal) && (
+            <section className="kanban-painel-secao" data-secao="trabalhando">
+              <h4>Trabalhando nela ({abertos.length})</h4>
+              {abertos.length > 0 ? (
+                <ul className="kanban-trabalhando">{abertos.map((c) => linhaDoChip(c, () => void pedir({ tipo: 'soltar', numero: t.numero, quem: c.id })))}</ul>
+              ) : (
+                <p className="suave kanban-dica">{fechados.length ? 'Ninguém aberto agora. Quem já trabalhou está no Histórico.' : 'Ninguém ainda. Use "Entregar a…" acima, ou um agente pega sozinho.'}</p>
+              )}
+              {podeEditar && candidatos.length > 0 && (
+                <select
+                  className="kanban-por-agente"
+                  value=""
+                  data-campo="por-agente"
+                  aria-label="Só marcar um agente na lista (avisa, sem pedido)"
+                  title="Entregar manda o pedido completo; marcar manda só um aviso"
+                  onChange={(e) => e.target.value && void pedir({ tipo: 'atribuir', numero: t.numero, responsavel: e.target.value })}
+                >
+                  <option value="">+ só marcar na lista (avisa, sem pedido)</option>
+                  {candidatos.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nome}
+                      {a.situacao ? ` · ${TEXTO_DA_SITUACAO[a.situacao]}` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </section>
           )}
-          {podeEditar && candidatos.length > 0 && (
-            <select
-              className="kanban-por-agente"
-              value=""
-              data-campo="por-agente"
-              aria-label="Só marcar um agente na lista (avisa, sem pedido)"
-              title="Entregar manda o pedido completo; marcar manda só um aviso"
-              onChange={(e) => e.target.value && void pedir({ tipo: 'atribuir', numero: t.numero, responsavel: e.target.value })}
-            >
-              <option value="">+ só marcar na lista (avisa, sem pedido)</option>
-              {candidatos.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nome}
-                  {a.situacao ? ` · ${TEXTO_DA_SITUACAO[a.situacao]}` : ''}
-                </option>
-              ))}
-            </select>
-          )}
-        </section>
 
-        <section className="kanban-painel-secao">
-          <h4>Comentários ({t.comentarios.length})</h4>
-          <ol className="kanban-comentarios">
-            {t.comentarios.map((c, i) => (
-              <ComentarioDaTarefa key={`${t.numero}-${c.em}-${i}`} c={c} />
-            ))}
-          </ol>
           {podeEditar && (
-            <>
+            <section className="kanban-painel-secao">
               <textarea
                 className="kanban-comentario-campo"
                 rows={3}
@@ -407,91 +523,118 @@ export function PainelDaTarefa({ tarefa: t, arquivo, agentes, podeEditar, aplica
                   Comentar
                 </button>
               </div>
-            </>
+            </section>
           )}
-        </section>
-
-        <section className="kanban-painel-secao">
-          <h4>Etiquetas</h4>
-          <ul className="kanban-etiquetas">
-            {t.etiquetas.map((e) => (
-              <li key={e} className="kanban-etiqueta">
-                {e}
-                {podeEditar && (
-                  <button type="button" className="kanban-etiqueta-tirar" aria-label={`Tirar a etiqueta ${e}`} title="Tirar" onClick={() => void pedir({ tipo: 'editar', numero: t.numero, etiquetasMenos: [e] })}>
-                    <X size={11} />
-                  </button>
-                )}
-              </li>
-            ))}
-            {!t.etiquetas.length && <li className="suave kanban-dica">nenhuma</li>}
-          </ul>
-          {podeEditar && t.etiquetas.length < 8 && (
-            <>
-              <input
-                className="kanban-etiqueta-nova"
-                list={`kanban-etiquetas-${t.numero}`}
-                value={etiqueta}
-                maxLength={8 * 26}
-                placeholder="nova etiqueta + Enter (várias: a, b)"
-                aria-label="Nova etiqueta (várias separadas por vírgula)"
-                data-campo="etiquetas"
-                onChange={(e) => {
-                  setEtiqueta(e.target.value)
-                  setAvisoDaEtiqueta(null)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void porEtiqueta()
-                }}
-              />
-              <datalist id={`kanban-etiquetas-${t.numero}`}>
-                {sugestoes.map((e) => (
-                  <option key={e} value={prefixo + e} />
-                ))}
-              </datalist>
-            </>
-          )}
-          {avisoDaEtiqueta && (
-            <p className="kanban-dica suave" data-aviso-etiquetas>
-              {avisoDaEtiqueta}
+          {erro && (
+            <p className="kanban-erro" role="alert">
+              {erro}
             </p>
           )}
-        </section>
+        </div>
 
-        <section className="kanban-painel-secao kanban-painel-pasta">
-          <h4>Pasta</h4>
-          <input
-            className="kanban-pasta-campo"
-            list={`kanban-pastas-${t.numero}`}
-            value={pasta}
-            maxLength={40}
-            disabled={!podeEditar}
-            placeholder="sem pasta (escolha ou digite + Enter)"
-            aria-label="Pasta"
-            data-campo="pasta"
-            onChange={(e) => setPasta(e.target.value)}
-            onBlur={salvarPasta}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
-              e.preventDefault()
-              salvarPasta()
-              ;(e.target as HTMLInputElement).blur()
-            }}
-          />
-          <datalist id={`kanban-pastas-${t.numero}`}>
-            {pastas.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
-        </section>
+        {/* 3 · HISTÓRICO (recolhido; abre fechado a cada tarefa): comentários anteriores, quem trabalhou, etiquetas, pasta, rodapé */}
+        <details className="kanban-bloco kanban-historico" data-bloco="historico">
+          <summary>
+            Histórico
+            <span className="suave"> ({[anteriores.length ? `${anteriores.length} comentário${anteriores.length === 1 ? '' : 's'} antes` : '', fechados.length ? 'quem trabalhou' : '', 'etiquetas e pasta'].filter(Boolean).join(', ')})</span>
+          </summary>
+          {anteriores.length > 0 && (
+            <section className="kanban-painel-secao">
+              <h4>Comentários anteriores ({anteriores.length})</h4>
+              <ol className="kanban-comentarios">
+                {anteriores.map((c, i) => (
+                  <ComentarioDaTarefa key={`${t.numero}-${c.em}-${i}`} c={c} aoCaminho={(x) => void abrirCaminho(x, 'historico')} />
+                ))}
+              </ol>
+              {avisoNo('historico')}
+            </section>
+          )}
 
-        {erro && (
-          <p className="kanban-erro" role="alert">
-            {erro}
-          </p>
-        )}
+          {fechados.length > 0 && (
+            <section className="kanban-painel-secao" data-secao="trabalhou">
+              <h4>Trabalhou nela ({fechados.length})</h4>
+              <ul className="kanban-trabalhando">{fechados.map((c) => linhaDoChip(c, () => void pedir({ tipo: 'soltar', numero: t.numero, quem: c.id })))}</ul>
+            </section>
+          )}
 
-        <p className="suave kanban-meta">{textoDoRodape(t, quando)}</p>
+          <section className="kanban-painel-secao">
+            <h4>Etiquetas</h4>
+            <ul className="kanban-etiquetas">
+              {t.etiquetas.map((e) => (
+                <li key={e} className="kanban-etiqueta">
+                  {e}
+                  {podeEditar && (
+                    <button type="button" className="kanban-etiqueta-tirar" aria-label={`Tirar a etiqueta ${e}`} title="Tirar" onClick={() => void pedir({ tipo: 'editar', numero: t.numero, etiquetasMenos: [e] })}>
+                      <X size={11} />
+                    </button>
+                  )}
+                </li>
+              ))}
+              {!t.etiquetas.length && <li className="suave kanban-dica">nenhuma</li>}
+            </ul>
+            {podeEditar && t.etiquetas.length < 8 && (
+              <>
+                <input
+                  className="kanban-etiqueta-nova"
+                  list={`kanban-etiquetas-${t.numero}`}
+                  value={etiqueta}
+                  maxLength={8 * 26}
+                  placeholder="nova etiqueta + Enter (várias: a, b)"
+                  aria-label="Nova etiqueta (várias separadas por vírgula)"
+                  data-campo="etiquetas"
+                  onChange={(e) => {
+                    setEtiqueta(e.target.value)
+                    setAvisoDaEtiqueta(null)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void porEtiqueta()
+                  }}
+                />
+                <datalist id={`kanban-etiquetas-${t.numero}`}>
+                  {sugestoes.map((e) => (
+                    <option key={e} value={prefixo + e} />
+                  ))}
+                </datalist>
+              </>
+            )}
+            {avisoDaEtiqueta && (
+              <p className="kanban-dica suave" data-aviso-etiquetas>
+                {avisoDaEtiqueta}
+              </p>
+            )}
+          </section>
+
+          <section className="kanban-painel-secao kanban-painel-pasta">
+            <h4>Pasta</h4>
+            <input
+              className="kanban-pasta-campo"
+              list={`kanban-pastas-${t.numero}`}
+              value={pasta}
+              maxLength={40}
+              disabled={!podeEditar}
+              placeholder="sem pasta (escolha ou digite + Enter)"
+              aria-label="Pasta"
+              data-campo="pasta"
+              onChange={(e) => setPasta(e.target.value)}
+              onBlur={salvarPasta}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                salvarPasta()
+                ;(e.target as HTMLInputElement).blur()
+              }}
+            />
+            <datalist id={`kanban-pastas-${t.numero}`}>
+              {pastas.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          </section>
+
+          {erro && <p className="kanban-erro">{erro}</p>}
+          <p className="suave kanban-meta">{textoDoRodape(t, quando)}</p>
+        </details>
+
         {podeEditar && (
           <div className="kanban-acoes">
             <button

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as EventoDePonteiro } from 'react'
-import { Columns3, EyeOff, FolderTree, MoreHorizontal, Pencil, Plus, Search, Send, Tag, Tags, Trash2, Undo2, UserCog, X } from 'lucide-react'
+import { Columns3, EyeOff, FolderTree, MoreHorizontal, Pencil, Plus, Rows3, Search, Send, Tag, Tags, Timer, Trash2, Undo2, UserCog, X } from 'lucide-react'
 import { mudancasParaDesfazer, type AntesDeOrganizar, type ArquivoDoKanban, type OperacaoDoKanban, type Posicao } from '../../../../shared/kanban'
 import { etiquetasDaColuna, organizacaoInicial, organizarColuna, type PedidoDeOrganizar } from '../../../../shared/kanbanOrganizar'
 import { abrirEspaco, enquadrarNo, usarLoja } from '../../estado/loja'
@@ -18,6 +18,7 @@ import { FILTRO_INICIAL, SEM_PASTA, colunaDoPapel, colunasNaTela, etiquetasEmUso
 import { OcupadosSemTarefa } from './OcupadosSemTarefa'
 import { agruparEmPastas, chaveDaPasta, chaveDoArmazenamento, estaRecolhida, lerRecolhidas, mesmaPasta, ordemNaTela, pastaAtual, pastasEmUso, type Recolhidas } from './pastas'
 import { PainelDaLixeira, PainelDaTarefa } from './PainelDaTarefa'
+import { LIMITES_DA_COLUNA, densidadeLida, rotuloDoLimite, type Densidade } from './resumo'
 import { TarefaNoKanban } from './TarefaNoKanban'
 import { usarAuto, usarKanban } from './usarKanban'
 import { ColunaAuto } from './ColunaAuto'
@@ -52,6 +53,17 @@ function lerAutoEscondida(espacoId: string | undefined): boolean {
     return localStorage.getItem(chaveDaAutoEscondida(espacoId)) === '1'
   } catch {
     return false
+  }
+}
+
+/** Cartões detalhados ou compactos (1.9.12, M5): preferência desta máquina, por espaço. Padrão = detalhados. */
+const chaveDaDensidade = (espacoId: string): string => `orkester.kanban.cartoes.${espacoId}`
+function lerDensidade(espacoId: string | undefined): Densidade {
+  if (!espacoId) return 'detalhados'
+  try {
+    return densidadeLida(localStorage.getItem(chaveDaDensidade(espacoId)))
+  } catch {
+    return 'detalhados'
   }
 }
 
@@ -98,6 +110,7 @@ export function Kanban() {
   // 1.9.11: a coluna Auto (esconder é por espaço, nesta máquina) e o "Rodar sozinha" aberto ao soltar uma tarefa nela
   const [autoEscondida, setAutoEscondida] = useState(() => lerAutoEscondida(espacoId))
   const [rodandoSozinha, setRodandoSozinha] = useState<number | null>(null)
+  const [densidade, setDensidade] = useState<Densidade>(() => lerDensidade(espacoId))
   // F1: filtros e painel de cada espaço, guardados na memória da janela (voltar do Quadro ou de outro espaço os traz)
   const [filtro, setFiltro] = useState<FiltroDaPagina>(() => (espacoId ? lerEstadoDaPagina(espacoId).filtro : FILTRO_INICIAL))
   const [painel, setPainel] = useState<number | 'lixeira' | null>(() => (espacoId ? lerEstadoDaPagina(espacoId).painel : null))
@@ -126,6 +139,7 @@ export function Kanban() {
     setEntregue(null)
     setEscolhendoCoordenador(false)
     setAutoEscondida(lerAutoEscondida(espacoId))
+    setDensidade(lerDensidade(espacoId))
     setRodandoSozinha(null)
   }
   useEffect(() => {
@@ -416,6 +430,16 @@ export function Kanban() {
         })
       },
       { separador: true },
+      {
+        rotulo: 'Cartões',
+        tituloDoSubmenu: 'Cartões',
+        icone: Rows3,
+        submenu: [
+          { rotulo: 'Detalhados', marcado: densidade === 'detalhados', acao: () => mudarDensidade('detalhados') },
+          { rotulo: 'Compactos (número e título)', marcado: densidade === 'compactos', acao: () => mudarDensidade('compactos') }
+        ]
+      },
+      { separador: true },
       { rotulo: 'Coordenador do espaço…', icone: UserCog, desligado: !podeEditar, acao: () => setEscolhendoCoordenador(true) },
       { separador: true },
       { rotulo: autoEscondida ? 'Mostrar a coluna Auto' : 'Esconder a coluna Auto', icone: EyeOff, desligado: !auto.estado, acao: () => esconderAuto(!autoEscondida) },
@@ -474,6 +498,24 @@ export function Kanban() {
         ]
       }
     )
+    // 1.9.12 (M2): o limite de tempo da coluna (a final não mostra tempo); sem limite = sem cor
+    if (!c.final) {
+      const atual = base.colunas.find((x) => x.id === c.id)?.alertaHoras
+      itens.push(
+        { separador: true },
+        {
+          rotulo: `Limite de tempo: ${rotuloDoLimite(atual)}`,
+          icone: Timer,
+          tituloDoSubmenu: 'Limite de tempo na coluna',
+          desligado: !podeEditar,
+          submenu: [
+            ...LIMITES_DA_COLUNA.map((l) => ({ rotulo: l.rotulo, marcado: (atual ?? null) === l.horas, acao: () => void pedir({ tipo: 'coluna', acao: 'limite', coluna: c.id, horas: l.horas }, 'Limite de tempo') })),
+            // um valor gravado fora da lista (arquivo editado à mão) continua aparecendo marcado
+            ...(atual && !LIMITES_DA_COLUNA.some((l) => l.horas === atual) ? [{ rotulo: rotuloDoLimite(atual), marcado: true, desligado: true }] : [])
+          ]
+        }
+      )
+    }
     if (c.final) {
       const ligado = base.organizarAuto !== false
       // U21: um item com marca (✓ = ligado), não uma frase-botão
@@ -584,6 +626,16 @@ export function Kanban() {
     },
     [itemDaTarefa, colunaFinal]
   )
+  const mudarDensidade = (nova: Densidade): void => {
+    setDensidade(nova)
+    if (!espacoId) return
+    try {
+      if (nova === 'compactos') localStorage.setItem(chaveDaDensidade(espacoId), 'compactos')
+      else localStorage.removeItem(chaveDaDensidade(espacoId))
+    } catch {
+      // sem armazenamento: vale só nesta sessão
+    }
+  }
   const esconderAuto = (esconder: boolean): void => {
     setAutoEscondida(esconder)
     if (!espacoId) return
@@ -802,6 +854,7 @@ export function Kanban() {
               aoMenu={arquivo ? (x, y) => void abrirMenuDaColuna(c, x, y) : undefined}
               seloDe={seloDe}
               aoDispensar={(itemId) => void auto.dispensar(itemId)}
+              compacto={densidade === 'compactos'}
             />
             {/* a coluna Auto (virtual) vem logo depois da de entrada (sem entrada, ela abre a grade) */}
             {mostrarAuto && auto.estado && idx + 1 === posicaoDaAuto && elementoAuto(auto.estado)}
@@ -812,6 +865,7 @@ export function Kanban() {
           <PainelDaTarefa
             key={tarefaAberta.numero}
             tarefa={tarefaAberta}
+            espacoId={espacoId}
             arquivo={arquivo}
             agentes={agentes}
             podeEditar={podeEditar}

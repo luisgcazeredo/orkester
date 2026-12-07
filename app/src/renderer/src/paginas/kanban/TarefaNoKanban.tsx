@@ -2,7 +2,7 @@ import type { PointerEvent as EventoDePonteiro } from 'react'
 import { MessageSquare } from 'lucide-react'
 import type { AgenteDoKanban, Tarefa } from '../../../../shared/kanban'
 import { TEXTO_DA_SITUACAO, chipsNaTela, type Chip } from './filtros'
-import { etiquetasDoCartao, haQuanto, resumoDaDescricao } from './resumo'
+import { agoraDosComentarios, etiquetasDoCartao, resumoDaDescricao, semQuebraNoFim, tempoNaColuna, tituloDoCartao } from './resumo'
 import type { Selo } from './auto'
 
 // Uma tarefa na coluna: número e etiquetas (até 2 e +N, menos a igual à pasta), título (até 3 linhas), o resumo da descrição (1.9.11), um chip por agente da lista "trabalhando" (nome +
@@ -17,6 +17,10 @@ interface Props {
   naFila?: readonly number[]
   /** Coluna final: cartão compacto (sem resumo, sem "há X", sem chip de agente fechado). */
   final?: boolean
+  /** 1.9.12 (M2): a coluna onde a tarefa está (nome e limite de tempo); sem ela, o cartão não mostra o tempo. */
+  coluna?: { nome: string; final?: boolean; alertaHoras?: number }
+  /** 1.9.12 (M5): cartão compacto = número, título e 💬 (o selo do Auto e a borda de "passou do limite" continuam). A coluna final é sempre assim. */
+  compacto?: boolean
   aberta: boolean
   arrastando: boolean
   /** Fantasma que segue o ponteiro durante o arrasto: sem eventos e fora da ordem de tabulação. */
@@ -45,22 +49,29 @@ export function ChipDeAgente({ chip, extra, entrega, painel }: { chip: Chip; ext
   )
 }
 
-export function TarefaNoKanban({ tarefa: t, agentes, naFila, final, aberta, arrastando, fantasma, aoApertar, aoAbrir, selo, aoDispensar }: Props) {
+export function TarefaNoKanban({ tarefa: t, agentes, naFila, final, coluna, compacto, aberta, arrastando, fantasma, aoApertar, aoAbrir, selo, aoDispensar }: Props) {
   const { entrega, outros: todos } = chipsNaTela(t, agentes, naFila)
-  // na coluna final quem trabalhou é histórico: o cartão não mostra agente fechado (o painel mostra)
-  const chips = final ? todos.filter((c) => !estaFechado(c)) : todos
-  const resumo = final ? '' : resumoDaDescricao(t.descricao)
+  // compacto (ou coluna final): só número, título e 💬. O que pede ação não some: o agente numa pergunta ("espera resposta") aparece
+  // em qualquer modo; na coluna final aparecem também quem está aberto e a entrega (só os fechados somem, 1.9.11)
+  const enxuto = !!final || !!compacto
+  const chips = todos.filter((c) => (final ? !estaFechado(c) : compacto ? c.situacao === 'pergunta' : true))
+  const entregaVisivel = entrega && (final || !compacto || entrega.situacao === 'pergunta') ? entrega : null
+  const resumo = enxuto ? '' : resumoDaDescricao(t.descricao)
+  const agoraDoCartao = enxuto ? '' : agoraDosComentarios(t.comentarios)
+  const tempo = coluna ? tempoNaColuna(t, coluna, Date.now()) : null
   const { mostrar: etiquetas, mais: maisEtiquetas } = etiquetasDoCartao(t.etiquetas, t.pasta)
-  const nomes = chips.map((c) => c.nome).join(', ')
-  const classes = ['kanban-tarefa', aberta && 'aberta', arrastando && 'arrastando', fantasma && 'fantasma', selo?.tipo === 'fila' && 'na-fila-do-auto'].filter(Boolean).join(' ')
+  const tituloNoCartao = tituloDoCartao(t.titulo, t.etiquetas)
+  const nomes = chips.map((c) => (c.situacao === 'pergunta' ? `${c.nome} (espera resposta)` : c.nome)).join(', ')
+  const classes = ['kanban-tarefa', aberta && 'aberta', arrastando && 'arrastando', fantasma && 'fantasma', selo?.tipo === 'fila' && 'na-fila-do-auto', enxuto && 'compacto', tempo?.passou && 'passou-do-limite'].filter(Boolean).join(' ')
   return (
     <div
       className={classes}
       data-numero={fantasma ? undefined : t.numero}
+      data-passou={tempo?.passou ? 'sim' : undefined}
       role={fantasma ? undefined : 'button'}
       tabIndex={fantasma ? -1 : 0}
       aria-hidden={fantasma || undefined}
-      aria-label={fantasma ? undefined : `Tarefa #${t.numero}: ${t.titulo}${entrega ? `, entregue a ${entrega.nome}` : ''}${nomes ? `, com ${nomes}` : ''}${selo ? `, ${selo.texto}` : ''}`}
+      aria-label={fantasma ? undefined : `Tarefa #${t.numero}: ${t.titulo}${entrega ? `, entregue a ${entrega.nome}` : ''}${nomes ? `, com ${nomes}` : ''}${tempo?.passou ? ', passou do limite de tempo da coluna' : ''}${selo ? `, ${selo.texto}` : ''}`}
       aria-pressed={fantasma ? undefined : aberta}
       onPointerDown={fantasma ? undefined : (e) => aoApertar?.(e, t.numero)}
       onKeyDown={
@@ -87,6 +98,14 @@ export function TarefaNoKanban({ tarefa: t, agentes, naFila, final, aberta, arra
           </span>
         )}
         <span className="espaco-flex" />
+        {/* compacto: o cartão que passou do limite mostra o tempo curto junto da borda âmbar (sem limite, nada muda) */}
+        {compacto && !final && tempo?.passou && (
+          <span className="kanban-tarefa-tempo-curto" data-tempo-curto title={`${tempo.texto}. Passou do limite da coluna`}>
+            <span aria-hidden>⚠ </span>
+            {tempo.curto}
+            <span className="sr-somente"> passou do limite da coluna, {tempo.texto}</span>
+          </span>
+        )}
         {t.comentarios.length > 0 && (
           <span className="kanban-tarefa-comentarios" title={`${t.comentarios.length} comentário${t.comentarios.length === 1 ? '' : 's'}`}>
             <MessageSquare size={12} aria-hidden />
@@ -95,9 +114,14 @@ export function TarefaNoKanban({ tarefa: t, agentes, naFila, final, aberta, arra
         )}
       </div>
       <p className="kanban-tarefa-titulo" title={t.titulo}>
-        {t.titulo}
+        {tituloNoCartao}
       </p>
       {resumo && <p className="kanban-tarefa-resumo">{resumo}</p>}
+      {agoraDoCartao && (
+        <p className="kanban-tarefa-agora" data-agora title={`Último comentário: ${agoraDoCartao}`}>
+          <span className="kanban-tarefa-agora-rotulo">Agora:</span> {agoraDoCartao}
+        </p>
+      )}
       {selo && (
         <div className={`kanban-auto-selo tipo-${selo.tipo}`} data-auto-selo={selo.tipo} title={selo.texto}>
           <span className="kanban-auto-selo-texto">{selo.texto}</span>
@@ -120,14 +144,20 @@ export function TarefaNoKanban({ tarefa: t, agentes, naFila, final, aberta, arra
           )}
         </div>
       )}
-      {(entrega || chips.length > 0) && (
+      {(entregaVisivel || chips.length > 0) && (
         <div className="kanban-chips" aria-label="Trabalhando nela">
-          {entrega && <ChipDeAgente chip={entrega} entrega extra={entrega.naFila ? 'na fila' : undefined} />}
+          {entregaVisivel && <ChipDeAgente chip={entregaVisivel} entrega extra={entregaVisivel.naFila ? 'na fila' : undefined} />}
           {chips.map((c) => (
             <ChipDeAgente key={c.id} chip={c} />
           ))}
-          {!final && <span className="kanban-tarefa-tempo" title="Última mudança nesta tarefa">{haQuanto(t.atualizadaEm, Date.now())}</span>}
         </div>
+      )}
+      {tempo && !enxuto && (
+        <p className={`kanban-tarefa-tempo${tempo.passou ? ' passou' : ''}`} data-tempo={tempo.passou ? 'passou' : 'normal'} title={tempo.pelomenos ? 'Esta tarefa é de antes do contador: vale a data da última mudança' : 'Desde que entrou nesta coluna'}>
+          {semQuebraNoFim(tempo.texto)}
+          {tempo.passou && (<><span className="sr-somente"> passou do limite da coluna</span>
+          <span aria-hidden>{" ⚠"}</span></>)}
+        </p>
       )}
     </div>
   )

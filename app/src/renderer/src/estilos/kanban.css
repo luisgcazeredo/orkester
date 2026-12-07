@@ -252,6 +252,16 @@
   padding: 3px 6px;
 }
 
+.kanban-coluna-limite {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--texto-suave);
+  white-space: nowrap;
+}
+
 .kanban-coluna-contagem {
   flex-shrink: 0;
   min-width: 22px;
@@ -292,6 +302,8 @@
   cursor: grab;
   user-select: none;
   touch-action: none;
+  /* âncora do .sr-somente (absoluto): sem ela ele escapava da rolagem da coluna e a PÁGINA ganhava ~50 px de rolagem (G2) */
+  position: relative;
 }
 
 .kanban-tarefa:hover {
@@ -401,12 +413,56 @@
   text-overflow: ellipsis;
 }
 
+/* 1.9.12 (M2): "em Revisão há 2 d"; passou do limite da coluna = cor de atenção (âmbar), sem limite = sem cor */
 .kanban-tarefa-tempo {
-  flex-shrink: 0;
-  align-self: center;
+  margin: 0;
   color: var(--texto-suave);
   font-size: 11px;
+  line-height: 1.3;
+}
+
+.kanban-tarefa-tempo.passou,
+.kanban-painel-tempo.passou {
+  /* âmbar escurecido pelo texto: no tema claro o âmbar puro não tem contraste */
+  color: color-mix(in srgb, var(--atencao) 55%, var(--texto));
+  font-weight: 600;
+}
+
+.kanban-tarefa.passou-do-limite {
+  border-color: color-mix(in srgb, var(--atencao) 70%, transparent);
+}
+
+/* 1.9.12 (M1): a 1ª frase do último comentário, uma linha de estado logo abaixo do resumo */
+.kanban-tarefa-agora {
+  display: -webkit-box;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.kanban-tarefa-agora-rotulo {
+  color: var(--texto-suave);
+  font-weight: 600;
+}
+
+/* 1.9.12 (M5): compacto = número, título e comentários */
+.sr-somente {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.kanban-tarefa.compacto {
+  gap: 2px;
+  padding: var(--espaco-1) var(--espaco-3);
 }
 
 .kanban-etiquetas {
@@ -712,7 +768,8 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--destaque);
+  /* L1: --destaque (#4060e8) sobre o grafite dava ~3,5:1; o tom "claro" é o de realce em texto (≥ 4,5:1 nos dois temas) */
+  color: var(--destaque-claro);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -721,6 +778,24 @@
 
 .kanban-link:hover {
   color: var(--texto);
+}
+
+/* links dos textos da tarefa (descrição e comentários): o mesmo tom de realce legível */
+.kanban .md-link {
+  color: var(--destaque-claro);
+}
+
+.kanban .md-link:hover {
+  color: var(--texto);
+}
+
+/* L3: no compacto, o cartão que passou do limite mostra o tempo curto ("⚠ 3 d") junto da borda âmbar */
+.kanban-tarefa-tempo-curto {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--atencao) 55%, var(--texto));
 }
 
 .kanban-link:focus-visible {
@@ -879,6 +954,68 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--espaco-2);
+}
+
+/* ---------- painel em 3 blocos (1.9.12, M3) ---------- */
+.kanban-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.kanban-bloco + .kanban-bloco {
+  padding-top: var(--espaco-3);
+  border-top: 1px solid var(--borda-suave);
+}
+
+.kanban-painel-tempo,
+.kanban-painel-etiquetas {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--texto-suave);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-painel-tempo {
+  flex-shrink: 0;
+  position: relative; /* âncora do .sr-somente (G2) */
+}
+
+.kanban-agora {
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--painel-alto);
+}
+
+.kanban-agora .kanban-comentario {
+  padding: 0;
+  border-left: 0;
+  background: transparent;
+}
+
+.kanban-historico > summary {
+  cursor: pointer;
+  color: var(--texto-suave);
+  font-size: 12px;
+  font-weight: 600;
+  list-style-position: inside;
+}
+
+.kanban-historico[open] > summary {
+  margin-bottom: var(--espaco-3);
+}
+
+.kanban-historico > .kanban-painel-secao + .kanban-painel-secao,
+.kanban-historico > .kanban-painel-secao + .kanban-meta {
+  margin-top: var(--espaco-3);
+}
+
+.kanban-aviso-caminho {
+  padding: var(--espaco-1) var(--espaco-2);
+  border-left: 2px solid var(--atencao);
 }
 
 .kanban-comentario p {

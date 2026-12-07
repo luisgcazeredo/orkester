@@ -7,6 +7,8 @@ import MarkdownIt from 'markdown-it'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste import.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { escaparHtml, linguaDe } from './realce.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { partirTexto } from './linksDoTexto.ts'
 
 /** Realça um bloco de código: devolve o HTML já escapado e colorido, ou null para sair só escapado. */
 export type Realcador = (codigo: string, lingua: string) => string | null
@@ -16,6 +18,12 @@ export interface OpcoesMarkdown {
   realcar?: Realcador
   /** Quebra de linha simples vira quebra de linha (`<br>`). Só o kanban pede (1.9.11): a descrição em 3 linhas. */
   quebras?: boolean
+  /**
+   * `'kanban'` (1.9.12): o texto da tarefa ganha links. http(s) solto vira `data-externo`; caminho (no texto ou no
+   * `código`) vira `data-arquivo`, e link relativo para .md também. Nada sai com `href`; quem confere o caminho é o
+   * principal (`ApiKanban.abrirCaminho`). O Leitor não passa isto e não muda.
+   */
+  links?: 'kanban'
 }
 
 const TEM_ESQUEMA = /^[a-z][a-z0-9+.-]*:/i
@@ -67,8 +75,22 @@ function caminhoRelativoSeguro(c: string): boolean {
   return true
 }
 
+/** (kanban) href sem esquema, sem `//` e sem âncora: um caminho (relativo ou absoluto) já decodificado; senão null. */
+function caminhoDoHref(href: string): string | null {
+  const url = href.trim().split('#')[0].split('?')[0]
+  if (!url || url.startsWith('//') || /^[a-z][a-z0-9+.-]+:/i.test(url)) return null
+  try {
+    const d = decodeURIComponent(url)
+    // eslint-disable-next-line no-control-regex
+    return /[\u0000-\u001f\u007f]/.test(d) ? null : d
+  } catch {
+    return null
+  }
+}
+
 function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false, breaks: !!opcoes.quebras })
+  const doKanban = opcoes.links === 'kanban'
   // Dupla trava: mesmo que a regra de link mude, a validação da própria lib só aceita estes esquemas.
   md.validateLink = (url) => {
     const u = url.trim()
@@ -76,8 +98,15 @@ function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
   }
 
   md.renderer.rules.link_open = (tokens, i) => {
+    const arquivo = tokens[i].attrGet('data-arquivo')
+    if (arquivo !== null) return `<a class="md-link" data-arquivo="${md.utils.escapeHtml(String(arquivo))}" role="link" tabindex="0">`
     const href = String(tokens[i].attrGet('href') ?? '')
     const alvo = classificarLink(href)
+    if (doKanban) {
+      // `[x](docs/a.md)`, `[x](app/src/a.ts)`, `[x](/abs/a.md)`: o principal confere tudo (dentro da pasta, só revela o que não é .md)
+      const valor = alvo.tipo === 'md' ? alvo.valor : alvo.tipo === 'nenhum' ? caminhoDoHref(href) : null
+      if (valor) return `<a class="md-link" data-arquivo="${md.utils.escapeHtml(valor)}" role="link" tabindex="0">`
+    }
     switch (alvo.tipo) {
       case 'externo':
         return `<a class="md-link" data-externo="${md.utils.escapeHtml(alvo.valor)}" role="link" tabindex="0">`
@@ -119,14 +148,62 @@ function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
   md.renderer.rules.table_open = () => '<div class="md-tabela"><table>\n'
   md.renderer.rules.table_close = () => '</table></div>\n'
 
+  if (doKanban) md.core.ruler.push('links_do_kanban', linksDoKanban)
   return md
+}
+
+type Estado = Parameters<Parameters<InstanceType<typeof MarkdownIt>['core']['ruler']['push']>[1]>[0]
+type Ficha = Estado['tokens'][number]
+
+type PedacoLink = { tipo: string; texto: string; url?: string; caminho?: string }
+
+/** Depois do inline: acha http(s) e caminhos nos trechos de texto e no código em linha (fora de links que já existem). */
+function linksDoKanban(estado: Estado): void {
+  const Token = estado.Token
+  const abrir = (nome: string, valor: string): Ficha => {
+    const t = new Token('link_open', 'a', 1)
+    t.attrs = [[nome, valor]]
+    return t
+  }
+  const texto = (conteudo: string): Ficha => {
+    const t = new Token('text', '', 0)
+    t.content = conteudo
+    return t
+  }
+  for (const bloco of estado.tokens) {
+    if (bloco.type !== 'inline' || !bloco.children) continue
+    const novos: Ficha[] = []
+    let dentroDeLink = 0
+    for (const t of bloco.children) {
+      if (t.type === 'link_open') dentroDeLink++
+      else if (t.type === 'link_close') dentroDeLink--
+      if (dentroDeLink > 0 || (t.type !== 'text' && t.type !== 'code_inline')) {
+        novos.push(t)
+        continue
+      }
+      if (t.type === 'code_inline') {
+        // o código inteiro tem de ser UM caminho (`git diff a/b.ts` não vira link)
+        const partes = partirTexto('`' + t.content + '`') as PedacoLink[]
+        const achado = partes.length === 3 && partes[1].tipo === 'caminho' ? partes[1].caminho : undefined
+        if (achado === undefined) novos.push(t)
+        else novos.push(abrir('data-arquivo', achado), t, new Token('link_close', 'a', -1))
+        continue
+      }
+      for (const p of partirTexto(t.content) as PedacoLink[]) {
+        if (p.tipo === 'texto') novos.push(texto(p.texto))
+        else novos.push(abrir(p.tipo === 'externo' ? 'href' : 'data-arquivo', p.url ?? p.caminho ?? ''), texto(p.texto), new Token('link_close', 'a', -1))
+      }
+    }
+    bloco.children = novos
+  }
 }
 
 const leitorPadrao = criarLeitor({})
 const leitorComQuebras = criarLeitor({ quebras: true })
+const leitorDoKanban = criarLeitor({ quebras: true, links: 'kanban' })
 
 /** Renderiza o Markdown em HTML seguro. Sem `opcoes.realcar`, blocos de código saem só escapados. */
 export function renderizarMarkdown(texto: string, opcoes: OpcoesMarkdown = {}): string {
-  const md = opcoes.realcar ? criarLeitor(opcoes) : opcoes.quebras ? leitorComQuebras : leitorPadrao
+  const md = opcoes.realcar || (opcoes.links && !opcoes.quebras) ? criarLeitor(opcoes) : opcoes.links ? leitorDoKanban : opcoes.quebras ? leitorComQuebras : leitorPadrao
   return md.render(texto)
 }

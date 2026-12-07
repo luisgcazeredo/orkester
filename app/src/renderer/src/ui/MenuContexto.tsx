@@ -14,6 +14,8 @@ export interface ItemMenu {
   atalho?: string
   acao?: () => void
   submenu?: ItemMenu[]
+  /** Título do submenu (aparece no alto dele, para as opções não parecerem soltas). */
+  tituloDoSubmenu?: string
   cores?: LinhaDeCores
   perigo?: boolean
   desligado?: boolean
@@ -44,22 +46,24 @@ export function menuAberto(): boolean {
 
 // ---------- desenho ----------
 
-function Lista({ itens, x, y, aoEscolher }: { itens: ItemMenu[]; x: number; y: number; aoEscolher: () => void }) {
+/** `esq`: a borda esquerda da linha que abriu o submenu; se não couber à direita, ele abre à esquerda DELA (nunca por cima da linha). */
+function Lista({ itens, x, y, esq, titulo, aoEscolher }: { itens: ItemMenu[]; x: number; y: number; esq?: number; titulo?: string; aoEscolher: () => void }) {
   const caixa = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
-  const [submenu, setSubmenu] = useState<{ indice: number; x: number; y: number } | null>(null)
+  const [submenu, setSubmenu] = useState<{ indice: number; x: number; y: number; esq: number } | null>(null)
 
   // nunca sai da janela: encosta na borda ou abre para o outro lado
   useLayoutEffect(() => {
     const r = caixa.current!.getBoundingClientRect()
     setPos({
-      x: x + r.width > window.innerWidth - 8 ? Math.max(8, x - r.width) : x,
+      x: x + r.width > window.innerWidth - 8 ? Math.max(8, (esq ?? x) - r.width + (esq === undefined ? 0 : 2)) : x,
       y: y + r.height > window.innerHeight - 8 ? Math.max(8, window.innerHeight - r.height - 8) : y
     })
-  }, [x, y])
+  }, [x, y, esq])
 
   return (
     <div ref={caixa} className="menu-contexto" style={{ left: pos.x, top: pos.y }} role="menu">
+      {titulo && <div className="menu-titulo">{titulo}</div>}
       {itens.map((item, i) => {
         if (item.separador) return <div key={i} className="menu-separador" />
         if (item.cores) {
@@ -91,7 +95,7 @@ function Lista({ itens, x, y, aoEscolher }: { itens: ItemMenu[]; x: number; y: n
             onMouseEnter={(e) => {
               if (!item.submenu) return setSubmenu(null)
               const r = e.currentTarget.getBoundingClientRect()
-              setSubmenu({ indice: i, x: r.right - 4, y: r.top - 5 })
+              setSubmenu({ indice: i, x: r.right - 4, y: r.top - 5, esq: r.left })
             }}
             onClick={() => {
               if (item.submenu) return
@@ -107,7 +111,7 @@ function Lista({ itens, x, y, aoEscolher }: { itens: ItemMenu[]; x: number; y: n
         )
       })}
       {submenu && itens[submenu.indice]?.submenu && (
-        <Lista itens={itens[submenu.indice].submenu!} x={submenu.x} y={submenu.y} aoEscolher={aoEscolher} />
+        <Lista itens={itens[submenu.indice].submenu!} x={submenu.x} y={submenu.y} esq={submenu.esq} titulo={itens[submenu.indice].tituloDoSubmenu} aoEscolher={aoEscolher} />
       )}
     </div>
   )

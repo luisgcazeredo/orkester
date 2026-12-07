@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as EventoDePonteiro } from 'react'
-import { ChevronDown, ChevronRight, Folder, FolderOpen, MoreHorizontal, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, FolderOpen, MoreHorizontal, Plus, Timer } from 'lucide-react'
 import type { AgenteDoKanban, Tarefa } from '../../../../shared/kanban'
 import { DEMANDAS_VAZIA, textoDoCoordenador, type ColunaNaTela, type MaestroDaLeitura } from './filtros'
 import { agruparEmPastas, estaRecolhida, mesmaPasta, pastaAtual, type Recolhidas } from './pastas'
 import { TarefaNoKanban } from './TarefaNoKanban'
 import type { Selo } from './auto'
+import { limiteCurto, rotuloDoLimite } from './resumo'
 
 // Uma coluna: cabeçalho com nome e contagem (duplo clique renomeia), as tarefas que passam nos filtros e, durante um
 // arrasto que passa por ela, a vaga onde a tarefa vai cair. A coluna de entrada (Demandas) tem no topo o campo
@@ -48,6 +49,8 @@ interface Props {
   /** 1.9.11: o selo "Auto · …" da tarefa (e o item, para dispensar o erro); null = sem selo. */
   seloDe?: (t: Tarefa) => { selo: Selo; itemId: string } | null
   aoDispensar?: (itemId: string) => void
+  /** 1.9.12 (M5): cartões compactos (número e título). A coluna final é sempre compacta. */
+  compacto?: boolean
 }
 
 function CampoDeDemanda({ aoCriar, aoFechar }: { aoCriar: (titulo: string) => Promise<string | null>; aoFechar: () => void }) {
@@ -125,6 +128,8 @@ export function Coluna(p: Props) {
           agentes={agentes}
           naFila={p.naFila}
           final={coluna.final}
+          coluna={{ nome: coluna.nome, final: coluna.final, alertaHoras: coluna.alertaHoras }}
+          compacto={p.compacto}
           aberta={aberta === t.numero}
           arrastando={arrastada === t.numero}
           aoApertar={aoApertar}
@@ -136,7 +141,7 @@ export function Coluna(p: Props) {
     )
   }
   return (
-    <section className={`kanban-coluna ${vaga !== null ? 'alvo' : ''}`} data-coluna={coluna.id} data-papel={coluna.papel} aria-label={`Coluna ${coluna.nome}`}>
+    <section className={`kanban-coluna ${vaga !== null ? 'alvo' : ''}`} data-coluna={coluna.id} data-papel={coluna.papel} data-limite-horas={coluna.alertaHoras} aria-label={`Coluna ${coluna.nome}`}>
       <header className="kanban-coluna-topo" onDoubleClick={() => podeEditar && (setNome(coluna.nome), setRenomeando(true))} title={podeEditar ? 'Duplo clique para renomear' : undefined}>
         {renomeando ? (
           <input
@@ -161,11 +166,16 @@ export function Coluna(p: Props) {
         <span className="kanban-coluna-contagem" title={contagem.includes('de') ? 'visíveis com os filtros, de todas na coluna' : 'tarefas na coluna'}>
           {contagem}
         </span>
+        {coluna.alertaHoras && !coluna.final && (
+          <span className="kanban-coluna-limite" data-limite-horas={coluna.alertaHoras} title={`Limite de tempo: ${rotuloDoLimite(coluna.alertaHoras)}. O cartão que passa disso fica em âmbar. Muda no ⋯ da coluna.`}>
+            <Timer size={11} aria-hidden /> {limiteCurto(coluna.alertaHoras)}
+          </span>
+        )}
         {p.aoMenu && (
           <button
             type="button"
             className="kanban-icone kanban-coluna-mais"
-            title="Organizar esta coluna em pastas"
+            title="Menu da coluna: organizar em pastas e limite de tempo"
             aria-label={`Menu da coluna ${coluna.nome}`}
             data-acao="menu-coluna"
             onDoubleClick={(e) => e.stopPropagation()}

@@ -49,6 +49,11 @@ export interface Coluna {
   /** A coluna de "pronto" (uma só): entrar nela marca `concluidaEm`. */
   final?: true
   papel?: PapelDaColuna
+  /**
+   * (1.9.12) Limite de tempo da tarefa nesta coluna, em horas inteiras de 1 a 2160 (90 dias): passou disso, o cartão
+   * ganha a cor de atenção. Ausente = sem limite = sem cor (é o padrão). A coluna final não tem. Só o usuário muda.
+   */
+  alertaHoras?: number
 }
 
 export interface Comentario {
@@ -98,6 +103,12 @@ export interface Tarefa {
   descricaoPor?: Quem
   atualizadaEm: number
   atualizadaPor: Quem
+  /**
+   * (1.9.12) Quando entrou na coluna em que está. Só `colocar()` grava (mover, pegar, entregar, Retirar, Auto), mais
+   * `criar` e `restaurar`; reordenar, editar, comentar e organizar não mexem. Opcional: tarefa de antes não tem, e a
+   * tela mostra "há pelo menos X" pela `atualizadaEm`.
+   */
+  colunaDesde?: number
   /** Entrou na coluna `final`. */
   concluidaEm?: number
   /** Só na lixeira. */
@@ -433,6 +444,8 @@ function tarefaLida(t: unknown, colunas: Coluna[], agora: number): Tarefa | null
     atualizadaEm: numeroOk(x.atualizadaEm) ? x.atualizadaEm : criadaEm,
     atualizadaPor: quemLido(x.atualizadaPor) ?? quemLido(x.criadaPor) ?? desconhecido
   }
+  // (1.9.12) a hora de entrada só vale se a coluna gravada ainda existe (senão a tarefa caiu na 1ª e o campo sai); negativo ou no futuro (relógio errado, arquivo mexido) é descartado: a tela cai no "há pelo menos X"
+  if (numeroOk(x.colunaDesde) && x.colunaDesde >= 0 && x.colunaDesde <= agora && x.coluna === coluna) tarefa.colunaDesde = x.colunaDesde
   if (numeroOk(x.concluidaEm) && colunas.find((c) => c.id === coluna)?.final) tarefa.concluidaEm = x.concluidaEm
   if (numeroOk(x.apagadaEm)) tarefa.apagadaEm = x.apagadaEm
   const apagadaPor = quemLido(x.apagadaPor)
@@ -445,6 +458,10 @@ function tarefaLida(t: unknown, colunas: Coluna[], agora: number): Tarefa | null
   if (descricaoPor) tarefa.descricaoPor = descricaoPor
   return tarefa
 }
+
+/** Limite de coluna válido: inteiro de 1 a `ALERTA_MAX_HORAS`. */
+export const ALERTA_MAX_HORAS = 2160
+export const horasDeAlertaOk = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= ALERTA_MAX_HORAS
 
 function colunasLidas(lista: unknown): Coluna[] {
   if (!Array.isArray(lista)) return colunasPadrao()
@@ -461,7 +478,8 @@ function colunasLidas(lista: unknown): Coluna[] {
     // no máximo uma de cada papel: a primeira; a coluna final não tem papel
     const papel = x.final !== true && PAPEIS_DA_COLUNA.includes(x.papel as PapelDaColuna) && !papeis.has(x.papel as PapelDaColuna) ? (x.papel as PapelDaColuna) : undefined
     if (papel) papeis.add(papel)
-    saida.push({ id: x.id, nome, ...(x.final === true ? { final: true as const } : {}), ...(papel ? { papel } : {}) })
+    const alerta = (x as { alertaHoras?: unknown }).alertaHoras
+    saida.push({ id: x.id, nome, ...(x.final === true ? { final: true as const } : {}), ...(papel ? { papel } : {}), ...(horasDeAlertaOk(alerta) ? { alertaHoras: alerta } : {}) })
     if (saida.length >= LIMITES_DO_KANBAN.colunas) break
   }
   if (!saida.length) return colunasPadrao()
@@ -471,7 +489,8 @@ function colunasLidas(lista: unknown): Coluna[] {
   const final = primeiraFinal >= 0 ? primeiraFinal : ultimaSemPapel >= 0 ? ultimaSemPapel : saida.length - 1
   return saida.map(({ final: _f, ...c }, i) => {
     if (i !== final) return c
-    const { papel: _p, ...semPapel } = c
+    // a final não tem papel nem limite (ela não mostra tempo)
+    const { papel: _p, alertaHoras: _h, ...semPapel } = c
     return { ...semPapel, final: true as const }
   })
 }
@@ -621,6 +640,8 @@ export type OperacaoDoKanban =
   | { tipo: 'coluna'; acao: 'criar'; nome: string }
   | { tipo: 'coluna'; acao: 'renomear'; coluna: string; nome: string }
   | { tipo: 'coluna'; acao: 'apagar'; coluna: string }
+  /** (1.9.12) Só do usuário. `horas`: inteiro de 1 a 2160, ou `null` = sem limite. A coluna final recusa. */
+  | { tipo: 'coluna'; acao: 'limite'; coluna: string; horas: number | null }
 
 /**
  * Permissões que o Luís ainda pode trocar (desenho 1.9.4, seção 12). Ficam no contexto de cada chamada, e o
@@ -875,7 +896,7 @@ const ordinal = (n: number): string => `${n}ª`
 const tarefasDa = (a: ArquivoDoKanban, coluna: string): Tarefa[] => a.tarefas.filter((t) => t.coluna === coluna).sort((x, y) => x.ordem - y.ordem)
 
 /** Põe `numero` em `coluna` na posição pedida e renumera as duas colunas mexidas. Devolve a posição final (1 = topo). */
-function colocar(a: ArquivoDoKanban, numero: number, coluna: string, posicao: Posicao): number {
+function colocar(a: ArquivoDoKanban, numero: number, coluna: string, posicao: Posicao, agora: number): number {
   const tarefa = a.tarefas.find((t) => t.numero === numero)!
   const origem = tarefa.coluna
   const destino = tarefasDa(a, coluna).filter((t) => t.numero !== numero)
@@ -884,6 +905,8 @@ function colocar(a: ArquivoDoKanban, numero: number, coluna: string, posicao: Po
   const novas = new Map<number, Partial<Tarefa>>()
   destino.forEach((t, i) => novas.set(t.numero, { coluna, ordem: i }))
   if (origem !== coluna) tarefasDa(a, origem).filter((t) => t.numero !== numero).forEach((t, i) => novas.set(t.numero, { ordem: i }))
+  // (1.9.12) é aqui, e só aqui, que a tarefa ganha a hora de entrada na coluna (reordenar na mesma coluna não mexe)
+  if (origem !== coluna) novas.set(numero, { ...novas.get(numero), colunaDesde: agora })
   a.tarefas = a.tarefas.map((t) => (novas.has(t.numero) ? { ...t, ...novas.get(t.numero) } : t))
   return indice + 1
 }
@@ -1108,6 +1131,7 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
         criadaPor: por,
         atualizadaEm: agora,
         atualizadaPor: por,
+        colunaDesde: agora,
         ...(coluna.final ? { concluidaEm: agora } : {})
       }
       a.tarefas.push(tarefa)
@@ -1137,7 +1161,7 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
       const final = mudouDeColuna ? recusaFinal(coluna, t) : null
       if (final) return erro(final)
 
-      const lugar = colocar(a, t.numero, coluna.id, posicao)
+      const lugar = colocar(a, t.numero, coluna.id, posicao, agora)
       const onde = `${ordinal(lugar)} de ${tarefasDa(a, coluna.id).length}`
       const avisos: Array<AvisoDoKanban | undefined> = []
       const aoMaestro = (texto: string): AvisoDoKanban | undefined => (t.delegada ? { para: t.delegada.id, tipo: 'kanban', texto } : undefined)
@@ -1359,7 +1383,7 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
         const destino = (guardada && !guardada.final ? guardada : undefined) ?? colunaDoPapel(a.colunas, 'entrada') ?? a.colunas[0]
         const retirada = avisoDeRetirada(t, `#${t.numero} foi retirada pelo usuário: a entrega está cancelada`)
         a.tarefas = a.tarefas.map((x) => (x.numero === t.numero ? { ...semEntrega(x), atualizadaEm: agora, atualizadaPor: por } : x))
-        if (destino.id !== t.coluna) colocar(a, t.numero, destino.id, 'fim')
+        if (destino.id !== t.coluna) colocar(a, t.numero, destino.id, 'fim', agora)
         marcarConclusao(a, t.numero, agora)
         return ok(`#${t.numero} retirada de "${antigo.nome}": voltou para ${destino.nome}.`, t.numero, retirada)
       }
@@ -1405,7 +1429,7 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
       let coluna = origem ?? a.colunas[0]
       if (coluna.papel === 'entrada' || coluna.papel === 'delegar') {
         coluna = colunaDeTrabalho(a.colunas)
-        if (coluna.id !== t.coluna) colocar(a, t.numero, coluna.id, 'fim')
+        if (coluna.id !== t.coluna) colocar(a, t.numero, coluna.id, 'fim', agora)
         marcarConclusao(a, t.numero, agora)
       }
       avisos.push({ para: alvo.id, tipo: 'pedido', texto: textoDoPedido(t, a.colunas, regras, 'agente'), numero: t.numero })
@@ -1431,7 +1455,7 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
       let coluna = a.colunas.find((c) => c.id === t.coluna)!
       if (papel === 'entrada' || papel === 'delegar') {
         coluna = colunaDeTrabalho(a.colunas)
-        if (coluna.id !== t.coluna) colocar(a, t.numero, coluna.id, 'fim')
+        if (coluna.id !== t.coluna) colocar(a, t.numero, coluna.id, 'fim', agora)
         marcarConclusao(a, t.numero, agora)
       }
       const outros = t.trabalhando.filter((p) => p.id !== eu.id)
@@ -1505,7 +1529,7 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
       const coluna = (original?.papel === 'delegar' ? colunaDoPapel(a.colunas, 'entrada') : original) ?? a.colunas[0]
       const { apagadaEm: _a, apagadaPor: _p, ...viva } = coluna.papel === 'entrada' ? (({ delegada: _d, ...r }) => r)(t) : t
       a.lixeira = a.lixeira.filter((x) => x.numero !== t.numero)
-      a.tarefas.push({ ...viva, coluna: coluna.id, ordem: tarefasDa(a, coluna.id).length, atualizadaEm: agora, atualizadaPor: por })
+      a.tarefas.push({ ...viva, coluna: coluna.id, ordem: tarefasDa(a, coluna.id).length, colunaDesde: agora, atualizadaEm: agora, atualizadaPor: por })
       marcarConclusao(a, t.numero, agora)
       return ok(`#${t.numero} voltou para "${coluna.nome}".`, t.numero)
     }
@@ -1561,10 +1585,25 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
         // apagou a final: a última sem papel passa a ser (coluna com papel não vira final)
         const novaFinal = coluna.final ? restantes.findLastIndex((c) => !c.papel) : -1
         if (coluna.final && novaFinal < 0) return erro(`a coluna "${coluna.nome}" é a final e não há outra sem papel para ficar no lugar dela`)
-        a.colunas = coluna.final ? restantes.map((c, i) => (i === novaFinal ? { ...c, final: true as const } : c)) : restantes
+        a.colunas = coluna.final ? restantes.map((c, i) => (i === novaFinal ? (({ alertaHoras: _h, ...r }) => ({ ...r, final: true as const }))(c) : c)) : restantes
         return ok(`Coluna "${coluna.nome}" apagada.`)
       }
-      return erro('ação de coluna desconhecida: use criar, renomear ou apagar')
+      if (o.acao === 'limite') {
+        // o limite é do usuário (decisão 4 do plano 1.9.12): agente não mexe
+        if (por.id) return erro('o limite da coluna é do usuário (página Kanban, menu ⋯ da coluna)')
+        const coluna = colunaOuErro(a.colunas, o.coluna)
+        if (typeof coluna === 'string') return erro(coluna)
+        if (coluna.final) return erro(`a coluna "${coluna.nome}" é a final e não mostra tempo: não tem limite`)
+        if (o.horas === null) {
+          a.colunas = a.colunas.map((c) => (c.id === coluna.id ? (({ alertaHoras: _h, ...r }) => r)(c) : c))
+          return ok(`Coluna "${coluna.nome}" sem limite de tempo.`)
+        }
+        if (!horasDeAlertaOk(o.horas)) return erro(`o limite é um número inteiro de horas, de 1 a ${ALERTA_MAX_HORAS}`)
+        const horas = o.horas
+        a.colunas = a.colunas.map((c) => (c.id === coluna.id ? { ...c, alertaHoras: horas } : c))
+        return ok(`Coluna "${coluna.nome}": limite de ${horas} h.`)
+      }
+      return erro('ação de coluna desconhecida: use criar, renomear, apagar ou limite')
     }
 
     default:

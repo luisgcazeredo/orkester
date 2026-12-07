@@ -669,13 +669,7 @@ tarefa** or **Ir ao cartão**.
 **Columns**: double click on the name renames. In Demandas, **+ Demanda** opens a field that stays open for the
 next one. The delegate column shows who the coordinator is and whether it is free, or "sem coordenador" (or "<function> não está aberto").
 
-**Task**: number, title, tags, comments and a chip for each agent working on it (with its state). Click opens the
-**panel** on the right: editable title, column, **Entregar a…** (any open Claude or Codex agent; **Retirar** takes it back), **Trabalhando nela** (Ir ao
-cartão, remove, **+ pôr um agente**, which notifies its inbox), tags (up to 8, up to 24 characters each; you can type
-several at once separated by commas, `cliente-a, 1.9.7`, and Enter; a repeated one goes in once, a longer one is cut
-at 24 and one past 8 is left out, and the notice says which; the field suggests the tags in use in the space; creating
-a task takes only the title: tags go in afterwards, in the panel), description in Markdown (pencil to
-edit), **Comentários** (Ctrl+Enter sends) and **Apagar (vai para a lixeira)**.
+**Task**: number, title, tags, comments, a chip for each agent working on it (with its state) and, since 1.9.12, the **Agora** line and the time in the column (see Reading the card, below). Click opens the **panel** on the right, in three blocks: **Entender** (understand: the `#N`, the time in the column, the editable title, the description in Markdown, with the pencil to edit, and the **Agora** box); **Agir** (act: **Entregar a…** (any open Claude or Codex agent; **Retirar** takes it back), **Coluna**, **Trabalhando nela** (Ir ao cartão, remove, **+ pôr um agente**, which notifies its inbox) and **Comentários** (Ctrl+Enter sends)); and **Histórico** (history), folded each time you open the task: earlier comments, **Trabalhou nela** (the agents that have already worked on it; the open ones stay in Trabalhando nela), the tags (up to 8, up to 24 characters each; you can type several at once separated by commas, `cliente-a, 1.9.7`, and Enter; a repeated one goes in once, a longer one is cut at 24 and one past 8 is left out, and the notice says which; the field suggests the tags in use in the space; creating a task takes only the title, and the tags go in afterwards, in the panel), the folder and who created it. **Apagar (vai para a lixeira)** stays at the bottom of the panel, outside the Histórico.
 
 **Dragging**: move the task between columns (Esc cancels). **Dropping on the delegate column = delivering to the coordinator**: it gets the request in its inbox. The coordinator is
 the live Claude or Codex agent with the function chosen in **Coordenador do espaço…**; without it open, the column
@@ -692,6 +686,27 @@ agent. The **#N** badge on the agent's card shows its task.
 **Lixeira** (bin): **Restaurar** (back to the column it left; what was in the delegate column goes back to Demandas; never with a delivery) and **Esvaziar a lixeira**.
 
 Limits: 500 tasks, title 120 characters, description 8 KB, 12 columns, bin of 50.
+
+### Reading the card (1.9.12)
+
+[//]: # "paginas/kanban/{resumo,TarefaNoKanban,PainelDaTarefa,PaginaKanban,Coluna}.tsx, shared/linksDoTexto.ts, shared/markdown.ts (links: kanban), main/kanban.ts and main/caminhoDoKanban.ts (open a path). Plan: PLANEJAMENTO-1-9-12.md (§0, §2 and §5)"
+
+**Agora** (now): the card shows, in one line, the first sentence of the **last comment** (`Agora: …`), so you can see where the task stands without opening it. In the panel, the **Agora** box has the whole comment, with **ver mais** (show more). No comment, nothing shows. It is not shown in the final column or in compact mode.
+
+**Time in the column**: the card says how long the task has been in its column (`em Revisão há 2 d`). A task moved since 1.9.12 counts from the moment it entered the column. An older task has no such date: it counts from its last change and shows as `há pelo menos 3 d` (at least 3 d), because it has been there at least since then. The final column (Feito) shows no time. The top of the panel shows the same time.
+
+**Column time limit**: in the column's **⋯**, **Limite de tempo** (time limit) offers **Sem limite** (no limit), **4 horas**, **1 dia**, **2 dias** or **1 semana**. Every column starts with no limit. Once a task passes it, its time turns amber (`passou do limite da coluna`) and the card gets a thin border (in compact mode, the short time: `⚠ 3 d`); with no limit there is no colour. Only you set it: no `ork` command and no MCP tool changes it, so an agent cannot set one. The final column has no limit. It applies to every window of the space.
+
+**Cards: detailed or compact**: in the Kanban's **⋯**, **Cartões** (cards) › **Detalhados** (detailed; the default) or **Compactos (número e título)** (compact: number and title). The choice is per space, on this machine, and it survives closing the app. In compact mode a card is its number, its title (up to three lines) and its comment count 💬, plus what asks for action: an agent with a question (`espera resposta`, waiting for an answer), the Auto badge and the limit border; a task past its limit shows its short time (`⚠ 3 d`). The final column is always compact, but it shows the open agents and the delivery; only closed ones disappear.
+
+**Links**: in the description and in comments, these become links:
+
+- `http://` and `https://` open in the browser. Other schemes (`mailto:`, `file:`) stay text.
+- **A `.md` file** inside the space's folder opens in the **Leitor** (reader). A path relative to the space's folder (`.contexto/nota.md`, `./x.md`, `docs/a.md`), or an absolute path inside it, or inside the Auto's delivery folder (`~/.orkester/auto/`).
+- **Any other file or folder** in those places: only **Mostrar na pasta** (show in folder), which opens the file explorer with the item selected. It never opens or runs the file.
+- **Outside** the space's folder (an absolute path somewhere else, a `..` that escapes, a network path `\servidor`): becomes a link, and clicking it shows `Esse caminho (…) está fora da pasta do espaço.`, without opening anything. Schemes such as `mailto:` and `file:` stay text.
+- **Does not exist**: the link shows; the line `Não achei … na pasta do espaço.` appears just below the clicked link, without leaving the page.
+- **A name with spaces**: write it between backticks, for example `` `docs/meu arquivo.md` ``.
 
 ### Folders and Organizar
 

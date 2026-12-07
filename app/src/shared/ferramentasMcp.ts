@@ -68,7 +68,7 @@ export const FERRAMENTAS_MCP = {
   kanban_criar: {
     titulo: 'Criar uma tarefa no kanban',
     descricao:
-      'Cria uma tarefa e devolve o número dela (#N). Sem `coluna`, o usuário cria em Demandas e um agente em Fazendo. Com `responsavel`, o agente entra na lista de quem trabalha nela e é avisado na caixa de entrada dele. Com `pasta`, ela já nasce numa pasta da coluna. Título curto, no que muda (até ~60 letras, sem código interno nem versão). A descrição começa pelo que é (é a 1ª frase que o cartão mostra), depois "Por quê:" e "Pronto quando:", cada um numa linha. Caminho ou brief vão no fim, nunca sozinhos.'
+      'Cria uma tarefa e devolve o número dela (#N). Sem `coluna`, o usuário cria em Demandas e um agente em Fazendo. Com `responsavel`, o agente entra na lista de quem trabalha nela e é avisado na caixa de entrada dele. Com `pasta`, ela já nasce numa pasta da coluna. Título curto, no que muda (até ~60 letras, sem código interno nem versão). A descrição começa pelo que é (é a 1ª frase que o cartão mostra), depois "Por quê:" e "Pronto quando:", cada um numa linha. Caminho ou brief vão no fim, nunca sozinhos. Se a descrição vier vazia ou só com um caminho, ou o título passar de 80 letras, a resposta traz linhas "Aviso: …" depois da primeira; a tarefa é criada mesmo assim, e o aviso é para você ajustar com kanban_editar. Caminhos e endereços http(s) na descrição e nos comentários viram link clicável na página.'
   },
   kanban_mover: {
     titulo: 'Mover uma tarefa',
@@ -83,7 +83,7 @@ export const FERRAMENTAS_MCP = {
   kanban_editar: {
     titulo: 'Editar uma tarefa',
     descricao:
-      'Troca o título, a descrição, as etiquetas ou a pasta de uma tarefa. Etiquetas com +a,-b põem e tiram; sem sinal, trocam a lista. Pasta vazia tira a tarefa da pasta. Título e descrição seguem as regras de texto de kanban_criar.'
+      'Troca o título, a descrição, as etiquetas ou a pasta de uma tarefa. Etiquetas com +a,-b põem e tiram; sem sinal, trocam a lista. Pasta vazia tira a tarefa da pasta. Título e descrição seguem as regras de texto de kanban_criar; os mesmos avisos ("Aviso: …") vêm só para o campo que você trocou, e não bloqueiam.'
   },
   kanban_atribuir: {
     titulo: 'Atribuir uma tarefa',

@@ -54,6 +54,8 @@ export interface ColunaNaTela {
   nome: string
   final: boolean
   papel?: Coluna['papel']
+  /** 1.9.12: o limite de tempo da coluna em horas (ausente = sem limite). */
+  alertaHoras?: number
   /** Todas as tarefas da coluna, na ordem. */
   todas: Tarefa[]
   /** As que passam nos filtros, na ordem. */
@@ -64,7 +66,7 @@ export interface ColunaNaTela {
 export function colunasNaTela(arquivo: ArquivoDoKanban, f: FiltroDaPagina, agora: number): ColunaNaTela[] {
   return arquivo.colunas.map((c) => {
     const todas = arquivo.tarefas.filter((t) => t.coluna === c.id).sort((a, b) => a.ordem - b.ordem || a.numero - b.numero)
-    return { id: c.id, nome: c.nome, final: !!c.final, papel: c.papel, todas, visiveis: todas.filter((t) => passaNoFiltro(t, f, !!c.final, agora)) }
+    return { id: c.id, nome: c.nome, final: !!c.final, papel: c.papel, ...(c.alertaHoras ? { alertaHoras: c.alertaHoras } : {}), todas, visiveis: todas.filter((t) => passaNoFiltro(t, f, !!c.final, agora)) }
   })
 }
 

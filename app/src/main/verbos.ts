@@ -136,6 +136,7 @@ export const VERBOS = [
       '  ork kanban criar "Título" [--descricao T | --arquivo f.md] [--coluna C] [--para Nome] [--etiqueta a,b] [--pasta P]\n                                      sem --coluna, nasce em Fazendo (Demandas é do usuário)\n' +
       '                                      título curto, no que muda; descrição: "O que é: … Por quê: … Pronto quando: …" (o cartão mostra a 1ª frase)\n' +
       '                                      --arquivo é para descrição longa escrita para pessoas; caminho ou brief só no fim\n' +
+      '                                      descrição vazia, só um caminho ou título com mais de 80 letras: a resposta traz linhas "Aviso: …"\n                                      (a tarefa é criada mesmo assim; ajuste com editar)\n' +
       '  ork kanban pegar <n>                         você entra na lista de quem trabalha nela; de Demandas ou\n                                      da coluna do coordenador ela vai para Fazendo, senão fica onde está\n' +
       '  ork kanban soltar <n> [Nome]                 você sai da lista (tirar outro: só o usuário e o coordenador\n                                      do espaço, se houver)\n' +
       '  ork kanban mover <n> "Coluna" [--posicao topo|fim|N]\n                                      Demandas e a coluna do coordenador são do usuário; Feito, do usuário\n                                      (e do coordenador do espaço, se houver)\n' +

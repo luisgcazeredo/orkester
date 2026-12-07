@@ -269,6 +269,10 @@ etiqueta de versão (`1.9.7`, `v2.0`) entra sozinha na pasta da versão; o usuá
 muitas tarefas de uma vez (por versão ou por etiqueta) é só do usuário, pelo menu ⋯ da coluna na página Kanban: não há
 verbo `ork` nem ferramenta MCP para isso.
 
+**Aviso ao criar e editar (1.9.12).** Não bloqueia: a tarefa é criada (ou editada) mesmo assim. Se a descrição vier vazia ou for só um caminho, ou se o título passar de 80 letras, a resposta traz linhas `Aviso: …` depois da 1ª linha (`#7 criada em "Fazendo".`), que não muda. Ajuste com `ork kanban editar`. Editar só a etiqueta não avisa.
+
+**Limite de tempo da coluna (1.9.12).** Quanto tempo uma tarefa pode ficar numa coluna antes de aparecer em âmbar é escolhido só pelo usuário, no ⋯ da coluna na página Kanban: não há verbo `ork` nem ferramenta MCP para isso.
+
 O `--arquivo` pode vir com BOM do UTF-8 (o `Set-Content -Encoding utf8` do Windows PowerShell grava um): o `ork` tira ao ler, em todos os comandos.
 
 ## Fluxos
