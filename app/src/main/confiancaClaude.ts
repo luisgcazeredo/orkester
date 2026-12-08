@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 // O "OK único" do Claude (1.9.11, decisão 1 do Luís): o Claude herda a confiança da pasta de cima (medido no E0), então
@@ -140,3 +141,9 @@ export function raizDoRepositorio(pasta: string): Promise<string | null> {
     })
   })
 }
+
+/**
+ * O arquivo .claude.json do usuário (a confiança das pastas fica nele). Um só lugar para quem lê e para quem grava.
+ * No autoteste, ORK_CLAUDE_JSON_FALSO aponta para um arquivo de mentira: a confiança roda de verdade sem tocar no do usuário.
+ */
+export const arquivoDoClaude = (): string => (process.argv.includes('--autoteste') && process.env.ORK_CLAUDE_JSON_FALSO) || join(homedir(), '.claude.json')

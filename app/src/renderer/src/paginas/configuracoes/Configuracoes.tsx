@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { AppWindow, ArrowRight, FolderOpen, HardDrive, Info, Keyboard, LayoutGrid, Palette, Plug, Settings, SlidersHorizontal } from 'lucide-react'
+import { AppWindow, ArrowRight, FolderOpen, HardDrive, Info, Keyboard, LayoutGrid, MessagesSquare, Palette, Plug, Settings, SlidersHorizontal } from 'lucide-react'
 import { alternarLinhasDoCodigo, usarLoja } from '../../estado/loja'
+import { definirCodigoAoVivo, usarCodigoAoVivo } from '../../chat/preferencias'
 import { SECOES as ATALHOS_DO_QUADRO } from '../../ui/Atalhos'
 import { Conexoes } from '../conexoes/Conexoes'
 import { apiPaginas, usarPaginas } from '../extra/estado'
@@ -95,6 +96,7 @@ function PastasDoApp() {
 
 function Geral() {
   const linhas = usarLoja((e) => e.preferencias.linhasDoCodigo !== false)
+  const codigoAoVivo = usarCodigoAoVivo()
   const tema = usarLoja((e) => e.preferencias.tema)
   const temPaginas = !!apiPaginas()
   const { lista } = usarPaginas()
@@ -122,6 +124,13 @@ function Geral() {
               <span>Linhas entre o agente e os visores dele</span>
             </label>
             <p className="suave">É a mesma opção "Mostrar as linhas até os visores" do menu do código do terminal.</p>
+          </Cartao>
+          <Cartao titulo="Chat" icone={<MessagesSquare size={15} />} dado="chat">
+            <label className="config-chave" data-config-codigo-ao-vivo>
+              <input type="checkbox" role="switch" checked={codigoAoVivo} onChange={(e) => definirCodigoAoVivo(e.target.checked)} />
+              <span>Mostrar o código sendo escrito</span>
+            </label>
+            <p className="suave">Ligado: uma janela de 8 linhas mostra o arquivo enquanto o agente escreve. Desligado: só a linha “Escrevendo x.ts…”.</p>
           </Cartao>
           <Cartao titulo="Aparência" icone={<Palette size={15} />} dado="aparencia">
             <p>

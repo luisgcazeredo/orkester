@@ -12,7 +12,8 @@ import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosMod
 import { janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre } from './espera'
 import { rodarKanbanAuto } from './kanbanAutoVerbos'
-import { agenteDe, depsDoAuto, espacoPorNome, lerFichasDaPasta, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
+import { agenteDe, depsDoAuto, espacoPorNome, lerFichasDaPasta, marcaDoMotor, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
+import { emModoChat, lerMotorPedido, lerQuandoTrocar, recusaDeMotor, textoDaTroca, trocadorDeMotor } from './chatDoCartao'
 
 // ---------- o usuário pelo cano, com uma chave ----------
 
@@ -62,6 +63,20 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
     // o usuário mexe em qualquer cartão do espaço; só o agente precisa estar livre
     const alvo = acharEntre(sessoesDoEspaco(espaco.id), pos[0])
     return { saida: await trocarModeloDe(alvo, pos[1], opcoes, async (modelo, esforco) => pedirAJanela({ tipo: 'usuario', espacoId: espaco.id, acao: 'modelo', alvo: alvo.id, modelo, esforco })) }
+  },
+
+  /** Chat ⇄ terminal de qualquer cartão do espaço (1.9.13): o usuário pode tudo; só Claude tem chat. Interromper é só dele. */
+  motor: async ({ pos, opcoes }) => {
+    const espaco = espacoDoUsuario(opcoes)
+    const alvo = acharEntre(sessoesDoEspaco(espaco.id), pos[0])
+    if (!pos[1]) return { saida: `"${alvo.espec.nome}" está em ${emModoChat(alvo.espec) ? 'chat' : 'terminal'}` }
+    const pedido = lerMotorPedido(pos[1])
+    const recusa = recusaDeMotor({ id: alvo.id, nome: alvo.espec.nome, agente: alvo.espec.agente, motor: alvo.espec.motor, criadoPor: alvo.espec.criadoPor }, { tipo: 'usuario' }, pedido)
+    if (recusa) throw new Error(recusa)
+    const quando = lerQuandoTrocar(opcoes.quando, true)
+    const trocar = trocadorDeMotor()
+    if (!trocar) throw new Error('o chat ainda não está pronto neste app (sem motor registrado); tente de novo em instantes')
+    return { saida: textoDaTroca(alvo.espec.nome, pedido, await trocar(alvo.id, pedido, quando)) }
   },
 
   funcoes: async ({ opcoes }) => {
@@ -160,7 +175,7 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
     // o usuário enxerga qualquer cartão do espaço: a corda é permissão entre agentes, não entre ele e o quadro
     const alvo = acharEntre(sessoesDoEspaco(espaco.id), pos[0])
     const linhas = Math.min(2000, Math.max(1, Number(opcoes.linhas) || 50))
-    return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)}\n${await telaDe(alvo, linhas)}` }
+    return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)}${marcaDoMotor(alvo)}\n${await telaDe(alvo, linhas)}` }
   }
 }
 

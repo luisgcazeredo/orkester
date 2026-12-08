@@ -3,6 +3,7 @@ import {
   CANAIS,
   CANAIS_AGENTES,
   CANAIS_ANDARES,
+  CANAIS_CHAT,
   CANAIS_APP,
   CANAIS_AREA,
   CANAIS_CODIGO,
@@ -29,6 +30,8 @@ import {
   type MudancaArquivo,
   type ApiOrkester,
   type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_KANBAN_AUTO, type ApiKanbanAuto, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora, type SaidaDoTerminal } from '../shared/api'
+import { CANAIS_CONFIANCA_DO_CHAT } from '../shared/permissaoDoChat'
+import type { ApiChat, EventoDoChat, ModoDePermissao, MotorDoCartao } from '../shared/chat'
 
 /** Cada canal vira uma função que chama o processo principal e devolve a resposta. */
 function chamadas<T>(canais: Record<string, string>): T {
@@ -234,8 +237,28 @@ const mcpFora: ApiMcpFora = {
   }
 }
 
+// 1.9.13: chat. Os eventos chegam por cartão (mesmo distribuidor dos terminais); a mudança de motor/modo vai para quem ouve.
+const eventosDoChat = distribuidor<EventoDoChat>(CANAIS_CHAT.evento)
+const chat: ApiChat = {
+  ligar: (id) => ipcRenderer.invoke(CANAIS_CHAT.ligar, id),
+  desligar: (id) => ipcRenderer.send(CANAIS_CHAT.desligar, id),
+  enviar: (id, texto) => ipcRenderer.invoke(CANAIS_CHAT.enviar, id, texto),
+  interromper: (id) => ipcRenderer.invoke(CANAIS_CHAT.interromper, id),
+  mudarModo: (id, modo) => ipcRenderer.invoke(CANAIS_CHAT.mudarModo, id, modo),
+  trocarMotor: (id, alvo, quando) => ipcRenderer.invoke(CANAIS_CHAT.trocarMotor, id, alvo, quando),
+  desarmarTroca: (id) => ipcRenderer.send(CANAIS_CHAT.desarmarTroca, id),
+  responderPermissao: (id, resposta) => ipcRenderer.invoke(CANAIS_CHAT.responderPermissao, id, resposta),
+  pastaConfiavel: (id) => ipcRenderer.invoke(CANAIS_CONFIANCA_DO_CHAT.pasta, id),
+  confiarNaPasta: (id) => ipcRenderer.invoke(CANAIS_CONFIANCA_DO_CHAT.confiar, id),
+  aoEvento: eventosDoChat,
+  aoMudarCartao: (ouvinte) => {
+    ipcRenderer.on(CANAIS_CHAT.mudou, (_evento, id: string, mudanca: { motor?: MotorDoCartao; modo?: ModoDePermissao }) => ouvinte(id, mudanca))
+  }
+}
+
 // A janela não tem acesso ao Node: só a estas funções, nesta forma.
 const api: ApiOrkester = {
+  chat,
   terminal: {
     sincronizar: (espacoId, terminais, cordas) => ipcRenderer.invoke(CANAIS.sincronizar, espacoId, terminais, cordas),
     ligar: (id) => ipcRenderer.invoke(CANAIS.ligar, id),

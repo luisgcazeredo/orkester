@@ -16,22 +16,23 @@ vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando
 3. [A janela](#a-janela)
 4. [O Quadro](#o-quadro)
 5. [Cartões de agente](#cartões-de-agente)
-6. [Os outros cartões](#os-outros-cartões)
-7. [Cordas, bandas e partituras](#cordas-bandas-e-partituras)
-8. [Visor de código e árvores de código](#visor-de-código-e-árvores-de-código)
-9. [Andares](#andares)
-10. [Espaços e janelas](#espaços-e-janelas)
-11. [Página Leitor de Markdown](#página-leitor-de-markdown)
-12. [Página Rotinas](#página-rotinas)
-13. [Página Agentes: funções, presets, modelo e esforço](#página-agentes)
-14. [Página Kanban](#página-kanban)
-15. [Página Fluxos](#página-fluxos)
-16. [Configurações: geral, aparência, conexões e atalhos](#configurações)
-17. [Páginas próprias ("+")](#páginas-próprias-)
-18. [O time e o comando `ork`](#o-time-e-o-comando-ork)
-19. [Ligar o seu Claude de fora (MCP)](#ligar-o-seu-claude-de-fora-mcp)
-20. [Onde ficam os dados](#onde-ficam-os-dados)
-21. [Dicas e problemas comuns](#dicas-e-problemas-comuns)
+6. [Chat](#chat)
+7. [Os outros cartões](#os-outros-cartões)
+8. [Cordas, bandas e partituras](#cordas-bandas-e-partituras)
+9. [Visor de código e árvores de código](#visor-de-código-e-árvores-de-código)
+10. [Andares](#andares)
+11. [Espaços e janelas](#espaços-e-janelas)
+12. [Página Leitor de Markdown](#página-leitor-de-markdown)
+13. [Página Rotinas](#página-rotinas)
+14. [Página Agentes: funções, presets, modelo e esforço](#página-agentes)
+15. [Página Kanban](#página-kanban)
+16. [Página Fluxos](#página-fluxos)
+17. [Configurações: geral, aparência, conexões e atalhos](#configurações)
+18. [Páginas próprias ("+")](#páginas-próprias-)
+19. [O time e o comando `ork`](#o-time-e-o-comando-ork)
+20. [Ligar o seu Claude de fora (MCP)](#ligar-o-seu-claude-de-fora-mcp)
+21. [Onde ficam os dados](#onde-ficam-os-dados)
+22. [Dicas e problemas comuns](#dicas-e-problemas-comuns)
 
 ## O que é
 
@@ -334,7 +335,124 @@ traz o cartão de volta, e o terminal abre de novo.
 
 Detalhes em [Página Agentes](#página-agentes).
 
-## Os outros cartões
+## Chat
+
+Só o Claude tem chat. Um cartão de Claude fica **em chat** (a conversa em mensagens, sem tela de terminal) ou **em
+terminal** (o de sempre). É o mesmo agente e a mesma conversa: trocar fecha um jeito e abre o outro retomando a
+conversa, na mesma pasta. Codex e shell ficam só em terminal. Um cartão aberto pelo Auto também abre em terminal, por
+enquanto.
+
+### O que precisa
+
+- O Claude Code instalado como **programa** (`claude.exe`). Se o `claude` do seu PC for um `.cmd` ou `.bat` (instalação
+  por npm), o chat não abre: o cartão avisa e oferece **Abrir em terminal**.
+- Uma versão do Claude que fale o modo chat. Se a instalada não fala, o cartão diz `Este Claude (2.1.x) não fala o modo
+  chat.` e oferece **Abrir em terminal**.
+- A pasta do cartão **confiada pelo Claude** (veja [Pasta que o Claude ainda não confia](#pasta-que-o-claude-ainda-não-confia)).
+
+### Trocar Chat│Terminal
+
+No cabeçalho do cartão, à direita, fica o seletor **Chat│Terminal** (a parte ativa aparece destacada).
+
+- **Agente livre:** a troca é na hora. O cartão reabre no outro jeito com a mesma conversa.
+- **Agente trabalhando:** o clique abre um menu:
+  - **● Trocar quando terminar** (o padrão): o seletor mostra `→ Terminal ao terminar ×` e a troca acontece quando ele
+    fica livre. O **×** desarma a troca.
+  - **Interromper e trocar agora**: para a rodada e troca em seguida.
+  - Se há um pedido de permissão aberto, o menu avisa que ele **vai ser negado**.
+- Numa troca, perdem-se: a permissão aberta (vira negada), os comandos que o Claude deixou rodando em segundo plano
+  (morrem com o processo) e o que estava escrito no campo do terminal. O que já foi gravado em arquivo fica.
+- A rodada interrompida **fica na conversa**, marcada como `Parou aqui (você interrompeu)`.
+
+O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia do `ork`](ork.pt-BR.md) e
+`trocar_motor` no [guia do MCP](mcp.pt-BR.md).
+
+### Modo de permissão
+
+O seletor **◇ Auto ▾** fica na barra de escrita. O modo inicial de uma conversa nova é **Auto**. Da mais cuidadosa à mais
+solta:
+
+- **Planejar**: só lê e monta um plano. Nada muda até você aprovar.
+- **Perguntar**: pede seu OK antes de editar arquivo e da maioria dos comandos.
+- **Aceitar edições**: edita os arquivos da pasta sem perguntar. Comando ainda pergunta.
+- **Auto** (padrão): um verificador do Claude revê cada ação e barra a arriscada. Quase não pergunta.
+- **Sem perguntas** (depois de um traço): faz tudo sem pedir. Escolher abre uma confirmação, com **Ligar Sem perguntas**
+  e **Cancelar**. Ligado, a pílula fica com borda vermelha e um triângulo. Use só numa tarefa que você aceitaria desfazer.
+
+Trocar de modo vale na hora, sem reabrir a conversa. O modo de cada cartão fica guardado e passa na troca
+Chat/Terminal.
+
+### Aceitar, rejeitar e pedidos de permissão
+
+Quando o Claude quer editar um arquivo ou rodar um comando e o modo pede seu OK, o pedido aparece **preso logo acima da
+barra de escrita**, fora da rolagem. Uma edição mostra o diff (um arquivo novo aparece todo em verde); um comando mostra
+o texto do comando e a pasta. Os botões ficam sempre à vista:
+
+- **Aceitar**: deixa passar.
+- **Rejeitar**: recusa. O Claude recebe a recusa e segue.
+- **Rejeitar com nota…**: abre um campo com a pergunta "O que ele deve fazer em vez disso?". A nota vai ao Claude junto
+  com a recusa; o botão é **Rejeitar e mandar a nota**.
+- **Aceitar e não perguntar mais nesta conversa**: aceita e muda o modo para **Aceitar edições**.
+
+Se houver mais de um pedido, o título mostra `1 de 2` e eles são respondidos um por vez, na ordem. Depois de responder,
+sobra uma linha na conversa, como `✓ Editou login.ts +40 −8 · aceito por você` ou `✗ Rejeitado por você … "nota"`.
+
+**Só você responde.** Nenhum atalho de teclado aceita um pedido, e nenhum `ork` ou MCP responde por você. Enquanto o
+pedido espera, um agente que pergunta sobre ele vê `pergunta` no `ork quem`.
+
+### A conversa
+
+- Sua mensagem aparece num bloco com um fio à esquerda. Um recado de outro agente (`ork pedir`) aparece com o selo
+  **de <nome>**, para você saber que não foi você quem escreveu.
+- **Enter** envia; **Shift+Enter** quebra a linha. **Esc**, com o foco no chat, para o agente. Enquanto ele trabalha, o
+  botão de envio vira **■ Parar**.
+- Se você manda uma mensagem com o agente ocupado, ela vai para a fila (**Na fila**) e entra quando ele terminar. O **×**
+  tira da fila.
+- Tudo o que ele faz entre duas falas (ler, buscar, rodar, editar, pensar) vira **um grupo recolhido**, como
+  `▸ Leu 3 arquivos · buscou "senha"`. Um clique abre a lista, uma ação por linha.
+- Enquanto a rodada roda, uma **linha de atividade** no fim mostra o que acontece agora, como `◐ Rodando npm test · 14 s`.
+- **Código ao vivo:** enquanto o Claude escreve um arquivo, aparece uma janela de altura fixa (8 linhas no cartão, 14 na
+  página Chat) com o fim do texto crescendo. Ela não empurra a conversa. Ao terminar, vira a linha `Editou login.ts +40 −8`.
+- **Fim da vez:** a rodada recolhe em `▸ Trabalhou 2 min · leu 6 · rodou 3 · editou 2`. À mostra ficam a sua mensagem, a
+  resposta do Claude e os arquivos mudados (até 3 linhas; com 4 ou mais, uma linha só). Um clique num arquivo abre o diff
+  ali mesmo.
+- **Perguntas e planos:** quando o Claude faz uma pergunta ou apresenta um plano, o cartão aparece preso acima da barra,
+  como os pedidos de permissão. Se o cartão não aparecer, a pergunta vem como texto e você responde pela barra.
+- **Erros:** um comando que falhou aparece dentro do grupo, com `✗`. Um erro da rodada (limite de uso, o processo saiu)
+  vira um cartão vermelho que diz o que houve e o que fazer.
+
+### Pasta que o Claude ainda não confia
+
+O chat só roda numa pasta que o Claude já confia, porque o Claude em chat não mostra a pergunta de confiança. Se a pasta
+do cartão ainda não é confiada, o corpo do cartão mostra `O Claude ainda não confia nesta pasta.` e oferece:
+
+- **Confiar no repositório (<raiz>)**, quando a pasta fica dentro de um repositório git: a raiz do repositório vira
+  confiada, com tudo o que está dentro dela. Senão, **Confiar nesta pasta (<pasta>)**.
+- **Abrir em terminal**.
+
+Confiar grava a confiança no arquivo de configuração do Claude (`~/.claude.json`), e só o seu clique faz isso. Depois de
+confiar, o cartão reabre em chat.
+
+### Página Chat (barra lateral)
+
+A página **Chat**, na barra lateral, lista os cartões de Claude do espaço:
+
+- **Esperam você**: no topo, só quando algum espera você. O ícone da página ganha um número.
+- Depois, um grupo por andar. Cada item mostra o estado (trabalhando, espera você, livre, fechado), o tempo desde a última
+  fala e, embaixo, a última fala ou o pedido aberto.
+- Um cartão em terminal aparece com o selo **terminal**. Abri-lo na página mostra o terminal, com o botão **Abrir em chat**.
+- **+ Nova conversa**: cria um cartão de Claude em chat no Quadro, na pasta do espaço, e abre nele.
+- À direita fica a mesma conversa do cartão. **Ver no Quadro** leva ao cartão. As duas vistas são do mesmo agente: o que
+  você escreve numa aparece na outra.
+
+### Histórico ao reabrir
+
+Ao reabrir o Orkester, a conversa aparece como estava. As rodadas feitas no **terminal** aparecem num trecho
+`── do terminal · 12 mensagens ──`, com só as falas e o nome das ferramentas. Se não der para ler o histórico do terminal,
+aparece `12 mensagens no terminal — abra em terminal para ver`, com o botão **Abrir em terminal**.
+
+Apagar o cartão apaga também essa cópia que o Orkester guarda. A conversa em si fica com o Claude, como antes.
+
 
 [//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
 

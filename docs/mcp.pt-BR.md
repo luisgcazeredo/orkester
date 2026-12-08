@@ -84,12 +84,13 @@ com vários abertos, ela recusa e diz quais são.
 | Ferramenta | Parâmetros | O que faz |
 |---|---|---|
 | `espacos` | — | Lista os espaços, com quantos terminais cada um tem (de todos os andares) e se está aberto numa janela. |
-| `quadro` | `espaco?` | Lê o andar à mostra: cartões numerados, com lugar e situação. |
+| `quadro` | `espaco?` | Lê o andar à mostra: cartões numerados, com lugar e situação. Cartão em chat leva `· chat`. |
 | `funcoes` | `espaco?` | Lista os papéis guardados, que o `abrir_cartao` usa pelo nome. |
 | `ver_cartao` | `cartao`, `linhas?` (1–2000, padrão 50), `espaco?` | Lê a tela de um agente agora, e se ele está livre, trabalhando ou numa pergunta. `cartao` é o nome do cartão ou o começo dele. |
 | `abrir_cartao` | `funcao?`, `agente?` (`claude` · `codex` · `shell`), `preset?`, `nome?`, `pasta?`, `modelo?`, `esforco?`, `tarefa?`, `espaco?` | Abre uma sessão nova. Com `funcao`, motor, modelo e esforço vêm do papel; sem ela, `agente` é obrigatório. `preset` força um pelo nome ("Claude forte"); `modelo` e `esforco` (`low` … `max`; `ultra` só no Codex) mandam sobre o papel. `tarefa` (o N de #N) põe o agente trabalhando nessa tarefa do kanban. `pasta` é relativa à pasta do espaço. |
 | `modelos` | `espaco?` | Os modelos de Claude e Codex, os esforços que cada um aceita e os padrões. |
 | `trocar_modelo` | `cartao`, `modelo?`, `esforco?`, `espaco?` | Troca o modelo e/ou o esforço de um agente livre: o cartão reabre e a conversa continua. Ocupado, recusa. |
+| `trocar_motor` | `cartao`, `motor` (`chat` · `terminal`), `quando?` (`terminar` · `interromper`), `espaco?` | Leva um cartão do Claude entre chat (sem tela) e terminal, com a mesma conversa. Livre: troca já. Ocupado: fica armada e troca quando ele terminar; com `quando: interromper`, para a rodada e troca. O chat só abre em pasta que o Claude já confia; o Codex segue só em terminal. Pedido de permissão no chat é só do usuário, na janela. Chamado de dentro de um terminal do Orkester, vale a regra do `ork motor` (só cartão que o agente abriu, nunca o próprio). De fora, com a chave, age como o usuário. |
 | `partituras` | `espaco?` | Lista os times salvos (partituras), com agentes, funções e cordas. |
 | `subir_partitura` | `nome`, `espaco?` | Sobe um time salvo no andar à mostra. Nome que não existe é recusado com a lista dos que existem. |
 | `importar_catalogo` | `pasta`, `espaco?` | Transforma as fichas `.md` de uma pasta em funções — o mesmo formato do `ork catalogo importar`, descrito em [`ork.pt-BR.md`](ork.pt-BR.md). Atualiza pelo nome em vez de duplicar; nunca apaga. |

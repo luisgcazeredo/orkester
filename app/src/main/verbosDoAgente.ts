@@ -25,6 +25,7 @@ import { esperar, janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quad
 import { abertoDepoisDoPrazo, fecharPelaJanela, pedidoQuandoPronto, prontoDepoisDaPergunta, quemAbriuAgora, PRAZO_DA_PERGUNTA_DA_ABERTURA, type DepoisDoAbrir } from './respostaDaJanela'
 import { TEXTO_DO_PEDIDO_NO_CAMPO, linhaDaCaixa, textoDaLargada } from './caixa'
 import { telaDeAbertura } from './envio'
+import { chatDe, emModoChat, lerMotorPedido, lerQuandoTrocar, planoDeTeclasNoChat, recusaDeMotor, textoDaTroca, trocadorDeMotor } from './chatDoCartao'
 import { situacao, contextoRestante, textoDoContexto, aguardarFim, aguardarPronto, recusarSeEmPergunta, digitarPedido, avisoDeEnvio, registrar, caixa, porNaCaixa, textoNaFila, quemRecebeDe, ligadosA, acharEntre, tempoDe, resultado, contaSessoes, descendentesDe, transferirSessoes, passarPapel } from './espera'
 
 /**
@@ -155,6 +156,9 @@ export function depsDoAuto(): DepsDoAuto {
 }
 
 /** A1: `caixa: N recados (…)` do cartão, ou nada se a caixa está vazia. `antes` só vai quando há linha. */
+/** ` · chat` na linha de um cartão em modo chat (1.9.13); terminal não ganha marca (a saída de sempre não muda). */
+export const marcaDoMotor = (s: Sessao): string => (emModoChat(s.espec) ? ' · chat' : '')
+
 const linhaNaCaixa = (s: Sessao, antes: string): string => {
   const l = linhaDaCaixa(caixa.naCaixa(s.id), Date.now())
   return l ? `${antes}${l}` : ''
@@ -286,7 +290,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const linhas = await Promise.all(
       ligados.map(
         async (s) =>
-          `  "${s.espec.nome}" · ${s.espec.agente}${s.espec.funcao ? ` · função ${s.espec.funcao}` : ''} · ${await situacao(s)} · ${textoDoContexto(await contextoRestante(s))}${
+          `  "${s.espec.nome}" · ${s.espec.agente}${marcaDoMotor(s)}${s.espec.funcao ? ` · função ${s.espec.funcao}` : ''} · ${await situacao(s)} · ${textoDoContexto(await contextoRestante(s))}${
             s.espec.criadoPor === eu.id ? ' · aberto por você' : ''
           }${linhaNaCaixa(s, '\n    ')}`
       )
@@ -294,7 +298,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const filhos = sessoesCriadasPor(eu.id).length
     return {
       saida: [
-        `Você é "${eu.espec.nome}" (${eu.espec.agente})${eu.espec.funcao ? ` · função ${eu.espec.funcao}` : ''} · pasta ${eu.espec.pasta} · ${textoDoContexto(await contextoRestante(eu))}`,
+        `Você é "${eu.espec.nome}" (${eu.espec.agente}${marcaDoMotor(eu)})${eu.espec.funcao ? ` · função ${eu.espec.funcao}` : ''} · pasta ${eu.espec.pasta} · ${textoDoContexto(await contextoRestante(eu))}`,
         ...(linhaNaCaixa(eu, '') ? [`Sua ${linhaNaCaixa(eu, '')}`] : []),
         'Ligados a você:',
         ...(linhas.length ? linhas : ['  ninguém (o usuário liga cartões com uma corda; quem você abre continua acessível mesmo em outro espaço)']),
@@ -516,7 +520,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
   ver: async ({ eu, pos, opcoes }) => {
     const alvo = acharEntre(ligadosA(eu), pos[0])
     const linhas = Math.min(2000, Math.max(1, Number(opcoes.linhas) || 50))
-    return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)}${linhaNaCaixa(alvo, '\n')}\n${await telaDe(alvo, linhas)}` }
+    return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)}${marcaDoMotor(alvo)}${linhaNaCaixa(alvo, '\n')}\n${await telaDe(alvo, linhas)}` }
   },
 
   teclas: async ({ eu, pos }) => {
@@ -526,6 +530,19 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     if (recusa) throw new Error(recusa)
     const teclas = pos.slice(1)
     if (!teclas.length) throw new Error('quais teclas? ex.: ork teclas <nome> enter (veja `ork ajuda`)')
+    // chat (1.9.13): não há tela. `esc` interrompe a rodada, `enter` não tem campo, o resto é recusado. Permissão é só do usuário.
+    if (emModoChat(alvo.espec)) {
+      const { interromper } = planoDeTeclasNoChat(alvo.espec.nome, teclas, chatDe(alvo.id)?.estado().situacao)
+      registrar(eu, alvo, 'teclas', teclas.join(' '))
+      caixa.reabrirPendencia(eu.id, alvo.id)
+      const ponte = chatDe(alvo.id)
+      if (interromper) {
+        if (!ponte?.vivo()) throw new Error(`"${alvo.espec.nome}" está encerrado: não há rodada para interromper`)
+        await ponte.interromper()
+        await esperar(300)
+      }
+      return { saida: `"${alvo.espec.nome}" · ${await situacao(alvo)} · chat${interromper ? ' · interrompido' : ''}\n${await telaDe(alvo, 30)}` }
+    }
     const sequencias = teclas.map((t) => {
       const s = TECLAS[t.toLowerCase()] ?? (t.length === 1 ? t : null)
       if (s === null) throw new Error(erroDeTecla(t))
@@ -549,6 +566,10 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     if (!alvo.processo) throw new Error(`"${alvo.espec.nome}" está encerrado`)
     if ((await situacao(alvo)) === 'trabalhando') throw new Error(`"${alvo.espec.nome}" está trabalhando; espere terminar antes de limpar`)
     await recusarSeEmPergunta(alvo)
+    // chat (1.9.13): `/clear` pela entrada JSON não foi medido (E0.9 só mediu /compact e /context); não arrisco virar texto para o modelo
+    if (emModoChat(alvo.espec)) {
+      throw new Error(`"${alvo.espec.nome}" está em modo chat e ainda não dá para zerar o contexto dele por aqui. Troque o cartão para terminal (ork motor <cartão> terminal), limpe e volte; ou abra outro cartão.`)
+    }
     registrar(eu, alvo, 'limpar')
     const comandoLimpar =
       alvo.espec.agente === 'claude' ? '/clear' : alvo.espec.agente === 'codex' ? '/new' : process.platform === 'win32' ? 'Clear-Host' : 'clear'
@@ -617,6 +638,27 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const alvo = acharEntre(sessoesCriadasPor(eu.id), pos[0])
     if (alvo.id === eu.id) throw new Error('você não troca o seu próprio cartão: isso encerraria você no meio deste comando')
     return { saida: await trocarModeloDe(alvo, pos[1], opcoes, async (modelo, esforco) => pedirAJanela({ tipo: 'modelo', espacoId: alvo.espacoId, id: eu.id, alvo: alvo.id, modelo, esforco })) }
+  },
+
+  /**
+   * Troca um cartão do Claude entre chat e terminal (1.9.13). Como o `ork modelo`: só o cartão que o agente abriu, nunca o
+   * próprio. Quem troca de verdade é o motor (frente A, `trocarMotor`): fecha um, abre o outro com `--resume`, mesma conversa.
+   */
+  motor: async ({ eu, pos, opcoes }) => {
+    const alvo = acharEntre(sessoesCriadasPor(eu.id), pos[0])
+    if (!pos[1]) return { saida: `"${alvo.espec.nome}" está em ${emModoChat(alvo.espec) ? 'chat' : 'terminal'}` }
+    const pedido = lerMotorPedido(pos[1])
+    const recusa = recusaDeMotor(
+      { id: alvo.id, nome: alvo.espec.nome, agente: alvo.espec.agente, motor: alvo.espec.motor, criadoPor: alvo.espec.criadoPor },
+      { tipo: 'agente', id: eu.id },
+      pedido
+    )
+    if (recusa) throw new Error(recusa)
+    const quando = lerQuandoTrocar(opcoes.quando, false)
+    const trocar = trocadorDeMotor()
+    if (!trocar) throw new Error('o chat ainda não está pronto neste app (sem motor registrado); tente de novo em instantes')
+    registrar(eu, alvo, 'motor', `${pedido} (${quando})`)
+    return { saida: textoDaTroca(alvo.espec.nome, pedido, await trocar(alvo.id, pedido, quando)) }
   },
 
   /** Bandas: grupo de agentes como moldura no quadro. Quem sabe o que está dentro dela é a janela. */

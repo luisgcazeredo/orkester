@@ -204,6 +204,21 @@ const leitorDoKanban = criarLeitor({ quebras: true, links: 'kanban' })
 
 /** Renderiza o Markdown em HTML seguro. Sem `opcoes.realcar`, blocos de código saem só escapados. */
 export function renderizarMarkdown(texto: string, opcoes: OpcoesMarkdown = {}): string {
-  const md = opcoes.realcar || (opcoes.links && !opcoes.quebras) ? criarLeitor(opcoes) : opcoes.links ? leitorDoKanban : opcoes.quebras ? leitorComQuebras : leitorPadrao
-  return md.render(texto)
+  return leitorPara(opcoes).render(texto)
+}
+
+// Com `realcar` (o chat) o leitor era montado a cada chamada (+65% medido em 800 falas): guarda um por realcador e combinação de opções.
+const leitoresComRealce = new WeakMap<Realcador, Map<string, ReturnType<typeof criarLeitor>>>()
+
+function leitorPara(opcoes: OpcoesMarkdown): ReturnType<typeof criarLeitor> {
+  if (opcoes.realcar) {
+    let porOpcoes = leitoresComRealce.get(opcoes.realcar)
+    if (!porOpcoes) leitoresComRealce.set(opcoes.realcar, (porOpcoes = new Map()))
+    const chave = `${opcoes.quebras ? 'q' : ''}${opcoes.links ?? ''}`
+    let leitor = porOpcoes.get(chave)
+    if (!leitor) porOpcoes.set(chave, (leitor = criarLeitor(opcoes)))
+    return leitor
+  }
+  if (opcoes.links && !opcoes.quebras) return criarLeitor(opcoes)
+  return opcoes.links ? leitorDoKanban : opcoes.quebras ? leitorComQuebras : leitorPadrao
 }

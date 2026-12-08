@@ -535,6 +535,25 @@ export function emSegundoPlano(tela: string): boolean {
  */
 export const DIALOGO =
   /enter to confirm|enter confirm|esc not now|↑\/↓ choose|esc to cancel|esc to reject|enter continue|press enter to continue|update now|update available|new version available|atualiza[çc][ãa]o dispon[íi]vel|updating codex|update ran successfully|trust this folder|do you trust|do you want to proceed|\(y\/n\)|\[y\/n\]/i
+/** O que aparece na tela de quem está ocupado (Claude Code e Codex). */
+export const OCUPADO = /esc to interrupt|esc para interromper/i
+const INTERROMPIDO = /interrupted\s*·\s*what should claude do instead/i
+/**
+ * Depois de um Esc o Claude escreve "Interrupted · What should Claude do instead?" e a vez volta ao usuário, mesmo com um
+ * "esc to interrupt" velho mais acima. Vale a ORDEM, não uma contagem de linhas (1.9.13 M5): a moldura que vem depois
+ * (régua, campo, régua, rodapé, às vezes dica de modo e esforço) empurra a linha para longe do fim. É "interrompido" se a
+ * última linha "Interrupted" vem depois da última marca de ocupado; trabalho novo escreve "esc to interrupt" abaixo dela.
+ */
+export function interrompidoNaTela(tela: string): boolean {
+  const linhas = tela.split('\n').filter((l) => l.trim() && !/^\s*\|(\s|$)/.test(l)) // sem linhas vazias nem citadas
+  let interrompido = -1
+  let ocupado = -1
+  linhas.forEach((l, i) => {
+    if (INTERROMPIDO.test(l)) interrompido = i
+    if (OCUPADO.test(l)) ocupado = i
+  })
+  return interrompido >= 0 && interrompido > ocupado
+}
 /** Agente desenhado e esperando o primeiro pedido (Claude Code e Codex). */
 const PRONTO = /for shortcuts|context left|ask codex|try "write a test for <filepath>"|auto mode on \(shift\+tab to cycle\)/i
 

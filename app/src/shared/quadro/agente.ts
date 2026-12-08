@@ -210,6 +210,7 @@ function lerQuadro(plano: Plano, pedido: PedidoNoQuadro): string {
     if (no.tipo === 'terminal') {
       if (no.funcao) partes.push(`· função "${no.funcao}"`)
       if (no.pasta) partes.push(`· pasta ${no.pasta}`)
+      if (no.motor === 'chat') partes.push('· chat')
     }
     if (no.tipo === 'codigo' && no.arquivos) partes.push(`· visor · ${no.arquivos.length} ${no.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`)
     if (no.tipo === 'codigo' && no.terminal) partes.push(`· na árvore de "${nomeDoId.get(no.terminal) ?? 'alguém'}"`)

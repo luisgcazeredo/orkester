@@ -11,10 +11,10 @@ let firmaTerminais = ''
 /** O pedaço de assinatura de cada cartão, guardado pela identidade do objeto (ver sincronizarTerminais). */
 const assinaturas = new WeakMap<object, { pasta: string; texto: string }>()
 
-function firmaDoCartao(n: { id: string; nome: string; agente: string; comando?: string; sessao?: string; criadoPor?: string; modelo?: string; esforco?: string }, pasta: string): string {
+function firmaDoCartao(n: { id: string; nome: string; agente: string; comando?: string; sessao?: string; criadoPor?: string; modelo?: string; esforco?: string; motor?: string; modoChat?: string }, pasta: string): string {
   const guardado = assinaturas.get(n)
   if (guardado && guardado.pasta === pasta) return guardado.texto
-  const texto = [n.id, n.nome, n.agente, n.comando ?? '', pasta, n.sessao ?? '', n.criadoPor ?? '', n.modelo ?? '', n.esforco ?? ''].join('\u0001')
+  const texto = [n.id, n.nome, n.agente, n.comando ?? '', pasta, n.sessao ?? '', n.criadoPor ?? '', n.modelo ?? '', n.esforco ?? '', n.motor ?? '', n.modoChat ?? ''].join('\u0001')
   assinaturas.set(n, { pasta, texto })
   return texto
 }
@@ -59,8 +59,8 @@ export function sincronizarTerminais(): void {
   for (const plano of [e, ...e.andares]) {
     for (const n of plano.nos) {
       if (n.tipo !== 'terminal') continue
-      const { id, nome, agente, comando, sessao, criadoPor, funcao, modelo, esforco } = n
-      especs.push({ id, nome, agente, comando, pasta: n.pasta || pastaDe(e, plano), sessao, criadoPor, funcao, modelo, esforco })
+      const { id, nome, agente, comando, sessao, criadoPor, funcao, modelo, esforco, motor, modoChat } = n
+      especs.push({ id, nome, agente, comando, pasta: n.pasta || pastaDe(e, plano), sessao, criadoPor, funcao, modelo, esforco, motor, modoChat })
     }
     for (const par of efetivas.get(plano) ?? []) cordas.push(par)
   }
@@ -77,3 +77,15 @@ export function mudarTerminal(id: string, mudar: (n: NoTerminal) => NoTerminal):
 export function anotarSessoes(descobertas: Record<string, string>): void {
   for (const [id, sessao] of Object.entries(descobertas)) mudarTerminal(id, (n) => (n.sessao === sessao ? n : { ...n, sessao }))
 }
+
+/**
+ * 1.9.13: o processo principal mudou o motor e/ou o modo de um cartão (troca Chat⇄Terminal feita, `ork motor`, "aceitar e não
+ * perguntar mais"): grava no nó do quadro. O principal manda; o próximo `sincronizar` já leva o valor novo, sem desfazer nada.
+ */
+window.ork.chat?.aoMudarCartao((id, mudanca) => {
+  mudarTerminal(id, (n) => {
+    const motor = mudanca.motor ?? n.motor
+    const modoChat = mudanca.modo ?? n.modoChat
+    return motor === n.motor && modoChat === n.modoChat ? n : { ...n, motor, modoChat }
+  })
+})

@@ -16,22 +16,23 @@ and the guide to building your own pages in [`paginas.md`](paginas.md).
 3. [The window](#the-window)
 4. [The canvas](#the-canvas)
 5. [Agent cards](#agent-cards)
-6. [The other cards](#the-other-cards)
-7. [Links, bands and scores](#links-bands-and-scores)
-8. [Code viewer and code trees](#code-viewer-and-code-trees)
-9. [Floors](#floors)
-10. [Spaces and windows](#spaces-and-windows)
-11. [The Leitor de Markdown page](#the-leitor-de-markdown-page)
-12. [The Rotinas page](#the-rotinas-page)
-13. [The Agentes page: roles, presets, model and effort](#the-agentes-page)
-14. [The Kanban page](#the-kanban-page)
-15. [The Fluxos page](#the-fluxos-page)
-16. [Configurações: general, appearance, connections and shortcuts](#configurações)
-17. [Own pages ("+")](#own-pages-)
-18. [The team and the `ork` command](#the-team-and-the-ork-command)
-19. [Connecting your own Claude from outside (MCP)](#connecting-your-own-claude-from-outside-mcp)
-20. [Where the data lives](#where-the-data-lives)
-21. [Tips and common problems](#tips-and-common-problems)
+6. [Chat](#chat)
+7. [The other cards](#the-other-cards)
+8. [Links, bands and scores](#links-bands-and-scores)
+9. [Code viewer and code trees](#code-viewer-and-code-trees)
+10. [Floors](#floors)
+11. [Spaces and windows](#spaces-and-windows)
+12. [The Leitor de Markdown page](#the-leitor-de-markdown-page)
+13. [The Rotinas page](#the-rotinas-page)
+14. [The Agentes page: roles, presets, model and effort](#the-agentes-page)
+15. [The Kanban page](#the-kanban-page)
+16. [The Fluxos page](#the-fluxos-page)
+17. [Configurações: general, appearance, connections and shortcuts](#configurações)
+18. [Own pages ("+")](#own-pages-)
+19. [The team and the `ork` command](#the-team-and-the-ork-command)
+20. [Connecting your own Claude from outside (MCP)](#connecting-your-own-claude-from-outside-mcp)
+21. [Where the data lives](#where-the-data-lives)
+22. [Tips and common problems](#tips-and-common-problems)
 
 ## What it is
 
@@ -347,7 +348,125 @@ brings the card back, and the terminal opens again.
 
 Details in [The Agentes page](#the-agentes-page).
 
-## The other cards
+## Chat
+
+Only Claude has a chat. A Claude card is either **in chat** (the conversation as messages, with no terminal screen) or
+**in terminal** (the usual one). It is the same agent and the same conversation: switching closes one way and opens the
+other, resuming the conversation in the same folder. Codex and shell stay in terminal only. A card opened by the Auto
+column also opens in terminal, for now.
+
+### What it needs
+
+- Claude Code installed as a **program** (`claude.exe`). If `claude` on your PC is a `.cmd` or `.bat` file (an npm
+  install), the chat does not open: the card says so and offers **Open in terminal**.
+- A Claude version that speaks chat mode. If the installed one does not, the card says `This Claude (2.1.x) does not
+  speak chat mode.` and offers **Open in terminal**.
+- The card's folder **trusted by Claude** (see [Folder Claude does not trust yet](#folder-claude-does-not-trust-yet)).
+
+### Switching Chat│Terminal
+
+In the card header, on the right, is the **Chat│Terminal** switch (the active part is highlighted).
+
+- **Agent idle:** the switch happens at once. The card reopens the other way with the same conversation.
+- **Agent working:** the click opens a menu:
+  - **● Switch when done** (the default): the switch shows `→ Terminal when done ×`, and the switch happens when the agent
+    is idle. The **×** disarms it.
+  - **Interrupt and switch now**: stops the turn and switches straight away.
+  - If a permission request is open, the menu warns that it **will be denied**.
+- A switch loses: the open permission (it becomes denied), commands Claude left running in the background (they die with
+  the process) and whatever was typed in the terminal's input field. What was already written to a file stays.
+- The interrupted turn **stays in the conversation**, marked `Stopped here (you interrupted)`.
+
+`ork` and MCP switch the engine under the same rules: see `ork motor` in the [`ork` guide](ork.md) and `trocar_motor`
+in the [MCP guide](mcp.md).
+
+### Permission mode
+
+The **◇ Auto ▾** selector sits in the input bar. A new conversation starts in **Auto**. From most careful to most
+open:
+
+- **Plan**: only reads and writes a plan. Nothing changes until you approve it.
+- **Ask**: asks your OK before editing files and before most commands.
+- **Accept edits**: edits the folder's files without asking. Commands still ask.
+- **Auto** (default): a Claude checker reviews each action and blocks the risky ones. It rarely asks.
+- **No questions** (below a line): does everything without asking. Choosing it opens a confirmation, with **Turn on No
+  questions** and **Cancel**. When on, the pill gets a red border and a triangle. Use it only for a task you would accept
+  undoing.
+
+Changing the mode takes effect at once, without reopening the conversation. Each card keeps its mode, and it carries over
+a Chat/Terminal switch.
+
+### Accept, reject and permission requests
+
+When Claude wants to edit a file or run a command and the mode asks for your OK, the request appears **stuck just above
+the input bar**, outside the scroll. An edit shows the diff (a new file shows all green); a command shows its text and the
+folder. The buttons are always in view:
+
+- **Accept**: lets it through.
+- **Reject**: refuses. Claude gets the refusal and carries on.
+- **Reject with a note…**: opens a field with the question "What should it do instead?". The note goes to Claude with the
+  refusal; the button is **Reject and send the note**.
+- **Accept and don't ask again in this conversation**: accepts and switches the mode to **Accept edits**.
+
+With more than one request, the title shows `1 of 2` and they are answered one at a time, in order. After you answer, one
+line stays in the conversation, such as `✓ Edited login.ts +40 −8 · accepted by you` or `✗ Rejected by you … "note"`.
+
+**Only you answer.** No keyboard shortcut accepts a request, and no `ork` or MCP call answers for you. While a request
+waits, an agent that asks about it sees `question` in `ork quem`.
+
+### The conversation
+
+- Your message appears in a block with a rule on its left. A message from another agent (`ork pedir`) appears with the
+  label **from <name>**, so you know you did not write it.
+- **Enter** sends; **Shift+Enter** breaks the line. **Esc**, with focus in the chat, stops the agent. While it works, the
+  send button becomes **■ Stop**.
+- If you send a message while the agent is busy, it goes into the queue (**Queued**) and enters when the agent finishes.
+  The **×** removes it from the queue.
+- Everything it does between two of its messages (read, search, run, edit, think) becomes **one collapsed group**, such as
+  `▸ Read 3 files · searched "senha"`. A click opens the list, one action per line.
+- While a turn runs, an **activity line** at the end shows what is happening now, such as `◐ Running npm test · 14 s`.
+- **Live code:** while Claude writes a file, a fixed-height window appears (8 lines on the card, 14 on the Chat page)
+  showing the end of the text as it grows. It does not push the conversation down. When it finishes, it becomes the line
+  `Edited login.ts +40 −8`.
+- **End of the turn:** the turn collapses into `▸ Worked 2 min · read 6 · ran 3 · edited 2`. Still visible are your message,
+  Claude's answer and the changed files (up to 3 lines; with 4 or more, one line). A click on a file opens its diff in place.
+- **Questions and plans:** when Claude asks a question or presents a plan, the card appears stuck above the bar, like the
+  permission requests. If the card does not appear, the question comes as plain text and you answer in the bar.
+- **Errors:** a command that failed shows inside the group, with `✗`. A turn error (usage limit, the process exited) becomes
+  a red card that says what happened and what to do.
+
+### Folder Claude does not trust yet
+
+Chat only runs in a folder Claude already trusts, because Claude in chat does not show the trust question. If the card's
+folder is not trusted yet, the card body shows `Claude does not trust this folder yet.` and offers:
+
+- **Trust the repository (<root>)**, when the folder is inside a git repository: the repository root becomes trusted, with
+  everything inside it. Otherwise, **Trust this folder (<folder>)**.
+- **Open in terminal**.
+
+Trusting writes the trust to Claude's configuration file (`~/.claude.json`), and only your click does that. After you
+trust it, the card reopens in chat.
+
+### The Chat page (sidebar)
+
+The **Chat** page in the sidebar lists the Claude cards of the space:
+
+- **Waiting for you**: at the top, only when some card waits for you. The page's icon gets a number.
+- Then one group per floor. Each item shows its state (working, waiting for you, idle, closed), the time since its last
+  message and, below, the last message or the open request.
+- A card in terminal shows the **terminal** label. Opening it on the page shows the terminal, with an **Open in chat** button.
+- **+ New conversation**: creates a Claude card in chat on the Canvas, in the space's folder, and opens it.
+- On the right is the same conversation as the card. **See on the Canvas** goes to the card. Both views are the same
+  agent: what you write in one shows in the other.
+
+### History when you reopen
+
+When you reopen Orkester, the conversation is as you left it. Turns done in the **terminal** appear in a block
+`── from the terminal · 12 messages ──`, with only the messages and the tool names. If the terminal history cannot be read,
+`12 messages in the terminal — open in terminal to see them` appears, with an **Open in terminal** button.
+
+Deleting the card also deletes that copy Orkester keeps. The conversation itself stays with Claude, as before.
+
 
 [//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
 

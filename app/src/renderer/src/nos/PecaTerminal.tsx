@@ -13,6 +13,7 @@ import { partesDoRotulo } from '../../../shared/modelos'
 import { COR_AGENTE, ICONE_AGENTE } from './icones'
 import { abrirKanban } from '../paginas/abrir'
 import { ligarTarefasNoQuadro, usarTarefasDoCartao } from '../paginas/kanban/tarefasNoQuadro'
+import { Conversa, IconeDoEstado, SeletorDeMotor, usarConversa } from '../chat/Conversa'
 
 const TEXTO_DO_AVISO = {
   ficou: 'O primeiro pedido foi escrito no campo do agente e NÃO foi enviado.',
@@ -56,6 +57,17 @@ function usarMontado(alvo: React.RefObject<HTMLDivElement | null>): boolean {
   return montado
 }
 
+/** Cabeçalho de um cartão em chat: o estado do agente e o Chat│Terminal. Liga a conversa mesmo com o corpo fora da tela. */
+function SelosDoChat({ no }: { no: NoTerminal }) {
+  const vista = usarConversa(no.id)
+  return (
+    <>
+      <IconeDoEstado vista={vista} />
+      <SeletorDeMotor no={no} vista={vista} />
+    </>
+  )
+}
+
 interface Props {
   no: NoTerminal
   selecionado: Marca
@@ -70,6 +82,7 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
   const corpo = useRef<HTMLDivElement>(null)
   const montado = usarMontado(corpo)
   const ativo = selecionado === 'sozinho'
+  const emChat = no.agente === 'claude' && no.motor === 'chat'
   const espacoId = usarLoja((e) => e.espaco?.id)
   const aviso = usarLoja((e) => e.avisosDoPrimeiroPedido[chaveDoAviso(e.espaco?.id, no.id)])
   const caixa = usarCaixa(no.id)
@@ -138,6 +151,7 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
             <TriangleAlert size={10} /> misturou
           </button>
         )}
+        {no.agente !== 'shell' && (no.agente === 'claude' && no.motor === 'chat' ? <SelosDoChat no={no} /> : <SeletorDeMotor no={no} vista={null} />)}
         {caixa && caixa.fila > 0 && (
           <button
             className={`terminal-selo terminal-selo-caixa ${caixa.motivo === 'rascunho' ? 'terminal-selo-aviso' : ''}`}
@@ -157,28 +171,31 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
           </button>
         )}
       </header>
-      <div className={`terminal-corpo ${ativo ? 'rolavel' : ''}`} ref={corpo} data-sem-arrasto={ativo ? '' : undefined}>
-        {montado ? <CorpoXterm id={no.id} ativo={ativo} /> : <div className="terminal-descarregado">fora da tela · o processo continua</div>}
+      <div className={`terminal-corpo${emChat ? ' em-chat' : ''} ${ativo && !emChat ? 'rolavel' : ''}`} ref={corpo} data-sem-arrasto={ativo ? '' : undefined}>
+        {montado ? emChat ? <Conversa no={no} variante="cartao" ativo={ativo} /> : <CorpoXterm id={no.id} ativo={ativo} /> : <div className="terminal-descarregado">fora da tela · o processo continua</div>}
         {/* sem estar selecionado, o terminal não pega o mouse: arrasta o cartão de qualquer ponto e a roda move o quadro */}
         {!ativo && <div className="terminal-escudo" data-escudo />}
       </div>
       <footer className="terminal-rodape" data-arrasta>
         <Folder size={11} />
         <span title={pasta}>{pastaCurta(pasta)}</span>
-        <button
-          className="botao-mini"
-          title="Anexar arquivo ou pasta ao prompt (escreve o caminho na linha do agente)"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            const caixa = e.currentTarget.getBoundingClientRect()
-            abrirMenu(caixa.left, caixa.top, [
-              { rotulo: 'Arquivo…', acao: () => void anexarArquivosAoPrompt(no.id) },
-              { rotulo: 'Pasta…', acao: () => void anexarPastaAoPrompt(no.id) }
-            ])
-          }}
-        >
-          <Paperclip size={12} />
-        </button>
+        {/* em chat o clipe mora na barra de escrita: aqui ele repetiria */}
+        {!emChat && (
+          <button
+            className="botao-mini"
+            title="Anexar arquivo ou pasta ao prompt (escreve o caminho na linha do agente)"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              const caixa = e.currentTarget.getBoundingClientRect()
+              abrirMenu(caixa.left, caixa.top, [
+                { rotulo: 'Arquivo…', acao: () => void anexarArquivosAoPrompt(no.id) },
+                { rotulo: 'Pasta…', acao: () => void anexarPastaAoPrompt(no.id) }
+              ])
+            }}
+          >
+            <Paperclip size={12} />
+          </button>
+        )}
         <button
           className="botao-mini"
           title="Os visores deste agente: abrir, recolher todos, fechar todos"

@@ -1,4 +1,4 @@
-import { BookOpen, Bot, Clock, LayoutGrid, Settings, SquareKanban, Workflow } from 'lucide-react'
+import { BookOpen, Bot, Clock, LayoutGrid, MessagesSquare, Settings, SquareKanban, Workflow } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import * as loja from '../estado/loja'
 import {
@@ -137,6 +137,7 @@ function PaginaLeitor() {
 const falhou = (nome: string) => () => ({ default: () => <p className="leitor-vazio" role="alert">Não deu para carregar {nome}. Feche e abra o Orkester de novo.</p> })
 const RotinasPreguicosa = lazy(() => import('../paginas/rotinas/Rotinas').then((m) => ({ default: m.Rotinas }), falhou('as Rotinas')))
 const AgentesPreguicosa = lazy(() => import('../paginas/agentes/Agentes').then((m) => ({ default: m.Agentes }), falhou('os Agentes')))
+const ChatPreguicoso = lazy(() => import('../paginas/chat/PaginaChat').then((m) => ({ default: m.PaginaChat }), falhou('o Chat')))
 const FluxosPreguicosa = lazy(() => import('../paginas/fluxos/Fluxos').then((m) => ({ default: m.Fluxos }), falhou('os Fluxos')))
 const ConfiguracoesPreguicosa = lazy(() => import('../paginas/configuracoes/Configuracoes').then((m) => ({ default: m.Configuracoes }), falhou('as Configurações')))
 // Kanban: se a página não carrega, o pedido do menu do cartão ("Ver tarefas dele") é descartado junto
@@ -162,6 +163,14 @@ function PaginaRotinas() {
   return (
     <Suspense fallback={null}>
       <RotinasPreguicosa />
+    </Suspense>
+  )
+}
+
+function PaginaChat() {
+  return (
+    <Suspense fallback={null}>
+      <ChatPreguicoso />
     </Suspense>
   )
 }
@@ -225,6 +234,7 @@ if (!temPagina('leitor')) registrarPagina({ id: 'leitor', titulo: 'Leitor de Mar
 if (!temPagina('rotinas')) registrarPagina({ id: 'rotinas', titulo: 'Rotinas', icone: Clock, nativa: true, Componente: PaginaRotinas })
 if (!temPagina('agentes')) registrarPagina({ id: 'agentes', titulo: 'Agentes', icone: Bot, nativa: true, Componente: PaginaAgentes })
 if (!temPagina('kanban')) registrarPagina({ id: 'kanban', titulo: 'Kanban', icone: SquareKanban, nativa: true, atalhos: atalhosDoKanban, Componente: PaginaKanban })
+if (!temPagina('chat')) registrarPagina({ id: 'chat', titulo: 'Chat', icone: MessagesSquare, nativa: true, Componente: PaginaChat })
 if (!temPagina('fluxos')) registrarPagina({ id: 'fluxos', titulo: 'Fluxos', icone: Workflow, nativa: true, aoReclicar: voltarParaAListaDeFluxos, Componente: PaginaFluxos })
 // Configurações (1.9.6): sem ícone na lista da barra, quem abre é a engrenagem do pé. Temas e Conexões moram dentro dela.
 if (!temPagina(PAGINA_CONFIGURACOES))

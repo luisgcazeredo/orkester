@@ -229,6 +229,31 @@ servidor.registerTool(
     rodar('modelo', modelo ? [cartao, modelo] : [cartao], { ...(esforco ? { esforco } : {}), ...(ondeEspaco ? { espaco: ondeEspaco } : {}) })
 )
 
+const rodarComoQuemChama = async (comando: string, posicionais: string[], opcoes: Record<string, OpcaoDeFerramenta>) => {
+  try {
+    return texto(await pedir(comando, posicionais, opcoes, quemChama(process.env)), quemFala())
+  } catch (e) {
+    return falha(e, quemFala())
+  }
+}
+
+servidor.registerTool(
+  'trocar_motor',
+  {
+    ...metaDaFerramenta('trocar_motor'),
+    inputSchema: {
+      cartao: z.string().describe('Nome do cartão (ou o começo dele). Só cartão do Claude.'),
+      motor: z.enum(['chat', 'terminal']).describe('Para onde levar o cartão: chat (sem tela) ou terminal.'),
+      quando: z.enum(['terminar', 'interromper']).optional().describe('terminar (padrão): livre troca já, ocupado troca quando ele terminar. interromper: para a rodada e troca agora.'),
+      espaco
+    }
+  },
+  ({ cartao, motor, quando, espaco: ondeEspaco }) =>
+    // age como quem chama (revisão B+C, médio 1): num terminal do Orkester, como o agente daquele crachá (só cartão que ele abriu,
+    // nunca o próprio, sem interromper); fora, como o usuário. O `espaco` só vale pela chave: o agente só alcança o espaço dele.
+    rodarComoQuemChama('motor', [cartao, motor], { ...(quando ? { quando } : {}), ...(ondeEspaco ? { espaco: ondeEspaco } : {}) })
+)
+
 servidor.registerTool(
   'partituras',
   {
@@ -419,7 +444,7 @@ servidor.registerTool(
       funcao: z.string().optional().describe('Função (papel) do agente; o motor, o modelo e o esforço saem dela.'),
       modelo: z.string().optional().describe('Modelo (manda sobre a função).'),
       esforco: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional().describe('Esforço (manda sobre a função).'),
-      permissao: z.enum(['auto', 'funcao', 'edicoes', 'sem-perguntas']).optional().describe('Permissão da CLI na sessão. Padrão: auto (o próprio agente decide o que é seguro). "sem-perguntas" pula todas e só vale no andar novo.'),
+      permissao: z.enum(['auto', 'funcao', 'edicoes', 'sem-perguntas']).optional().describe('Permissão da CLI na sessão. Padrão: auto (um verificador do Claude aprova o que é seguro e barra o arriscado). "sem-perguntas" pula todas e só vale no andar novo.'),
       onde: z.enum(['andar', 'espaco']).optional().describe('Padrão: andar (pasta nova com ramo próprio; exige pasta git). "espaco" roda na pasta do espaço.'),
       duvidas: z.string().optional().describe('Para onde vão as dúvidas de trabalho: "voce" (padrão) ou o nome de uma função decisora do espaço.'),
       espaco: espacoDoKanban

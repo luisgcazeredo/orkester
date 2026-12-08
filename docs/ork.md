@@ -51,6 +51,8 @@ still the permission.
 
 ## Working with other agents
 
+**Chat card (1.9.13).** A Claude card in chat mode answers `ork pedir`, `ork ver`, `ork esperar` and `ork entregar` as a terminal card does. `ork quem` and `ork ver` mark it `· chat` on its line, and `ork ver` shows the conversation as text. There is no screen for keys: `ork teclas` accepts only `esc` and `enter` (see the table). A permission request to edit or run a command is for the user only, in the window; no `ork` answers it. See [Chat](manual.md#chat).
+
 | Command | What it does |
 |---|---|
 | `ork abrir [claude\|codex\|shell]` | opens a new session beside you, already linked. With `--funcao`, the agent kind is optional |
@@ -59,12 +61,13 @@ still the permission.
 | `ork pagina responder "<page>" "text"` | answers a "+" page linked to your card (open: arrives at once; closed: kept until it opens). Also `--arquivo answer.md`. See [`docs/paginas.md`](paginas.md) |
 | `ork esperar <name>` | waits for the other one to finish what it is doing |
 | `ork ver <name>` | reads its screen without sending anything |
-| `ork teclas <name> <key>…` | answers menus and prompts: `enter`, `esc`, `tab`, `shift-tab`, arrows, `ctrl-c`, `y`, `n`, numbers. An unknown key: ork lists the valid ones |
+| `ork teclas <name> <key>…` | answers menus and prompts: `enter`, `esc`, `tab`, `shift-tab`, arrows, `ctrl-c`, `y`, `n`, numbers. An unknown key: ork lists the valid ones. **On a chat card there is no screen:** only `esc` (stops the turn; refused while a permission request is open, which only you answer) and `enter` (no effect) work; the rest is refused |
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | reads git in your own folder, through the app; nothing that writes. See [Reading git](#reading-git) |
-| `ork limpar <name>` | clears the session's context (`/clear` on Claude, `/new` on Codex) |
+| `ork limpar <name>` | clears the session's context (`/clear` on Claude, `/new` on Codex). **On a chat card it is refused**: switch to terminal with `ork motor`, clear, and switch back |
 | `ork fechar <name>` | closes a session **you** opened; what it opened is handed to you |
 | `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's coordinator instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
 | `ork sair` | closes your own card; with `--com-as-minhas`, takes the tree you opened with it |
+| `ork motor <name> [chat|terminal] [--quando terminar|interromper]` | switches a Claude card **you** opened between chat (no screen) and terminal, with the same conversation. Idle: switches at once. Busy: armed, switches when it finishes; with `--quando interromper`, stops the turn and switches. Without the engine, it says the current one. Never your own card; a card you did not open is switched only by the user (from the window or MCP) |
 
 Options for `ork abrir`:
 

@@ -18,6 +18,7 @@ import type { PreferenciasParciais } from './preferencias'
 import type { Esforco, PadraoDoMotor } from './modelos'
 import type { TarefaDoAgente } from './kanban'
 import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto } from './kanbanAuto'
+import type { ApiChat, ModoDePermissao, MotorDoCartao } from './chat'
 
 /** O que o processo principal precisa para manter o processo de um cartão de terminal. */
 
@@ -86,6 +87,10 @@ export interface EspecTerminal {
   modelo?: string
   /** Esforço de raciocínio. Vazio: o padrão do motor. */
   esforco?: Esforco
+  /** 1.9.13: como o cartão de Claude abre: `chat` (processo sem tela) ou `terminal`. Ausente = terminal (dados antigos abrem iguais). */
+  motor?: MotorDoCartao
+  /** 1.9.13: modo de permissão do chat (guardado por cartão; passa junto na troca). Ausente = `MODO_INICIAL_DO_CHAT`. */
+  modoChat?: ModoDePermissao
 }
 
 /** Como o terminal parou: o código de saída do processo, ou `PASTA_SUMIDA` (a pasta do cartão sumiu e nada foi aberto). */
@@ -1048,6 +1053,8 @@ export const CANAIS_ORK_PAGINA = {
 
 export interface ApiOrkester {
   terminal: ApiTerminal
+  /** 1.9.13: o chat (modo sem tela) dos cartões de Claude. */
+  chat: ApiChat
   dados: ApiDados
   codigo: ApiCodigo
   leitor: ApiLeitor
@@ -1402,6 +1409,22 @@ export const CANAIS = {
   caixa: 'terminal:caixa',
   caixas: 'terminal:caixas',
   liberarCaixa: 'terminal:liberar-caixa'
+} as const
+
+/** 1.9.13: canais do chat. `evento` e `mudou` vão do principal para a janela (1º argumento: id do cartão). */
+export const CANAIS_CHAT = {
+  ligar: 'chat:ligar',
+  desligar: 'chat:desligar',
+  enviar: 'chat:enviar',
+  interromper: 'chat:interromper',
+  mudarModo: 'chat:mudar-modo',
+  trocarMotor: 'chat:trocar-motor',
+  desarmarTroca: 'chat:desarmar-troca',
+  /** frente B: registrado em `main/permissoesDoChat.ts` */
+  responderPermissao: 'chat:responder-permissao',
+  evento: 'chat:evento',
+  /** o principal mudou o motor/modo de um cartão (troca feita, `ork motor`): a janela atualiza o nó do quadro */
+  mudou: 'chat:mudou'
 } as const
 
 export const CANAIS_AGENTES = {

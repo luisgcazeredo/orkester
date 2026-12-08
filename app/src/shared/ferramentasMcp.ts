@@ -45,6 +45,11 @@ export const FERRAMENTAS_MCP = {
     descricao:
       'Troca o modelo e/ou o esforço de um agente que está livre: o cartão reabre e a conversa continua. Com ele ocupado, recusa. Veja os nomes na ferramenta modelos.'
   },
+  trocar_motor: {
+    titulo: 'Trocar um cartão entre chat e terminal',
+    descricao:
+      'Leva um cartão do Claude do terminal para o chat (sem tela, com a conversa em mensagens) ou de volta, mantendo a mesma conversa. Livre: troca na hora; ocupado: fica armada e troca quando ele terminar, ou, com `quando: interromper`, para a rodada e troca agora. O chat só abre em pasta que o Claude já confia, e o Codex segue só em terminal. Pedido de permissão no chat só o usuário responde, na janela.'
+  },
   partituras: {
     titulo: 'Listar times salvos',
     descricao:

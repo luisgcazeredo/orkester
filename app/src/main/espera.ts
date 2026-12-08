@@ -7,19 +7,18 @@ import type { ResultadoDaRotina } from '../shared/modelo'
 import { PASTA_DADOS, resumosDosEspacos } from './dados'
 import { donoDe } from './janelas'
 import { extrairLeituraDeContexto, extrairLeituraDoRodape } from './contexto'
-import { agenteSaiuParaOShell, bytesDaColagem, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
+import { agenteSaiuParaOShell, bytesDaColagem, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, interrompidoNaTela, OCUPADO, EnvioCancelado, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
 import { campoParaRetomada, criarCaixa, janelaDeDialogo, motivoDeEspera, tirarCitacoes, TEXTO_DO_MOTIVO, type FimDoRecado, type MotivoDeEspera, type TipoDeRecado } from './caixa'
-import { aceitaColagem, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
+import { aceitaColagem, chatAbrindo, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { esperar, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { fecharPelaJanela } from './respostaDaJanela'
 import { emitir } from './eventosDeAutomacao'
+import { chatDe, depsDaCaixaEmChat, emModoChat, lembrarOrigem, situacaoDoCartaoEmChat } from './chatDoCartao'
 // ciclo de propósito (o kanban importa a caixa daqui): `maestroDo` só é chamado depois de tudo carregado
 import { maestroDo } from './kanban'
 
 const TEMPO_PADRAO = 100
 const TEMPO_MAX = 3600
-/** O que aparece na tela de quem está ocupado (Claude Code e Codex). */
-const OCUPADO = /esc to interrupt|esc para interromper/i
 /** Um shell esperando comando (PowerShell, cmd, bash, o >>> do Python). */
 const PROMPT_LIVRE = /(^PS .*>|[>$#])\s*$/
 
@@ -43,6 +42,8 @@ function saiuParaOShell(s: Sessao, tela: string): boolean {
 
 export function situacaoNaTela(s: Sessao, tela: string): Situacao {
   if (!s.processo || s.pastaSumida) return 'encerrado'
+  // chat (1.9.13): a situação sai do estado da conversa, não da tela (a tela é só a transcrição em texto)
+  if (emModoChat(s.espec)) return situacaoDoCartaoEmChat(true, chatDe(s.id))
   // a pergunta vem antes de "teve saída agora": uma pergunta que acabou de aparecer não pode receber texto
   if (s.espec.agente !== 'shell' && DIALOGO.test(ultimasLinhasComTexto(tela))) return 'pergunta'
   if (Date.now() - s.ultimaSaida < 1200) return 'trabalhando'
@@ -50,6 +51,9 @@ export function situacaoNaTela(s: Sessao, tela: string): Situacao {
   if (saiuParaOShell(s, tela)) return 'encerrado'
   // shell: livre só com o prompt no fim (um comando quieto, como um Start-Sleep, ainda está rodando)
   if (s.espec.agente === 'shell') return PROMPT_LIVRE.test(tela.split('\n').pop() ?? '') ? 'livre' : 'trabalhando'
+  // depois de um Esc o Claude mostra "Interrupted · What should Claude do instead?": a vez voltou ao usuário, mesmo
+  // com um "esc to interrupt" velho ainda nas linhas de cima
+  if (interrompidoNaTela(tela)) return 'livre'
   return OCUPADO.test(tirarCitacoes(tela)) ? 'trabalhando' : 'livre'
 }
 
@@ -103,6 +107,8 @@ async function medirContextoDoClaude(s: Sessao, telaAntes: string, cancelado: ()
 }
 
 export async function contextoRestante(s: Sessao, medir = false, cancelado: () => boolean = () => false): Promise<LeituraDoContexto> {
+  // chat: sem rodapé na tela e sem `/context` digitado (o `-p` não desenha a barra); fica o último valor conhecido
+  if (emModoChat(s.espec)) return ultimoContexto(s)
   const tela = await telaDe(s, 80)
   const passivo = contextoNaTela(s, tela)
   if (passivo.agora || !medir || s.espec.agente !== 'claude') return passivo
@@ -152,6 +158,8 @@ export async function aguardarPronto(
   // oferta, e colar nela **instala o Codex**. O pulo recria a TUI: o resto da espera (tela parada e estável) cobre isso.
   // o prazo conta desde a chamada, incluindo a espera do pulo (ela não soma por cima dos `ms`)
   const limite = Date.now() + ms
+  // chat (1.9.13): não há tela de abertura para ler; pronto = processo vivo e sem rodada aberta
+  if (emModoChat(s.espec)) return aguardarProntoDoChat(s, limite, cancelado)
   if (s.espec.agente === 'codex' && s.puloDaAtualizacao) {
     await Promise.race([s.puloDaAtualizacao, esperar(Math.min(ms, 45_000))])
   }
@@ -175,9 +183,31 @@ export async function aguardarPronto(
   return 'tempo'
 }
 
+async function aguardarProntoDoChat(s: Sessao, limite: number, cancelado: () => boolean): Promise<'pronto' | 'confirmar' | 'encerrado' | 'tempo'> {
+  for (; Date.now() < limite && !cancelado(); await esperar(200)) {
+    if (!s.processo) {
+      // abrindo (checando a confiança) ou trocando de motor: ainda não terminou, espera
+      if (chatAbrindo(s)) continue
+      return 'encerrado'
+    }
+    const agora = situacaoNaTela(s, '')
+    if (agora === 'livre') return 'pronto'
+    // permissão pendente logo na abertura: o pedido inicial fica guardado até o usuário responder (só ele responde)
+    if (agora === 'pergunta') return 'confirmar'
+    // `encerrado` com processo: a ponte do chat ainda não foi registrada (o motor está abrindo); espera até o prazo
+  }
+  return 'tempo'
+}
+
 /** Nada é digitado num terminal parado numa pergunta: devolve a tela para quem pediu decidir. */
 export async function recusarSeEmPergunta(s: Sessao): Promise<void> {
   if ((await situacao(s)) !== 'pergunta') return
+  if (emModoChat(s.espec)) {
+    throw new Error(
+      `"${s.espec.nome}" espera o usuário aceitar ou rejeitar um pedido de permissão no chat: só o usuário responde, e nada foi enviado. ` +
+        `Avise o usuário. Tela:\n${await telaDe(s, 25)}`
+    )
+  }
   throw new Error(
     `"${s.espec.nome}" está parado numa pergunta (confiança na pasta, permissão, atualização…) e nada foi digitado. ` +
       `Responda com \`ork teclas "${s.espec.nome}" …\` se for seguro, ou pergunte ao usuário. Tela:\n${await telaDe(s, 25)}`
@@ -192,6 +222,11 @@ export async function recusarSeEmPergunta(s: Sessao): Promise<void> {
  */
 /** `sinal` (opcional): abortado, nenhuma tecla a mais sai e a promessa rejeita com `EnvioCancelado` (ver envio.ts). */
 export async function digitarPedido(s: Sessao, texto: string, sinal?: AbortSignal): Promise<ResultadoDoEnvio> {
+  // chat (1.9.13): a mensagem vai em JSON e o eco confirma; não há campo, colagem nem Enter
+  if (emModoChat(s.espec)) {
+    if (sinal?.aborted) throw new EnvioCancelado()
+    return depsDaCaixaEmChat(chatDe).digitar(s.id, texto)
+  }
   const limpo = texto.replace(/\r\n?/g, '\n').trimEnd()
   // os bytes vêm de uma função pura (`bytesDaColagem`, envio.ts), que tem prova
   const escreverColagem = (): void => escreverNoProcesso(s, bytesDaColagem(limpo, { agente: s.espec.agente, colagem: aceitaColagem(s) }))
@@ -268,6 +303,13 @@ export function registrar(de: Sessao, para: Sessao | null, comando: string, text
  * Nada que um agente manda a outro é digitado na hora: entra na caixa do destino, e o app digita um de cada
  * vez, com o destino livre e sem o usuário escrevendo nele. O porquê está em `caixa.ts`.
  */
+/** O destino é um cartão em chat (1.9.13)? Aí as dependências abaixo ramificam: sem campo de tela, sem rodapé. */
+const destinoEmChat = (id: string): boolean => {
+  const s = sessaoPorId(id)
+  return !!s && emModoChat(s.espec)
+}
+const emChat = depsDaCaixaEmChat(chatDe)
+
 export const caixa = criarCaixa({
   agora: () => Date.now(),
   novoId: () => randomUUID(),
@@ -281,6 +323,7 @@ export const caixa = criarCaixa({
     return s && !s.fim ? s.espec.nome : null
   },
   segundoPlano: async (id) => {
+    if (destinoEmChat(id)) return emChat.segundoPlano(id)
     const s = sessaoPorId(id)
     // o rodapé do Claude Code ("1 shell", "still running"): livre para digitar, mas só esperando o comando dele
     return !!s?.processo && s.espec.agente === 'claude' && emSegundoPlano(await telaDe(s, 6))
@@ -295,6 +338,7 @@ export const caixa = criarCaixa({
     return s ? telaDe(s, linhas) : ''
   },
   digitar: async (id, texto) => {
+    if (destinoEmChat(id)) return emChat.digitar(id, texto)
     const s = sessaoPorId(id)
     if (!s?.processo) return 'ficou'
     // o destino pode ter caído numa pergunta entre a olhada da caixa e agora: não digita em cima dela
@@ -302,6 +346,7 @@ export const caixa = criarCaixa({
     return digitarPedido(s, texto)
   },
   retomar: async (id, texto) => {
+    if (destinoEmChat(id)) return emChat.retomar(id, texto)
     const s = sessaoPorId(id)
     if (!s?.processo) return 'sem-marca'
     return retomarEnvio({
@@ -317,11 +362,13 @@ export const caixa = criarCaixa({
     })
   },
   marcaNoCampo: async (id, texto) => {
+    if (destinoEmChat(id)) return emChat.marcaNoCampo(id, texto)
     const s = sessaoPorId(id)
     return !!s?.processo && marcaNoCampo(await telaDe(s, LINHAS_DO_CAMPO), texto.replace(/\r\n?/g, '\n').trimEnd())
   },
   // a retomada vê se o recado saiu do campo sem o Enter do app (1.9.8)
   campo: async (id, texto) => {
+    if (destinoEmChat(id)) return emChat.campo(id, texto)
     const s = sessaoPorId(id)
     if (!s?.processo) return 'sem-campo'
     return campoParaRetomada(await telaDe(s, LINHAS_DO_CAMPO), texto, { campoNaTela, marcaNoCampo })
@@ -354,6 +401,8 @@ export async function porNaCaixa(
   ms: number,
   cancelado: () => boolean
 ): Promise<{ fim: FimDoRecado | null; posicao: number; motivo: MotivoDeEspera | null; id: string }> {
+  // chat: o pedido vai cru (sem cabeçalho); anota quem pediu para o selo "de <nome>" aparecer na conversa
+  if (tipo === 'pedido' && emModoChat(alvo.espec)) lembrarOrigem(alvo.id, texto, eu.espec.nome)
   const { id, posicao, fim } = caixa.enfileirar({ tipo, de: eu.id, deNome: eu.espec.nome, para: alvo.id, texto })
   let chegou: FimDoRecado | null = null
   void fim.then((f) => (chegou = f))
@@ -425,6 +474,7 @@ export async function resultado(s: Sessao, segundos: number, cancelado: () => bo
   if (terminou && quemEspera && caixa.pendenciaDe(s.id)?.de === quemEspera.id) caixa.fecharPendencia(s.id)
   const tela = await telaDe(s, 60)
   if (terminou && (await situacao(s)) === 'pergunta') {
+    if (emModoChat(s.espec)) return `"${s.espec.nome}" espera o usuário aceitar ou rejeitar um pedido de permissão no chat (só o usuário responde; avise-o). Tela:\n${tela}`
     return `"${s.espec.nome}" parou numa pergunta e espera resposta (responda com \`ork teclas\` se for seguro, ou pergunte ao usuário). Tela:\n${tela}`
   }
   if (terminou) return `"${s.espec.nome}" terminou. Tela:\n${tela}`

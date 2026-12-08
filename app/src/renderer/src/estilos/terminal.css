@@ -140,8 +140,13 @@
   gap: 3px;
   border: 1px solid var(--perigo);
   background: transparent;
-  color: var(--perigo);
+  /* 1.9.13: o texto pequeno em --perigo dava ~3,4:1 no Claro (abaixo do AA); borda e ícone seguem em --perigo, o texto não */
+  color: var(--texto);
   cursor: pointer;
+}
+
+.terminal-selo-aviso svg {
+  color: var(--perigo);
 }
 
 /* caixa de entrada: recados de agentes esperando a vez de entrar neste terminal */
@@ -170,7 +175,7 @@
 
 .terminal-selo-caixa.terminal-selo-aviso {
   border-color: var(--perigo);
-  color: var(--perigo);
+  color: var(--texto);
 }
 
 .porta {

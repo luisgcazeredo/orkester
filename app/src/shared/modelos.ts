@@ -1,5 +1,6 @@
 import type { Agente } from './modelo.ts'
 import type { PermissaoDoAuto } from './kanbanAuto.ts'
+import type { ModoDePermissao } from './chat.ts'
 // Modelo e esforço por agente: contrato e montagem da linha de comando. Puro (sem disco, sem Electron).
 // Modelo e esforço viram texto digitado no PowerShell, então TODO valor passa por `modeloValido` / `esforcoValido`
 // antes de entrar numa linha: o que não passa é ignorado aqui (defesa em profundidade; quem recebe o valor do
@@ -328,4 +329,55 @@ export function partesDoRotulo(no: { agente?: Agente; comando?: string; modelo?:
 /** O rótulo do cartão como texto: `opus · xhigh`. Ver `partesDoRotulo` para o que muda com `agente`. */
 export function rotuloModelo(no: { agente?: Agente; comando?: string; modelo?: string; esforco?: Esforco; padraoDoMotor?: PadraoDoMotor }): string {
   return partesDoRotulo(no).map((p) => p.texto).join(' · ')
+}
+
+// ---------- modos de permissão do chat (1.9.13, frente B; desenho do §6 do plano) ----------
+
+export interface InfoDoModo {
+  modo: ModoDePermissao
+  /** Pílula do seletor (uma ou duas palavras). */
+  rotulo: string
+  /** Frase do menu. */
+  descricao: string
+  /** Escolher abre SEMPRE uma confirmação (só `bypassPermissions`). */
+  confirmar: boolean
+}
+
+/** Os 5 modos, do mais cuidadoso ao mais solto (a ordem do menu). `dontAsk` não entra. */
+export const MODOS_DO_CHAT: readonly InfoDoModo[] = [
+  { modo: 'plan', rotulo: 'Planejar', descricao: 'Só lê e monta um plano. Nada muda até você aprovar.', confirmar: false },
+  { modo: 'default', rotulo: 'Perguntar', descricao: 'Pede seu OK antes de editar arquivo e da maioria dos comandos.', confirmar: false },
+  { modo: 'acceptEdits', rotulo: 'Aceitar edições', descricao: 'Edita os arquivos da pasta sem perguntar; comando ainda pergunta.', confirmar: false },
+  { modo: 'auto', rotulo: 'Auto', descricao: 'Um verificador do Claude revê cada ação e barra a arriscada. Quase não pergunta.', confirmar: false },
+  { modo: 'bypassPermissions', rotulo: 'Sem perguntas', descricao: 'Faz tudo sem pedir. Só numa pasta que você aceita desfazer.', confirmar: true }
+]
+
+export const infoDoModo = (modo: ModoDePermissao): InfoDoModo => MODOS_DO_CHAT.find((m) => m.modo === modo) ?? MODOS_DO_CHAT[3]!
+
+/** A flag que abre o Claude neste modo (o valor sai da lista fixa acima, nunca de texto livre). */
+export const flagDoModo = (modo: ModoDePermissao): string[] => ['--permission-mode', infoDoModo(modo).modo]
+
+/** O modo que corresponde à permissão do Auto do kanban (`funcao` = não mexe: sem modo). */
+export function modoDaPermissaoDoAuto(p: PermissaoDoAuto): ModoDePermissao | null {
+  return p === 'auto' ? 'auto' : p === 'edicoes' ? 'acceptEdits' : p === 'sem-perguntas' ? 'bypassPermissions' : null
+}
+
+/** O caminho de volta: `plan` e `default` não existem no Auto do kanban. */
+export function permissaoDoAutoDoModo(m: ModoDePermissao): PermissaoDoAuto | null {
+  return m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edicoes' : m === 'bypassPermissions' ? 'sem-perguntas' : null
+}
+
+const MODOS_DA_CLI: readonly string[] = MODOS_DO_CHAT.map((m) => m.modo)
+
+/** O modo escrito numa linha do Claude (`--permission-mode X` ou `=X`; o último vale); nada se não há ou não é um dos 5. */
+export function modoDaLinha(linha: string): ModoDePermissao | undefined {
+  const pedacos = linha.match(/"[^"]*"|'[^']*'|\S+/g) ?? []
+  const limpa = (v: string): string => v.replace(/^["']|["']$/g, '')
+  let achado: string | undefined
+  for (let i = 0; i < pedacos.length; i++) {
+    const p = pedacos[i]!
+    if (p === '--permission-mode' && i + 1 < pedacos.length) achado = limpa(pedacos[++i]!)
+    else if (p.startsWith('--permission-mode=')) achado = limpa(p.slice('--permission-mode='.length))
+  }
+  return achado !== undefined && MODOS_DA_CLI.includes(achado) ? (achado as ModoDePermissao) : undefined
 }

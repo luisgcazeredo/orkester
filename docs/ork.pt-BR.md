@@ -49,6 +49,8 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 
 ## Trabalhar com outros agentes
 
+**Cartão em chat (1.9.13).** Um cartão de Claude em modo chat responde a `ork pedir`, `ork ver`, `ork esperar` e `ork entregar` como o de terminal. `ork quem` e `ork ver` marcam `· chat` na linha dele, e o `ork ver` mostra a conversa em texto. Não há tela para teclas: `ork teclas` só aceita `esc` e `enter` (veja a tabela). Pedido de permissão para editar ou rodar comando é só do usuário, na janela; nenhum `ork` responde. Veja [Chat](manual.pt-BR.md#chat).
+
 | Comando | O que faz |
 |---|---|
 | `ork abrir [claude\|codex\|shell]` | abre uma sessão nova ao lado, já ligada a você. Com `--funcao`, o agente é opcional |
@@ -57,12 +59,13 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork pagina responder "<página>" "texto"` | responde a uma página "+" ligada ao seu cartão (aberta: chega na hora; fechada: fica guardada até ela abrir). Também `--arquivo resposta.md`. Veja [`docs/paginas.pt-BR.md`](paginas.pt-BR.md) |
 | `ork esperar <nome>` | espera o outro terminar o que está fazendo |
 | `ork ver <nome>` | lê a tela dele sem mandar nada |
-| `ork teclas <nome> <tecla>…` | responde menus e perguntas: `enter`, `esc`, `tab`, `shift-tab`, setas, `ctrl-c`, `y`, `n`, números. Tecla desconhecida: o ork diz quais valem |
+| `ork teclas <nome> <tecla>…` | responde menus e perguntas: `enter`, `esc`, `tab`, `shift-tab`, setas, `ctrl-c`, `y`, `n`, números. Tecla desconhecida: o ork diz quais valem. **Em cartão de chat não há tela:** só `esc` (interrompe a rodada; recusado com um pedido de permissão aberto, que só o usuário responde) e `enter` (sem efeito) valem; o resto é recusado |
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | lê o git na sua própria pasta, pelo app; nada que grave. Veja [Ler git](#ler-git) |
-| `ork limpar <nome>` | limpa contexto da sessão (`/clear` no Claude, `/new` no Codex) |
+| `ork limpar <nome>` | limpa contexto da sessão (`/clear` no Claude, `/new` no Codex). **Em cartão de chat é recusado**: troque para terminal com `ork motor`, limpe e volte |
 | `ork fechar <nome>` | fecha uma sessão que **você** abriu; o que ela abriu passa para você |
 | `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao coordenador do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
 | `ork sair` | fecha o próprio cartão; com `--com-as-minhas`, leva junto a árvore que você abriu |
+| `ork motor <nome> [chat|terminal] [--quando terminar|interromper]` | troca um cartão do Claude que **você** abriu entre chat (sem tela) e terminal, com a mesma conversa. Livre: troca já. Ocupado: fica armada e troca quando ele terminar; com `--quando interromper`, para a rodada e troca. Sem o motor, diz o atual. Nunca o seu próprio cartão. Quem não abriu o cartão não troca: só o usuário, pela janela ou pelo MCP |
 
 Opções do `ork abrir`:
 

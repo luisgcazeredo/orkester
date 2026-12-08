@@ -7,15 +7,24 @@ import { delimiter, join, resolve } from 'node:path'
 import * as pty from 'node-pty'
 import { Terminal as Espelho } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
-import { CANAIS, type EspecTerminal, type RetratoTerminal, type SaidaDoTerminal, PASTA_SUMIDA } from '../shared/api'
+import { CANAIS, CANAIS_CHAT, type EspecTerminal, type RetratoTerminal, type SaidaDoTerminal, PASTA_SUMIDA } from '../shared/api'
+import { argumentosDoChat, comModoDePermissao, modoDoCartao, modoValido, motorDoCartao, motorValido, transcricao, type EstadoDoChat, type EventoDoChat, type ModoDePermissao, type MotorDoCartao, type ProcessoDoCartao, type QuandoTrocar, type ResultadoDaTroca, type ItemDoRetrato, type RetratoDoChat } from '../shared/chat'
 import { aplicarModelo, esforcoValido, modeloValido } from '../shared/modelos'
 import { sessaoQueFica } from '../shared/quadro/trocar'
 import { ambienteDoComando } from './instalarOrk'
 import { ofertaDeAtualizacao, resolverOferta } from './codex-regras'
-import { AMBIENTE_DO_CLAUDE, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
+import { AMBIENTE_DO_CLAUDE, agenteSaiuParaOShell, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
 import { entradaVazia, FechamentosDeProposito, lerEntradaDoUsuario, type EntradaDoUsuario } from './caixa'
 import { donoDe, exigirDono } from './janelas'
-import { aguardarPerguntaDeRede, pastaDeRedeEsperando, pastaDeRedeLiberada } from './dados'
+import { PASTA_DADOS, aguardarPerguntaDeRede, idsDosEspacos, lerEspacoSalvo, pastaDeRedeEsperando, pastaDeRedeLiberada } from './dados'
+import { criarHistorico, esquecerLeituraDoClaude, historicoCompletoAsync } from './historicoDoChat'
+import { ate, fecharChat, fecharTerminal, MOTIVO_RASCUNHO, vigiarTroca } from './trocaDeMotor'
+import { MotorDoChat } from './motorChat'
+import { criarPermissoesDoChat } from './permissoesDoChatLigacao'
+import { definirTrocadorDeMotor, registrarChat, tirarChat, type PonteDoChat } from './chatDoCartao'
+import { programaNoPath } from './andaresGit'
+import { arquivoDoClaude, confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
+import { confiancaDoCartao, type DepsDaConfianca } from './permissoesDoChat'
 import { TEXTO_ESPERA_DA_REDE, avisoDePastaSumida, pastaDoTerminal, pastaQueImpedeOAgente, vagasOcupadas } from '../shared/trocarPasta'
 
 // Cada cartão de terminal é um processo de verdade (ConPTY no Windows). O processo é do app, não da janela:
@@ -45,7 +54,8 @@ export interface Sessao {
   id: string
   espacoId: string
   espec: EspecTerminal
-  processo: pty.IPty | null
+  /** O pty do terminal ou o `MotorDoChat` (1.9.13): só o que as duas pontas têm em comum. */
+  processo: ProcessoDoCartao | null
   espelho: Espelho
   serializar: SerializeAddon
   /** Cartões que mostram este terminal. */
@@ -75,7 +85,24 @@ export interface Sessao {
   pastaSumida?: string
   /** Codex: resolve quando a oferta de atualização foi pulada (ou não veio); a ficha só é olhada depois disso. */
   puloDaAtualizacao?: Promise<void>
+  /** 1.9.13: o que o chat do cartão guarda entre um processo e outro (a conversa na tela, a janela ligada, a troca armada). */
+  chat?: DadosDoChat
 }
+
+/** O que vive no cartão enquanto ele existe, mesmo trocando de motor ou com o processo parado. */
+interface DadosDoChat {
+  vistas: Set<WebContents>
+  trocaArmada?: MotorDoCartao
+  /** Para a vigia da troca "quando terminar". */
+  pararVigia?: () => void
+  /** Trocando de motor: o fim do processo antigo é de propósito (sem aviso de "parou" nem de "saiu"). */
+  trocando?: boolean
+  /** Conferindo a confiança da pasta antes de abrir o processo do chat. */
+  abrindo?: boolean
+  bloqueio?: EstadoDoChat['bloqueio']
+}
+/** O cache de exibição das conversas (`<dados>/chats/<cartão>.jsonl`, frente E). */
+const historico = criarHistorico(join(PASTA_DADOS, 'chats'))
 
 const sessoes = new Map<string, Sessao>()
 /** Cordas de cada espaço (todos os andares), como a janela mandou: a permissão do `ork`. */
@@ -128,7 +155,9 @@ function conversaDoClaudeExiste(sessao: string): boolean {
  */
 export function linhaDeComando(espec: EspecTerminal): string {
   // modelo e esforço do cartão entram antes de sessão/retomada: a flag velha do comando sai e a nova fica no lugar
-  const comando = aplicarModelo(espec.agente, espec.comando.trim(), espec.modelo, espec.esforco)
+  const comPermissao = aplicarModelo(espec.agente, espec.comando.trim(), espec.modelo, espec.esforco)
+  // 1.9.13: o modo escolhido no chat passa junto para o terminal (só quando o usuário escolheu um; sem escolha, a linha fica como estava)
+  const comando = espec.agente === 'claude' && modoValido(espec.modoChat) ? comModoDePermissao(comPermissao, espec.modoChat) : comPermissao
   const sessao = espec.sessao && ID_VALIDO.test(espec.sessao) ? espec.sessao : null
   if (espec.agente === 'claude' && sessao && /^claude(\s|$)/i.test(comando)) {
     return `${comando} ${conversaDoClaudeExiste(sessao) ? '--resume' : '--session-id'} ${sessao}`
@@ -201,6 +230,7 @@ function iniciarProcesso(s: Sessao): void {
     avisarVistas(s, CANAIS.saida, s.saiu)
     return
   }
+  if (motorDoCartao(s.espec) === 'chat') return iniciarChat(s)
   const { arquivo, argumentos } = shellPadrao()
   // crachá novo a cada processo; o de um processo que saiu deixa de valer
   s.cracha = randomBytes(24).toString('hex')
@@ -230,7 +260,7 @@ function iniciarProcesso(s: Sessao): void {
     s.processo = null
     s.saiu = exitCode
     s.cracha = ''
-    avisarVistas(s, CANAIS.saida, exitCode)
+    if (!s.chat?.trocando) avisarVistas(s, CANAIS.saida, exitCode)
   })
   // no autoteste não abre Claude nem Codex de verdade (gastaria a conta), a não ser na checagem opcional
   // ORK_AGENTES_DE_VERDADE, e só nos que ela abre pelo `ork`
@@ -241,6 +271,489 @@ function iniciarProcesso(s: Sessao): void {
   if (linha) processo.write(`${linha}\r`)
   if (s.espec.agente === 'codex' && !s.espec.sessao) vigiarConversaDoCodex(s, processo)
   if (deVerdade && s.espec.agente === 'codex') s.puloDaAtualizacao = vigiarAtualizacaoDoCodex(s, processo)
+}
+
+// ---------- chat (1.9.13): o mesmo cartão, sem tela ----------
+// A Sessao é uma só; muda o "processo" atrás dela: o pty do terminal ou o `MotorDoChat` (`motorChat.ts`). O que o
+// cartão tem de chat (conversa na tela, janelas ligadas, troca armada) fica em `s.chat`, e sobrevive à troca de motor.
+
+/** As permissões do chat (frente B): a fila é dela; aqui só se liga o processo e a janela. */
+const permissoes = criarPermissoesDoChat({
+  enviar: (id, mensagem) => motorDe(sessoes.get(id))?.escreverBruto(mensagem) ?? false,
+  emitir: (id, evento) => {
+    const s = sessoes.get(id)
+    if (s) publicarDoChat(s, evento)
+  },
+  // "Aceitar e não perguntar mais": a fila já mandou o `set_permission_mode`; o cartão guarda e a janela acompanha
+  aoMudarModo: (id, modo) => {
+    const s = sessoes.get(id)
+    if (!s) return
+    s.espec = { ...s.espec, modoChat: modo }
+    motorDe(s)?.definirModo(modo)
+    avisarMudou(s, { modo })
+  },
+  // "Rejeitar com nota": a nota vira mensagem do usuário logo depois do deny (o Claude ignora texto de erro de ferramenta)
+  falar: (id, texto) => {
+    void motorDe(sessoes.get(id))?.enviar(texto)
+  },
+  pastaDoCartao: (id) => {
+    const s = sessoes.get(id)
+    return s ? pastaValida(s.espec.pasta) : null
+  },
+  // só a janela dona do espaço do cartão responde permissão e confia na pasta (revisão B+C, médio 7)
+  donaDoCartao: (evento, id) => !!daJanelaDona(evento as IpcMainEvent, id)
+})
+
+const motorDe = (s: Sessao | undefined): MotorDoChat | null => (s?.processo instanceof MotorDoChat ? s.processo : null)
+const dadosDoChat = (s: Sessao): DadosDoChat => (s.chat ??= { vistas: new Set() })
+const pontes = new WeakMap<MotorDoChat, PonteDoChat>()
+
+/** O estado do chat: o do motor (se há processo) com a troca armada e o bloqueio que o cartão guarda. */
+function estadoDoChat(s: Sessao): EstadoDoChat {
+  const d = dadosDoChat(s)
+  const m = motorDe(s)
+  const base: EstadoDoChat = m
+    ? m.estado()
+    : { situacao: 'encerrado', modo: modoDoCartao(s.espec), pendentes: [], ...(s.espec.sessao ? { sessao: s.espec.sessao } : {}) }
+  return { ...base, ...(d.trocaArmada ? { trocaArmada: d.trocaArmada } : {}), ...(d.bloqueio ? { bloqueio: d.bloqueio } : {}) }
+}
+
+/** Avisa a janela dona do espaço que o principal mudou o motor/modo deste cartão (ela grava no quadro). */
+function avisarMudou(s: Sessao, mudanca: { motor?: MotorDoCartao; modo?: ModoDePermissao }): void {
+  const dono = donoDe(s.espacoId)
+  const janela = dono !== undefined ? webContents.fromId(dono) : undefined
+  if (janela && !janela.isDestroyed()) janela.send(CANAIS_CHAT.mudou, s.id, mudanca)
+}
+
+const rejeitadosDoChat = new WeakMap<Sessao, Set<string>>()
+
+/** Um evento da conversa: guarda no histórico, escreve a transcrição no espelho (é o que `ork ver` lê) e manda às janelas ligadas. */
+function publicarDoChat(s: Sessao, evento: EventoDoChat): void {
+  const d = dadosDoChat(s)
+  const ev: EventoDoChat = evento.tipo === 'estado' ? { tipo: 'estado', estado: estadoDoChat(s) } : evento
+  historico.anexar(s.id, [ev]) // só grava o que `gravavel` (falas, ferramentas, decisões); parciais e estado não
+  // um pedido rejeitado já saiu como "rejeitado"; o resultado de erro que o Claude devolve junto não vira "falhou" de novo
+  const rej = (rejeitadosDoChat.get(s) ?? rejeitadosDoChat.set(s, new Set()).get(s))!
+  if (ev.tipo === 'permissao-resolvida' && !ev.aceita) rej.add(ev.usoId)
+  const linha = ev.tipo === 'resultado' && rej.delete(ev.id) ? null : transcricao(ev)
+  if (linha) s.espelho.write(`${linha.replace(/\n/g, '\r\n')}\r\n`)
+  s.ultimaSaida = Date.now()
+  for (const v of d.vistas) if (!v.isDestroyed()) v.send(CANAIS_CHAT.evento, s.id, ev)
+}
+
+function receberDoChat(s: Sessao, motor: MotorDoChat, ev: EventoDoChat): void {
+  if (s.processo !== motor) return // evento de um processo que já foi trocado
+  let saida = ev
+  if (ev.tipo === 'permissao') {
+    permissoes.fila.chegou(s.id, ev.pedido)
+    try {
+      saida = { ...ev, cartao: permissoes.cartao(s.id, ev.pedido) }
+    } catch {
+      // sem o diff a tela mostra o pedido cru; nunca perde o pedido
+    }
+  }
+  if (ev.tipo === 'iniciou' && ev.sessao && !s.espec.sessao) anotarSessao(s, ev.sessao)
+  // a rodada acabou com pedido ainda aberto: não há mais a quem responder
+  if (ev.tipo === 'fim' && permissoes.fila.pendentes(s.id).length) permissoes.fila.negarTodos(s.id, 'interrompeu')
+  publicarDoChat(s, saida)
+}
+
+function sairDoChat(s: Sessao, motor: MotorDoChat, codigo: number | null, erro: string, visto: boolean): void {
+  if (s.processo !== motor) return
+  const d = dadosDoChat(s)
+  permissoes.fila.negarTodos(s.id, d.trocando ? 'troca' : 'fechou')
+  rejeitadosDoChat.delete(s) // L1: os ids negados em massa nunca recebem resultado; sem isto o conjunto só crescia
+  s.processo = null
+  s.saiu = codigo ?? 1
+  s.cracha = ''
+  const ponte = pontes.get(motor)
+  if (ponte) tirarChat(s.id, ponte)
+  if (!d.trocando) {
+    if (!visto && erro) {
+      d.bloqueio = 'sem-suporte'
+      const ultima = erro.split(/\r?\n/).filter(Boolean).pop() ?? ''
+      publicarDoChat(s, { tipo: 'aviso', texto: `O Claude não abriu no modo chat (código ${codigo ?? '?'}): ${ultima.slice(0, 200)}. Abra em terminal.`, grave: true })
+    } else if (codigo !== 0) publicarDoChat(s, { tipo: 'aviso', texto: `O Claude saiu (código ${codigo ?? '?'}).`, grave: true })
+  }
+  publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+  if (!d.trocando) avisarVistas(s, CANAIS.saida, s.saiu)
+}
+
+type ProgramaDoChat = { arquivo: string; prefixo: string[]; falso: boolean } | { erro: string; bloqueio: NonNullable<EstadoDoChat['bloqueio']> }
+
+/**
+ * Qual programa abre o chat. Autoteste e prova podem trocar o Claude pelo de mentira (`ORK_CLAUDE_FALSO` = caminho do
+ * script), só com `--autoteste`. O `claude` de verdade é achado no PATH, sem shell: `.cmd`/`.bat` não abrem assim.
+ */
+function programaDoChat(): ProgramaDoChat {
+  const falso = process.env.ORK_CLAUDE_FALSO
+  if (AUTOTESTE && falso && existsSync(falso)) return { arquivo: process.execPath, prefixo: [falso], falso: true }
+  const achado = programaNoPath('claude')
+  if (!achado) return { erro: 'O Claude não está no PATH deste computador. Instale o Claude Code ou abra em terminal.', bloqueio: 'sem-claude' }
+  if (/\.(cmd|bat)$/i.test(achado)) return { erro: `O Claude está instalado como script (${achado}) e o chat não abre assim. Use o instalador nativo do Claude Code, ou abra em terminal.`, bloqueio: 'sem-suporte' }
+  return { arquivo: achado, prefixo: [], falso: false }
+}
+
+/** O `~/.claude.json` (a confiança da pasta fica lá). Mesmo caminho que a frente B usa em "Confiar nesta pasta". */
+// No autoteste, `ORK_CLAUDE_JSON_FALSO` aponta para um .claude.json de mentira: a confiança roda de verdade, sem tocar no do usuário
+const jsonFalso = (): string | undefined => (AUTOTESTE ? process.env.ORK_CLAUDE_JSON_FALSO || undefined : undefined)
+const configuracaoDoClaude = arquivoDoClaude
+
+function pararChat(s: Sessao, bloqueio: NonNullable<EstadoDoChat['bloqueio']>, texto: string): void {
+  const d = dadosDoChat(s)
+  d.abrindo = false
+  s.processo = null
+  s.cracha = ''
+  s.saiu = 1
+  d.bloqueio = bloqueio
+  publicarDoChat(s, { tipo: 'aviso', texto, grave: true })
+  publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+  avisarVistas(s, CANAIS.saida, s.saiu)
+}
+
+/** As dependências reais da confiança da pasta (frente B): o mesmo que o IPC "Confiar nesta pasta" usa. */
+const depsDaConfianca: DepsDaConfianca = {
+  pastaDoCartao: (id) => {
+    const s = sessoes.get(id)
+    return s ? pastaValida(s.espec.pasta) : null
+  },
+  arquivo: configuracaoDoClaude,
+  casa: () => homedir(),
+  pastaConfiavel,
+  confiarNaPasta,
+  raizDoRepositorio
+}
+
+function iniciarChat(s: Sessao): void {
+  const d = dadosDoChat(s)
+  if (d.abrindo) return
+  d.bloqueio = undefined
+  const parar = (bloqueio: NonNullable<EstadoDoChat['bloqueio']>, texto: string): void => pararChat(s, bloqueio, texto)
+  const programa = programaDoChat()
+  if ('erro' in programa) return parar(programa.bloqueio, programa.erro)
+  // no autoteste não abre Claude de verdade (gastaria a conta), a não ser o de mentira ou a checagem ORK_AGENTES_DE_VERDADE
+  if (AUTOTESTE && !programa.falso && !(process.env.ORK_AGENTES_DE_VERDADE && s.espec.criadoPor)) return parar('sem-claude', 'Autoteste: o Claude de verdade não abre aqui.')
+  const pasta = pastaValida(s.espec.pasta)
+  // medido no E0.8: `-p` em pasta nunca confiada NÃO pergunta e roda CLAUDE.md e hooks do projeto. Só abre onde o Claude já confia.
+  if (programa.falso && !jsonFalso()) return abrirChat(s, programa, pasta)
+  // a confiança vale na pasta, num ancestral ou na raiz do repositório (a frente B decide); a tela oferece Confiar ou Abrir em terminal
+  d.abrindo = true
+  void confiancaDoCartao(depsDaConfianca, s.id).then(
+    (c) => {
+      if (sessoes.get(s.id) !== s || s.processo || motorDoCartao(s.espec) !== 'chat') {
+        d.abrindo = false
+        return
+      }
+      if (!c.confiavel) return parar('sem-confianca', `O Claude ainda não confia nesta pasta (${pasta}). Confie nela ou abra em terminal.`)
+      abrirChat(s, programa, pasta)
+    },
+    () => parar('sem-confianca', 'Não consegui conferir a confiança desta pasta. Abra em terminal.')
+  )
+}
+
+function abrirChat(s: Sessao, programa: Extract<ProgramaDoChat, { arquivo: string }>, pasta: string): void {
+  const d = dadosDoChat(s)
+  d.abrindo = false
+  const parar = (bloqueio: NonNullable<EstadoDoChat['bloqueio']>, texto: string): void => pararChat(s, bloqueio, texto)
+  let conversa = s.espec.sessao && ID_VALIDO.test(s.espec.sessao) ? s.espec.sessao : ''
+  if (!conversa) {
+    conversa = randomUUID()
+    anotarSessao(s, conversa)
+  }
+  const modo = modoDoCartao(s.espec)
+  const argumentos = [...programa.prefixo, ...argumentosDoChat(s.espec, { existe: conversaDoClaudeExiste(conversa), modo })]
+  s.cracha = randomBytes(24).toString('hex')
+  s.geracao = ++geracoes
+  fechamentos.nasceu(s.id)
+  let motor!: MotorDoChat
+  try {
+    motor = new MotorDoChat({
+      programa: programa.arquivo,
+      argumentos,
+      cwd: pasta,
+      env: { ...ambiente(s), ...(programa.falso ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
+      modo,
+      pendentes: () => permissoes.fila.pendentes(s.id),
+      aoEvento: (ev) => receberDoChat(s, motor, ev),
+      aoSair: (codigo, erro, visto) => sairDoChat(s, motor, codigo, erro, visto)
+    })
+  } catch (e) {
+    s.cracha = ''
+    return parar('sem-suporte', `Não consegui abrir o Claude em modo chat: ${e instanceof Error ? e.message : String(e)}`)
+  }
+  s.processo = motor
+  s.saiu = null
+  s.usuario = entradaVazia()
+  s.iniciadoEm = s.ultimaSaida = Date.now()
+  s.lancouAgente = false
+  s.puloDaAtualizacao = undefined
+  const ponte: PonteDoChat = {
+    vivo: () => motor.vivo,
+    estado: () => estadoDoChat(s),
+    enviar: async (texto, de) => {
+      const r = await motor.enviar(texto, de)
+      return r === 'encerrado' ? 'ficou' : r
+    },
+    interromper: async () => interromperChat(s)
+  }
+  pontes.set(motor, ponte)
+  registrarChat(s.id, ponte)
+  publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+}
+
+/** `interrupt` e, junto, a negativa dos pedidos abertos (o agente espera por eles). */
+function interromperChat(s: Sessao): boolean {
+  const m = motorDe(s)
+  if (!m || !m.interromper()) return false
+  permissoes.fila.negarTodos(s.id, 'interrompeu')
+  return true
+}
+
+// ---------- trocar de motor ----------
+
+/** A `Situacao` de espera.ts (chat: do estado da conversa; terminal: da tela). Carrega depois: `espera` importa este arquivo. */
+async function situacaoParaTroca(s: Sessao): Promise<string> {
+  const { situacao } = await import('./espera')
+  return situacao(s)
+}
+
+function desarmarTroca(s: Sessao): void {
+  const d = s.chat
+  if (!d) return
+  d.pararVigia?.()
+  d.pararVigia = undefined
+  if (d.trocaArmada) {
+    d.trocaArmada = undefined
+    publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+  }
+}
+
+function armarTroca(s: Sessao, alvo: MotorDoCartao): void {
+  const d = dadosDoChat(s)
+  desarmarTroca(s)
+  d.trocaArmada = alvo
+  publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+  const parar = vigiarTroca({
+    armada: () => sessoes.get(s.id) === s && d.trocaArmada === alvo,
+    // sem processo (saiu enquanto esperava) também libera: o cartão reabre já no outro motor
+    situacao: async () => (s.processo ? situacaoParaTroca(s) : 'encerrado'),
+    desarmar: () => desarmarTroca(s),
+    executar: () => executarTroca(s, alvo),
+    aoFalhar: (motivo) => avisarFalhaDaTroca(s, motivo)
+  })
+  d.pararVigia = parar
+}
+
+/** A troca falhou (armada ou não): a marca some da tela, então o motivo tem de aparecer na conversa ou no terminal. */
+function avisarFalhaDaTroca(s: Sessao, motivo: string): void {
+  const texto = `Não consegui trocar de motor: ${motivo}`
+  if (motorDoCartao(s.espec) === 'chat') publicarDoChat(s, { tipo: 'aviso', texto, grave: true })
+  else escreverAviso(s, `[33m— ${texto} —[0m
+`)
+}
+
+/**
+ * Fecha o motor de agora DE VERDADE e abre o outro com `--resume` do mesmo id, na mesma pasta. Duas pontas ao mesmo
+ * tempo bifurcam a conversa em silêncio (E0.3): por isso só abre o novo depois que o antigo morreu.
+ */
+/** O claude de mentira do autoteste não depende da confiança do `~/.claude.json`. */
+const AUTOTESTE_FALSO = (): boolean => AUTOTESTE && !!process.env.ORK_CLAUDE_FALSO && !jsonFalso()
+
+/** O chat está abrindo (conferindo a confiança) ou no meio de uma troca: ainda não há processo, mas o cartão não terminou. */
+export function chatAbrindo(s: Sessao): boolean {
+  return !!s.chat && (!!s.chat.abrindo || !!s.chat.trocando)
+}
+
+/** Terminal → chat em pasta sem confiança: o chat não abre. `null` = pode seguir. */
+async function bloqueioDeConfianca(s: Sessao): Promise<Extract<ResultadoDaTroca, { ok: false }> | null> {
+  if (AUTOTESTE_FALSO()) return null
+  let confiavel = false
+  try {
+    confiavel = (await confiancaDoCartao(depsDaConfianca, s.id)).confiavel
+  } catch {
+    confiavel = false
+  }
+  return confiavel ? null : { ok: false, motivo: 'o Claude ainda não confia nesta pasta; o usuário confia pelo cartão ou o cartão fica em terminal', bloqueio: 'sem-confianca' }
+}
+
+async function executarTroca(s: Sessao, alvo: MotorDoCartao): Promise<ResultadoDaTroca> {
+  const d = dadosDoChat(s)
+  if (d.trocando) return { ok: false, motivo: 'já está trocando' }
+  d.trocando = true
+  desarmarTroca(s)
+  try {
+    // terminal → chat: sem confiança o chat não abre; confere ANTES de fechar o terminal (senão o cartão fica sem nada)
+    if (alvo === 'chat' && s.processo) {
+      const b = await bloqueioDeConfianca(s)
+      if (b) {
+        d.bloqueio = undefined
+        avisarFalhaDaTroca(s, b.motivo)
+        return b
+      }
+    }
+    const antes = s.processo
+    if (antes) {
+      const m = motorDe(s)
+      if (!m) {
+        // terminal → chat: o pty é um SHELL com o Claude dentro. A conferência do rascunho vem ANTES de qualquer marca ou
+        // tecla: `/exit` digitado sobre um texto do usuário viraria um prompt de verdade (G1 da revisão).
+        const r = await fecharTerminal({
+          rascunho: () => s.usuario.rascunho > 0,
+          digitar: (t) => antes.write(t),
+          voltouAoPrompt: async () => agenteSaiuParaOShell(await telaDe(s, 20)),
+          morreu: () => s.processo !== antes,
+          matar: () => {
+            try {
+              antes.kill()
+            } catch {
+              // já tinha saído
+            }
+          },
+          matarArvore: () => matarArvores(antes.pid ? [antes.pid] : [])
+        })
+        if (!r.ok) {
+          // recusou: o terminal segue como estava (o pty ainda vive, ou morreu e o cartão fica parado, com o aviso)
+          if (!r.semEfeito) fechamentos.marcar(s.id, s.geracao)
+          return { ok: false, motivo: r.motivo, ...(r.motivo === MOTIVO_RASCUNHO ? { recusa: 'rascunho' as const } : {}) }
+        }
+        fechamentos.marcar(s.id, s.geracao)
+      } else {
+        fechamentos.marcar(s.id, s.geracao)
+        permissoes.fila.negarTodos(s.id, 'troca')
+        const r = await fecharChat(m, (pid) => matarArvores(pid ? [pid] : []))
+        if (!r.ok) {
+          // não fica chat zumbi (entrada fechada, "livre" para sempre): vira encerrado, com aviso
+          s.processo = null
+          s.saiu = 1
+          s.cracha = ''
+          tirarChat(s.id)
+          publicarDoChat(s, { tipo: 'aviso', texto: r.motivo, grave: true })
+          publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+          return { ok: false, motivo: r.motivo }
+        }
+      }
+    }
+    s.espec = { ...s.espec, motor: alvo }
+    s.espelho.write(`
+[2m— ${alvo === 'chat' ? 'chat: a conversa continua aqui' : 'terminal: a conversa continua aqui'} —[0m
+`)
+    avisarMudou(s, { motor: alvo })
+    s.esperandoRede = false
+    iniciarProcesso(s)
+    return { ok: true, quando: 'feita' }
+  } finally {
+    d.trocando = false
+  }
+}
+
+/**
+ * Chat ⇄ Terminal (só Claude). `agora` só com o agente livre; `terminar` arma a troca para o próximo "livre";
+ * `interromper` para a rodada (chat: `interrupt`; terminal: Esc) e troca. O que já foi gravado fica; a permissão
+ * pendente vira "negada: troca de modo".
+ */
+export async function trocarMotor(id: string, alvo: MotorDoCartao, quando: QuandoTrocar): Promise<ResultadoDaTroca> {
+  const s = sessoes.get(id)
+  if (!s || s.fim) return { ok: false, motivo: 'cartão não encontrado' }
+  if (s.espec.agente !== 'claude') return { ok: false, motivo: 'só o Claude abre em chat por enquanto' }
+  if (!motorValido(alvo) || !['agora', 'terminar', 'interromper'].includes(quando)) return { ok: false, motivo: 'pedido inválido' }
+  const d = dadosDoChat(s)
+  if (d.trocando) return { ok: false, motivo: 'já está trocando' }
+  if (motorDoCartao(s.espec) === alvo) {
+    desarmarTroca(s)
+    return { ok: true, quando: 'feita' }
+  }
+  // sem processo (parado, na fila de vagas ou esperando a rede): só muda o motor; abre no novo quando for a hora
+  if (!s.processo) {
+    s.espec = { ...s.espec, motor: alvo }
+    avisarMudou(s, { motor: alvo })
+    if (!s.esperandoVaga && !s.esperandoRede) iniciarProcesso(s)
+    return { ok: true, quando: 'feita' }
+  }
+  // terminal → chat: rascunho e confiança vêm ANTES da situação (a tela de confiança do terminal parece "pergunta" e
+  // um rascunho parece "ocupado", mas o motivo certo é outro e o menu de "ocupado" não resolve nenhum dos dois)
+  if (!motorDe(s) && alvo === 'chat') {
+    if (s.usuario.rascunho > 0) return { ok: false, motivo: MOTIVO_RASCUNHO, recusa: 'rascunho' }
+    const b = await bloqueioDeConfianca(s)
+    if (b) return b
+  }
+  const sit = await situacaoParaTroca(s)
+  // `encerrado` com processo = o Claude saiu para o shell (ex.: Esc na tela de confiança): nada a esperar
+  if (sit === 'livre' || (sit === 'encerrado' && quando === 'agora')) return executarTroca(s, alvo)
+  if (quando === 'agora') return { ok: false, motivo: 'o agente está ocupado: troque quando ele terminar, ou interrompa', recusa: 'ocupado' }
+  if (quando === 'terminar') {
+    armarTroca(s, alvo)
+    return { ok: true, quando: 'armada' }
+  }
+  // interromper e trocar
+  const m = motorDe(s)
+  if (m) {
+    permissoes.fila.negarTodos(s.id, 'troca') // antes: o pedido aberto é negado por causa da troca, não da interrupção
+    interromperChat(s)
+    if (!(await m.aguardarLivre(5000))) return { ok: false, motivo: 'não consegui interromper a rodada' }
+  } else {
+    s.processo.write('\x1b')
+    if (!(await ate(async () => ['livre', 'encerrado'].includes(await situacaoParaTroca(s)), 6000))) return { ok: false, motivo: 'não consegui interromper a rodada' }
+  }
+  return executarTroca(s, alvo)
+}
+
+/** Os canais do chat que são do motor (os de permissão e confiança são da frente B, registrados por `permissoes`). */
+function registrarIpcDoChat(): void {
+  ipcMain.handle(CANAIS_CHAT.ligar, async (evento, id: unknown): Promise<RetratoDoChat | null> => {
+    const s = daJanelaDona(evento, id)
+    if (!s || s.espec.agente !== 'claude') return null
+    vigiar(evento.sender)
+    const d = dadosDoChat(s)
+    d.vistas.add(evento.sender)
+    // o cache + o que veio do terminal (marcado); pedido de permissão aberto não é gravado, entra do estado de agora
+    const itens: ItemDoRetrato[] = (await historicoCompletoAsync(historico, s.id, s.espec.sessao, pastaClaude())).map((i) => ({ evento: i.evento, ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
+    for (const pedido of permissoes.fila.pendentes(s.id)) {
+      let cartao
+      try {
+        cartao = permissoes.cartao(s.id, pedido)
+      } catch {
+        cartao = undefined
+      }
+      itens.push({ evento: { tipo: 'permissao', pedido, ...(cartao ? { cartao } : {}) } })
+    }
+    const mensagensDoTerminal = itens.filter((i) => i.doTerminal && (i.evento.tipo === 'usuario' || i.evento.tipo === 'texto')).length
+    return { itens, mensagensDoTerminal, estado: estadoDoChat(s) }
+  })
+  ipcMain.on(CANAIS_CHAT.desligar, (evento, id: unknown) => {
+    const s = typeof id === 'string' ? sessoes.get(id) : undefined
+    s?.chat?.vistas.delete(evento.sender)
+  })
+  ipcMain.handle(CANAIS_CHAT.enviar, async (evento, id: unknown, texto: unknown): Promise<boolean> => {
+    const s = daJanelaDona(evento, id)
+    const m = motorDe(s)
+    if (!m || typeof texto !== 'string' || !texto.trim() || texto.length > MAX_BYTES_POR_ESCRITA) return false
+    return (await m.enviar(texto)) !== 'encerrado'
+  })
+  ipcMain.handle(CANAIS_CHAT.interromper, (evento, id: unknown): boolean => {
+    const s = daJanelaDona(evento, id)
+    return s ? interromperChat(s) : false
+  })
+  ipcMain.handle(CANAIS_CHAT.mudarModo, async (evento, id: unknown, modo: unknown): Promise<boolean> => {
+    const s = daJanelaDona(evento, id)
+    if (!s || s.espec.agente !== 'claude' || !modoValido(modo)) return false
+    const m = motorDe(s)
+    // sem processo, o modo fica guardado e vale quando o cartão abrir
+    if (m && !(await m.mudarModo(modo))) return false
+    s.espec = { ...s.espec, modoChat: modo }
+    avisarMudou(s, { modo })
+    return true
+  })
+  ipcMain.handle(CANAIS_CHAT.trocarMotor, async (evento, id: unknown, alvo: unknown, quando: unknown): Promise<ResultadoDaTroca> => {
+    const s = daJanelaDona(evento, id)
+    if (!s) return { ok: false, motivo: 'cartão não encontrado' }
+    return trocarMotor(s.id, alvo as MotorDoCartao, quando as QuandoTrocar)
+  })
+  ipcMain.on(CANAIS_CHAT.desarmarTroca, (evento, id: unknown) => {
+    const s = daJanelaDona(evento, id)
+    if (s) desarmarTroca(s)
+  })
+  permissoes.registrar(ipcMain)
+  definirTrocadorDeMotor(trocarMotor)
 }
 
 function criarSessao(espacoId: string, espec: EspecTerminal, aviso?: string): Sessao {
@@ -316,14 +829,24 @@ export function marcarFechamento(id: string): () => void {
 }
 export const fechadoDeProposito = (id: string): boolean => fechamentos.vale(id, sessoes.get(id)?.geracao)
 
-function encerrar(id: string): void {
+/** `apagarCache`: o cartão acabou de verdade (apagado, fechado, espaço apagado). Fechar o app NÃO apaga a conversa. */
+function encerrar(id: string, apagarCache = false): void {
   const s = sessoes.get(id)
   if (!s) return
+  if (apagarCache) {
+    historico.apagar(id)
+    if (s.espec.sessao) esquecerLeituraDoClaude(s.espec.sessao)
+  }
   fechamentos.marcar(id, s.geracao)
   sessoes.delete(id)
   if (s.fim) clearTimeout(s.fim)
   const processo = s.processo
   s.processo = null
+  permissoes.fila.esquecer(id)
+  if (s.chat) {
+    s.chat.pararVigia?.()
+    tirarChat(id)
+  }
   try {
     processo?.kill()
   } catch {
@@ -500,6 +1023,7 @@ function vigiar(janela: WebContents): void {
     for (const s of sessoes.values()) {
       s.vistas.delete(janela)
       s.chegando.delete(janela)
+      s.chat?.vistas.delete(janela)
     }
   }
   // `did-navigate` (efetivada), não `did-start-navigation`: navegação cancelada no `will-navigate` deixa a página onde estava
@@ -512,7 +1036,28 @@ function vigiar(janela: WebContents): void {
   janela.once('destroyed', soltar)
 }
 
+/** Cache de conversa de cartão que não existe em espaço nenhum (apagado com o app fechado). Se algum espaço não carregar, não apaga nada. */
+export function limparHistoricosOrfaos(): number {
+  const ids: string[] = []
+  for (const id of idsDosEspacos()) {
+    const e = lerEspacoSalvo(id)
+    if (!e) return 0
+    const planos = [e, ...(e.andares ?? [])] as Array<{ nos?: Array<{ id: string; tipo: string }> }>
+    for (const p of planos) for (const n of p.nos ?? []) if (n.tipo === 'terminal') ids.push(n.id)
+  }
+  for (const x of sessoes.keys()) ids.push(x) // cartão novo que o quadro ainda não gravou (L8)
+  return historico.limparOrfaos(ids)
+}
+
 export function registrarTerminais(): void {
+  registrarIpcDoChat()
+  setTimeout(() => {
+    try {
+      limparHistoricosOrfaos()
+    } catch {
+      // limpeza é só higiene
+    }
+  }, 15_000).unref?.()
   ipcMain.handle(CANAIS.sincronizar, (evento, espacoId: unknown, lista: unknown, ligacoes: unknown) => {
     if (typeof espacoId !== 'string' || !Array.isArray(lista) || !Array.isArray(ligacoes)) throw new Error('sincronização inválida')
     exigirDono(evento, espacoId)
@@ -529,7 +1074,15 @@ export function registrarTerminais(): void {
         const sessao = sessaoQueFica(espec, s.espec)
         // trocou de agente (M-ORK-27): a conversa descoberta do agente que saiu não volta para a janela na resposta
         if (!sessao) descobertas.delete(espec.id)
-        s.espec = { ...espec, sessao }
+        // 1.9.13: motor e modo de um cartão que já existe são do principal (trocar de motor muda o processo); a janela segue o aviso
+        const mesmoAgente = espec.agente === s.espec.agente
+        const motor = mesmoAgente ? s.espec.motor : espec.motor
+        const modoChat = mesmoAgente ? s.espec.modoChat : espec.modoChat
+        const antes = s.espec
+        s.espec = { ...espec, sessao, motor, modoChat }
+        if (mesmoAgente && (espec.motor !== antes.motor || espec.modoChat !== antes.modoChat)) {
+          avisarMudou(s, { ...(espec.motor !== antes.motor ? { motor: motorDoCartao(antes) } : {}), ...(espec.modoChat !== antes.modoChat ? { modo: modoDoCartao(antes) } : {}) })
+        }
         s.avisoModelo = aviso
       } else {
         const nova = criarSessao(espacoId, espec, aviso)
@@ -538,7 +1091,7 @@ export function registrarTerminais(): void {
     }
     darVagaAosQueEsperam()
     for (const s of sessoes.values()) {
-      if (s.espacoId === espacoId && !ids.has(s.id) && !s.fim) s.fim = setTimeout(() => encerrar(s.id), FOLGA_AO_APAGAR)
+      if (s.espacoId === espacoId && !ids.has(s.id) && !s.fim) s.fim = setTimeout(() => encerrar(s.id, true), FOLGA_AO_APAGAR)
     }
     cordas.set(
       espacoId,
@@ -590,7 +1143,7 @@ export function registrarTerminais(): void {
     const l = inteiroEntre(linhas, 1, MAX_LINHAS)
     const s = daJanelaDona(evento, id)
     if (!s || !c || !l || (c === s.espelho.cols && l === s.espelho.rows)) return
-    s.processo?.resize(c, l)
+    s.processo?.resize?.(c, l)
     s.espelho.resize(c, l)
   })
 
@@ -601,6 +1154,11 @@ export function registrarTerminais(): void {
     if (!s) return
     const processo = s.processo
     s.processo = null
+    if (motorDe({ processo } as Sessao)) permissoes.fila.negarTodos(s.id, 'fechou')
+    desarmarTroca(s)
+    tirarChat(s.id)
+    s.chat = undefined
+    historico.apagar(s.id)
     try {
       processo?.kill()
     } catch {
@@ -679,7 +1237,7 @@ export async function esperarSessao(id: string, ms: number): Promise<Sessao | un
   return undefined
 }
 
-export const encerrarAgora = encerrar
+export const encerrarAgora = (id: string): void => encerrar(id, true)
 
 /** O usuário disse, pelo selo do cartão, que o campo está limpo: a caixa pode entregar. */
 export function esquecerRascunho(id: string): void {
@@ -688,15 +1246,16 @@ export function esquecerRascunho(id: string): void {
 }
 
 export function encerrarDoEspaco(espacoId: string): void {
-  for (const s of [...sessoes.values()]) if (s.espacoId === espacoId) encerrar(s.id)
+  for (const s of [...sessoes.values()]) if (s.espacoId === espacoId) encerrar(s.id, true)
   cordas.delete(espacoId)
 }
 
 export function encerrarTodos(): void {
   // os pids antes de encerrar: depois do `encerrar` a sessão já não tem processo para perguntar
   const pids = [...sessoes.values()].flatMap((s) => (s.processo?.pid ? [s.processo.pid] : []))
-  for (const id of [...sessoes.keys()]) encerrar(id)
+  // as árvores ANTES: um `kill()` do chat derruba o pai e o `taskkill /T` no pid já morto falha (L6 da revisão)
   matarArvores(pids)
+  for (const id of [...sessoes.keys()]) encerrar(id)
 }
 
 /**

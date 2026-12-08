@@ -1,5 +1,6 @@
 import type { Destaque, Tema } from './temas.ts'
 import type { Esforco } from './modelos.ts'
+import type { ModoDePermissao, MotorDoCartao } from './chat.ts'
 // O que fica salvo em disco. Toda mudança de formato sobe a `versao` e ganha uma migração.
 
 export type Agente = 'claude' | 'codex' | 'shell'
@@ -121,6 +122,10 @@ export interface NoTerminal extends NoBase {
   modelo?: string
   /** Esforço de raciocínio. Vazio: o padrão do motor. */
   esforco?: Esforco
+  /** 1.9.13: `chat` abre o Claude sem tela (a conversa é o cartão); `terminal` ou ausente = terminal de sempre (quadro antigo abre igual, sem migração). */
+  motor?: MotorDoCartao
+  /** 1.9.13: modo de permissão do chat deste cartão. Ausente = `MODO_INICIAL_DO_CHAT`. */
+  modoChat?: ModoDePermissao
   /** false: o usuário fechou o cartão de código deste agente, então ele não nasce mais sozinho. */
   codigoSozinho?: boolean
   /**

@@ -15,7 +15,7 @@ export function acharNo(id: string): No | undefined {
 }
 
 export type NovoNo =
-  | { tipo: 'terminal'; preset: PresetAgente; funcao?: Funcao }
+  | { tipo: 'terminal'; preset: PresetAgente; funcao?: Funcao; /** 1.9.13: o cartão de Claude já nasce em chat (a conversa é o cartão). */ motor?: 'chat' }
   /** `texto`: já nasce escrito (colado); sem ele, abre para digitar. */
   | { tipo: 'postit'; texto?: string }
   | { tipo: 'texto'; texto?: string }
@@ -71,6 +71,7 @@ export function adicionarNo(novo: NovoNo, x: number, y: number, opcoes: { noCent
         comando: novo.preset.comando,
         funcao: novo.funcao?.nome,
         pasta: novo.funcao?.pasta || undefined,
+        ...(novo.motor === 'chat' && novo.preset.agente === 'claude' ? { motor: 'chat' as const } : {}),
         ...(modelo !== undefined ? { modelo } : {}),
         ...(esforco !== undefined ? { esforco } : {}),
         // o prompt da função é entregue pelo processo principal, que sabe quando o agente ficou pronto

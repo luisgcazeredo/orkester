@@ -3,7 +3,6 @@
 // módulos do app (`ork entregar`, apagar tarefa, `ork kanban auto`, MCP, bandeja).
 import { ipcMain } from 'electron'
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { CANAIS_KANBAN_AUTO, type PedidoDoAgente } from '../shared/api'
 import { colunaDeTrabalho, type Quem } from '../shared/kanban'
@@ -12,7 +11,7 @@ import { avisarLigadosMudaram, avisarNaBandeja } from './bandeja'
 import { gravarJsonAtomico, lerEspacoSalvo, PASTA_DADOS, pastaDeRedeLiberada } from './dados'
 import { pastaDoEspacoTocavel } from '../shared/trocarPasta'
 import { andarSemTrabalho, git, programaNoPath } from './andaresGit'
-import { confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
+import { arquivoDoClaude, confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
 import { permissaoSuportada } from '../shared/modelos'
 import { aguardarPronto, caixa, digitarPedido, fecharCartoesDepoisDaResposta, registrar, situacaoNaTela } from './espera'
 import { emSegundoPlano, registroDoEnvio } from './envio'
@@ -36,7 +35,6 @@ let fila: FilaDoAuto | null = null
 
 // O "OK único" (§11 do plano 1.9.11): confiar na RAIZ do repositório do espaço (é por ela que o Claude pergunta, mesmo num
 // andar), só para o Claude (o Codex abre na pergunta e o item fica "espera você"). Regra e gravação atômica: confiancaClaude.ts.
-const arquivoDoClaude = (): string => join(homedir(), '.claude.json')
 async function raizDoEspaco(espacoId: string): Promise<string | null> {
   const pasta = lerEspacoSalvo(espacoId)?.pasta
   // pasta de rede recusada ou ainda na pergunta não é tocada: "sem git agora"

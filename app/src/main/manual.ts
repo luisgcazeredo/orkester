@@ -96,6 +96,12 @@ aviso) chega sozinho no terminal dele, como uma mensagem que começa com \`[ork 
   da lista abre com aviso; esforço que o motor não tem é recusado (\`ultra\` só no Codex). Sem os dois, vale o da
   função, o do preset ou o padrão do motor. Para trocar depois, num cartão que você abriu e que está livre:
   \`ork modelo "Nome" sonnet --esforco high\` (o cartão reabre e a conversa continua; ocupado, recusa).
+- **Cartão do Claude em modo chat** (sem tela, a conversa em mensagens): o \`ork\` fala com ele igual: \`ork pedir\`, \`ork ver\`
+  (a transcrição em texto), \`ork esperar\` e \`ork entregar\` não mudam, e o \`ork quem\` marca \`· chat\`. Só \`ork teclas\` muda: \`esc\`
+  interrompe a rodada (recusado com um pedido de permissão aberto), \`enter\` não tem efeito e o resto é recusado (não há tela); \`ork limpar\` é recusado nele. Pedido de
+  permissão (Aceitar/Rejeitar) é só do usuário, na janela: aparece como \`pergunta\`, e nenhum \`ork\` responde. Para trocar um
+  cartão que você abriu entre chat e terminal, com a mesma conversa: \`ork motor "Nome" chat|terminal\` (ocupado, a troca fica
+  armada para quando ele terminar; sem o motor, diz o atual). Só Claude tem chat; Codex e shell ficam em terminal.
 - \`ork abrir\` sem \`--pedido\` só abre; o agente pode levar alguns segundos para ficar pronto.
 - Quem está parado numa pergunta (confiar na pasta, servidores MCP, permissão de ferramenta, atualização) aparece como
   \`pergunta\` no \`ork quem\`, e o \`ork\` não digita pedido nenhum em cima dela: devolve a tela. Responda com

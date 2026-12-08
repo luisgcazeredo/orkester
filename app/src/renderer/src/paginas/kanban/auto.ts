@@ -108,7 +108,7 @@ export function resumoDoItem(i: Pick<ItemDoAuto, 'agente' | 'funcao' | 'onde'>):
 // ---------------------------------------------------------------- o formulário
 
 export const ROTULO_DA_PERMISSAO: Record<PermissaoDoAuto, string> = {
-  auto: 'auto — o próprio agente decide o que é seguro (padrão)',
+  auto: 'auto — um verificador do Claude aprova o que é seguro e barra o arriscado (padrão)',
   funcao: 'a da função (não muda o comando)',
   edicoes: 'aceitar edições',
   'sem-perguntas': 'sem perguntas (pula todas as permissões)'

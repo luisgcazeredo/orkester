@@ -84,12 +84,13 @@ a window; with several open, it refuses and lists them.
 | Tool | Parameters | What it does |
 |---|---|---|
 | `espacos` | — | Lists the workspaces, with how many terminals each has (all floors) and whether each is open in a window. |
-| `quadro` | `espaco?` | Reads the visible floor: numbered cards, with position and state. |
+| `quadro` | `espaco?` | Reads the visible floor: numbered cards, with position and state. A chat card shows `· chat`. |
 | `funcoes` | `espaco?` | Lists the saved roles that `abrir_cartao` uses by name. |
 | `ver_cartao` | `cartao`, `linhas?` (1–2000, default 50), `espaco?` | Reads an agent's screen right now, and whether it is idle, working or waiting on a question. `cartao` is the card's name or its beginning. |
 | `abrir_cartao` | `funcao?`, `agente?` (`claude` · `codex` · `shell`), `preset?`, `nome?`, `pasta?`, `modelo?`, `esforco?`, `tarefa?`, `espaco?` | Opens a new session. With `funcao`, engine, model and effort come from the role; without it, `agente` is required. `preset` overrides by name ("Claude forte"); `modelo` and `esforco` (`low` … `max`; `ultra` is Codex only) override the role. `tarefa` (the N of #N) puts the agent to work on that kanban task. `pasta` is relative to the workspace folder. |
 | `modelos` | `espaco?` | The Claude and Codex models, the efforts each accepts and the defaults. |
 | `trocar_modelo` | `cartao`, `modelo?`, `esforco?`, `espaco?` | Changes the model and/or effort of an idle agent: the card reopens and the conversation goes on. Refuses while it is busy. |
+| `trocar_motor` | `cartao`, `motor` (`chat` · `terminal`), `quando?` (`terminar` · `interromper`), `espaco?` | Moves a Claude card between chat (no screen) and terminal, with the same conversation. Idle: switches at once. Busy: armed, switches when it finishes; with `quando: interromper`, stops the turn and switches. The chat only opens in a folder Claude already trusts; Codex stays in terminal only. A permission request in chat is for the user only, in the window. Called from inside an Orkester terminal, the `ork motor` rule applies (only a card that agent opened, never its own). From outside, with the key, it acts as the user. |
 | `partituras` | `espaco?` | Lists the saved teams (scores), with their agents, roles and links. |
 | `subir_partitura` | `nome`, `espaco?` | Raises a saved team on the visible floor. An unknown name is refused with the list of the ones that exist. |
 | `importar_catalogo` | `pasta`, `espaco?` | Turns the `.md` sheets of a folder into roles — the same format as `ork catalogo importar`, described in [`ork.md`](ork.md). Updates by name instead of duplicating; never deletes. |

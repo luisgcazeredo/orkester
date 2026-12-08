@@ -52,6 +52,7 @@ const VERBO: Record<string, string> = {
   ver: 'ver_cartao',
   abrir: 'abrir_cartao',
   modelo: 'trocar_modelo (cartao, modelo, esforco)',
+  motor: 'trocar_motor (cartao, motor, quando)',
   catalogo: 'importar_catalogo (pasta)',
   partitura: 'partituras (e subir_partitura, para usar uma)'
 }
