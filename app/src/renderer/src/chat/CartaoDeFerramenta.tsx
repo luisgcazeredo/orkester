@@ -131,20 +131,23 @@ export function CabecalhoDoTrabalho({ trabalho, duracaoMs, pagina }: { trabalho:
   )
 }
 
-/** Arquivos que a rodada mudou: até 3, um por linha; 4 ou mais, uma linha só. O diff abre no lugar. */
+/** A pasta do arquivo, curta ("app/src/"): o nome fica em destaque e a pasta em cinza. */
+const pastaCurtaDe = (caminho: string): string => {
+  const partes = caminho.split(/[\\/]/).filter(Boolean)
+  return partes.length > 1 ? `${partes.slice(-3, -1).join('/')}/` : ''
+}
+
+/** M3: caixa leve "N arquivos mudados +X −Y"; em cada linha o nome em mono normal, a pasta em cinza e os números à direita. O diff abre no lugar. */
 export function ArquivosMudados({ arquivos, pagina }: { arquivos: ArquivoMudado[]; pagina: boolean }) {
   const [lista, setLista] = useState(arquivos.length <= 3)
   const [aberto, setAberto] = useState<string | null>(null)
   if (!arquivos.length) return null
   const total = arquivos.reduce((s, a) => ({ mais: s.mais + a.mais, menos: s.menos + a.menos }), { mais: 0, menos: 0 })
-  const rotuloTotal = rotuloDeMaisMenos(total)
   return (
     <div className="chat-mudados" data-teste="chat-mudados">
-      <button className="chat-grupo-cabeca" onClick={() => setLista((l) => !l)} aria-expanded={lista}>
-        {lista ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        <span>
-          {arquivos.length === 1 ? '1 arquivo mudado' : `${arquivos.length} arquivos mudados`} {rotuloTotal}
-        </span>
+      <button className="chat-mudados-topo" onClick={() => setLista((l) => !l)} aria-expanded={lista}>
+        <span>{arquivos.length === 1 ? '1 arquivo mudado' : `${arquivos.length} arquivos mudados`}</span>
+        <MaisMenos mais={total.mais} menos={total.menos} />
       </button>
       {lista &&
         arquivos.map((a) => {
@@ -152,8 +155,9 @@ export function ArquivosMudados({ arquivos, pagina }: { arquivos: ArquivoMudado[
           return (
             <div key={a.caminho}>
               <button className="chat-mudado" data-teste="chat-mudado" title={a.caminho} onClick={() => setAberto(aberto === a.caminho ? null : a.caminho)}>
-                <span className="chat-mudado-nome">{a.caminho.replace(/^.*[\\/](?=[^\\/]+[\\/][^\\/]+$)/, '')}</span>
-                <span className="chat-acao-fino">{rotuloDeMaisMenos({ mais: a.mais, menos: a.menos })}</span>
+                <span className="chat-mudado-nome">{nomeDoArquivo(a.caminho)}</span>
+                <span className="chat-mudado-pasta">{pastaCurtaDe(a.caminho)}</span>
+                <MaisMenos mais={a.mais} menos={a.menos} />
                 {aberto === a.caminho ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
               </button>
               {aberto === a.caminho && <DiffLinhas linhas={linhas} caminho={a.caminho} altura={pagina ? 40 : 20} />}
@@ -164,3 +168,11 @@ export function ArquivosMudados({ arquivos, pagina }: { arquivos: ArquivoMudado[
   )
 }
 
+function MaisMenos({ mais, menos }: { mais: number; menos: number }) {
+  return (
+    <span className="chat-mm" aria-label={rotuloDeMaisMenos({ mais, menos })}>
+      <span className="mais">+{mais}</span>
+      {menos > 0 && <span className="menos"> −{menos}</span>}
+    </span>
+  )
+}

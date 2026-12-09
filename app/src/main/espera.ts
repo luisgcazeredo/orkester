@@ -9,10 +9,12 @@ import { donoDe } from './janelas'
 import { extrairLeituraDeContexto, extrairLeituraDoRodape } from './contexto'
 import { agenteSaiuParaOShell, bytesDaColagem, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, interrompidoNaTela, OCUPADO, EnvioCancelado, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
 import { campoParaRetomada, criarCaixa, janelaDeDialogo, motivoDeEspera, tirarCitacoes, TEXTO_DO_MOTIVO, type FimDoRecado, type MotivoDeEspera, type TipoDeRecado } from './caixa'
-import { aceitaColagem, chatAbrindo, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
+import { acordarSessao, conversaFechada, aceitaColagem, chatAbrindo, cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { esperar, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { fecharPelaJanela } from './respostaDaJanela'
 import { emitir } from './eventosDeAutomacao'
+import { comAviso, devolverAviso, ehComandoDeBarra, passarAvisos, tomarAviso } from './avisoDoTime'
+import { acaoDoComando, anotarAcao } from './ultimaAcao'
 import { chatDe, depsDaCaixaEmChat, emModoChat, lembrarOrigem, situacaoDoCartaoEmChat } from './chatDoCartao'
 // ciclo de propósito (o kanban importa a caixa daqui): `maestroDo` só é chamado depois de tudo carregado
 import { maestroDo } from './kanban'
@@ -41,6 +43,8 @@ function saiuParaOShell(s: Sessao, tela: string): boolean {
 }
 
 export function situacaoNaTela(s: Sessao, tela: string): Situacao {
+  // 1.9.14: conversa só no Chat guardada: sem processo, mas recebe recado (a caixa a acorda ao entregar); conta como livre
+  if (!s.processo && s.dormente && !s.pastaSumida) return 'livre'
   if (!s.processo || s.pastaSumida) return 'encerrado'
   // chat (1.9.13): a situação sai do estado da conversa, não da tela (a tela é só a transcrição em texto)
   if (emModoChat(s.espec)) return situacaoDoCartaoEmChat(true, chatDe(s.id))
@@ -184,6 +188,8 @@ export async function aguardarPronto(
 }
 
 async function aguardarProntoDoChat(s: Sessao, limite: number, cancelado: () => boolean): Promise<'pronto' | 'confirmar' | 'encerrado' | 'tempo'> {
+  // 1.9.14 (#381): conversa guardada (dormente) não tem processo e não é "encerrada": acorda (respeita o teto) antes de esperar
+  if (!s.processo && s.dormente && !(await acordarSessao(s.id))) return 'encerrado'
   for (; Date.now() < limite && !cancelado(); await esperar(200)) {
     if (!s.processo) {
       // abrindo (checando a confiança) ou trocando de motor: ainda não terminou, espera
@@ -292,6 +298,8 @@ export function registrar(de: Sessao, para: Sessao | null, comando: string, text
     const dia = `${quando.getFullYear()}-${String(quando.getMonth() + 1).padStart(2, '0')}-${String(quando.getDate()).padStart(2, '0')}`
     const linha = { quando: quando.toISOString(), espaco: de.espacoId, de: de.espec.nome, para: para?.espec.nome ?? null, comando, texto: texto.slice(0, 4000) }
     appendFileSync(join(pasta, `${dia}.jsonl`), `${JSON.stringify(linha)}\n`, 'utf8')
+    const acao = acaoDoComando(comando, para?.espec.nome ?? null, texto) // 1.9.14 (D1): última ação do painel do time
+    if (acao) anotarAcao(de.id, acao)
   } catch {
     // registro é extra: não atrapalha o comando
   }
@@ -338,15 +346,25 @@ export const caixa = criarCaixa({
     return s ? telaDe(s, linhas) : ''
   },
   digitar: async (id, texto) => {
-    if (destinoEmChat(id)) return emChat.digitar(id, texto)
+    if (destinoEmChat(id)) {
+      if (!(await acordarSessao(id))) return 'ficou' // dormente que não abriu: fica na fila
+      return emChat.digitar(id, texto)
+    }
     const s = sessaoPorId(id)
     if (!s?.processo) return 'ficou'
     // o destino pode ter caído numa pergunta entre a olhada da caixa e agora: não digita em cima dela
     if ((await situacao(s)) === 'pergunta') return 'ficou'
-    return digitarPedido(s, texto)
+    // 1.9.14 (M2): o aviso de que o usuário escreveu direto a um agente do time vai junto, também para Maestro em terminal
+    const aviso = ehComandoDeBarra(texto) ? null : tomarAviso(s.id)
+    const r = await digitarPedido(s, comAviso(texto, aviso))
+    if (aviso && r === 'ficou') devolverAviso(s.id, aviso)
+    return r
   },
   retomar: async (id, texto) => {
-    if (destinoEmChat(id)) return emChat.retomar(id, texto)
+    if (destinoEmChat(id)) {
+      if (!(await acordarSessao(id))) return 'sem-marca'
+      return emChat.retomar(id, texto)
+    }
     const s = sessaoPorId(id)
     if (!s?.processo) return 'sem-marca'
     return retomarEnvio({
@@ -454,6 +472,8 @@ export function acharEntre(lista: Sessao[], nome: string | undefined): Sessao {
   if (candidatos.length === 1) return candidatos[0]
   const nomes = lista.map((s) => `"${s.espec.nome}"`).join(', ') || 'ninguém'
   if (candidatos.length > 1) throw new Error(`mais de um cartão com "${nome}": ${candidatos.map((s) => `"${s.espec.nome}"`).join(', ')}`)
+  const fechada = conversaFechada(nome)
+  if (fechada) throw new Error(`a conversa "${fechada}" está fechada; o usuário precisa reabrir`)
   throw new Error(`ninguém ligado a você se chama "${nome}". Ligados: ${nomes}`)
 }
 
@@ -616,5 +636,6 @@ export async function passarPapel(antigo: Sessao, sucessor: Sessao, filhos: Sess
   if (!r.ok) throw new Error(`não passei nada: ${r.erro}`)
   for (const s of filhos) s.espec = { ...s.espec, criadoPor: sucessor.id }
   if (sucessorEraDoAntigo) sucessor.espec = { ...sucessor.espec, criadoPor: undefined }
+  passarAvisos(antigo.id, sucessor.id) // 1.9.14 (M2): os avisos guardados do antigo seguem para o sucessor
   return caixa.passar(antigo.id, sucessor.id)
 }

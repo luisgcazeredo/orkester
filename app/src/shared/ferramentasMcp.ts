@@ -18,7 +18,7 @@ export const FERRAMENTAS_MCP = {
   quadro: {
     titulo: 'Ler o quadro',
     descricao:
-      'O que há no andar à mostra: os cartões numerados, com o lugar e a situação de cada um.'
+      'O que há no andar à mostra: os cartões numerados, com o lugar e a situação de cada um. Se houver conversas fora do quadro (só no Chat), vêm na seção "Fora do quadro".'
   },
   funcoes: {
     titulo: 'Listar funções',
@@ -33,7 +33,7 @@ export const FERRAMENTAS_MCP = {
   abrir_cartao: {
     titulo: 'Abrir um agente no quadro',
     descricao:
-      'Abre uma sessão nova. Com `funcao`, o motor, o modelo e o esforço saem do papel; sem ela, diga o agente. `modelo`/`esforco` mandam sobre o papel. Com `tarefa`, o agente entra trabalhando nessa tarefa do kanban do espaço (tarefa inexistente, na lixeira ou em Feito: erro, e nada abre). O cartão nasce solto: sem dono e sem corda, como os que o usuário cria pela tela.'
+      'Abre uma sessão nova. Com `funcao`, o motor, o modelo e o esforço saem do papel; sem ela, diga o agente. `modelo`/`esforco` mandam sobre o papel. Com `pedido`, esse texto é o primeiro pedido do agente, digitado nele quando ficar pronto. Com `tarefa`, o agente entra trabalhando nessa tarefa do kanban do espaço (tarefa inexistente, na lixeira ou em Feito: erro, e nada abre). O cartão nasce solto: sem dono e sem corda, como os que o usuário cria pela tela. Com `fora: true`, abre uma conversa fora do quadro (só no Chat, sem lugar nele); ela aparece em "Fora do quadro" na ferramenta quadro.'
   },
   modelos: {
     titulo: 'Listar modelos',

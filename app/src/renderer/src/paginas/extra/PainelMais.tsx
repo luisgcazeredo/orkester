@@ -8,6 +8,7 @@ import { mensagemDeErro } from './contrato'
 import { abrirProposta } from './DialogoAceite'
 import { alternarChaveDasPaginas, apiPaginas, iniciarEstadoDasPaginas, usarPaginas } from './estado'
 import type { FerramentaMcp } from '../../../../shared/api'
+import { planosComTerminais } from '../../../../shared/planos'
 import { ehApi } from '../conexoes/regrasDeCredenciais'
 import { usarCredenciais } from '../conexoes/usarCredenciais'
 import {
@@ -238,7 +239,7 @@ function destinosDoPedido(leitura: Awaited<ReturnType<typeof window.ork.kanban.l
   // a função de cada cartão do espaço (térreo e andares): a leitura não traz, o Quadro sabe (como na página do Kanban)
   const espaco = lerEstado().espaco
   const funcoes = new Map<string, string>()
-  for (const plano of espaco ? [espaco, ...espaco.andares] : []) for (const n of plano.nos) if (n.tipo === 'terminal' && n.funcao) funcoes.set(n.id, n.funcao)
+  for (const plano of espaco ? planosComTerminais(espaco) : []) for (const n of plano.nos) if (n.tipo === 'terminal' && n.funcao) funcoes.set(n.id, n.funcao)
   return opcoesDeEntrega(leitura.agentes, coordenadorNaEntrega(leitura.maestro, leitura.arquivo), undefined, (id) => funcoes.get(id))
 }
 

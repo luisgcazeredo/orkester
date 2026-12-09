@@ -17,6 +17,10 @@ import { AMBIENTE_DO_CLAUDE, agenteSaiuParaOShell, juntarLinhasDaTela, tuiDoCode
 import { entradaVazia, FechamentosDeProposito, lerEntradaDoUsuario, type EntradaDoUsuario } from './caixa'
 import { donoDe, exigirDono } from './janelas'
 import { PASTA_DADOS, aguardarPerguntaDeRede, idsDosEspacos, lerEspacoSalvo, pastaDeRedeEsperando, pastaDeRedeLiberada } from './dados'
+import { deveDormir, marcaDeDormente, parouNoMeio, TEXTO_PAROU_AQUI } from './conversaDormente'
+import { acaoDoEvento, anotarAcao, esquecerAcao } from './ultimaAcao'
+import { comAviso, devolverAviso, ehComandoDeBarra, esquecerAvisos, ligarPublicador, tomarAviso } from './avisoDoTime'
+import { planosComTerminais } from '../shared/planos'
 import { criarHistorico, esquecerLeituraDoClaude, historicoCompletoAsync } from './historicoDoChat'
 import { ate, fecharChat, fecharTerminal, MOTIVO_RASCUNHO, vigiarTroca } from './trocaDeMotor'
 import { MotorDoChat } from './motorChat'
@@ -85,6 +89,8 @@ export interface Sessao {
   pastaSumida?: string
   /** Codex: resolve quando a oferta de atualização foi pulada (ou não veio); a ficha só é olhada depois disso. */
   puloDaAtualizacao?: Promise<void>
+  /** 1.9.14: conversa só no Chat guardada: sem processo até o usuário escrever (ver `conversaDormente.ts`); aparece como livre. */
+  dormente?: boolean
   /** 1.9.13: o que o chat do cartão guarda entre um processo e outro (a conversa na tela, a janela ligada, a troca armada). */
   chat?: DadosDoChat
 }
@@ -194,6 +200,7 @@ function avisarVistas(s: Sessao, canal: string, valor: unknown): void {
 }
 
 function iniciarProcesso(s: Sessao): void {
+  s.dormente = false // qualquer caminho que abre o processo acorda a conversa guardada
   // 1.9.10: terminal com pasta de rede cuja pergunta ainda está aberta ESPERA a resposta (não é pasta inexistente)
   if (pastaDeRedeEsperando(s.espec.pasta)) {
     if (s.esperandoRede) return
@@ -314,8 +321,8 @@ function estadoDoChat(s: Sessao): EstadoDoChat {
   const m = motorDe(s)
   const base: EstadoDoChat = m
     ? m.estado()
-    : { situacao: 'encerrado', modo: modoDoCartao(s.espec), pendentes: [], ...(s.espec.sessao ? { sessao: s.espec.sessao } : {}) }
-  return { ...base, ...(d.trocaArmada ? { trocaArmada: d.trocaArmada } : {}), ...(d.bloqueio ? { bloqueio: d.bloqueio } : {}) }
+    : { situacao: s.dormente ? 'livre' : 'encerrado', modo: modoDoCartao(s.espec), pendentes: [], ...(s.espec.sessao ? { sessao: s.espec.sessao } : {}) }
+  return { ...base, ...marcaDeDormente(s), ...(d.trocaArmada ? { trocaArmada: d.trocaArmada } : {}), ...(d.bloqueio ? { bloqueio: d.bloqueio } : {}) }
 }
 
 /** Avisa a janela dona do espaço que o principal mudou o motor/modo deste cartão (ela grava no quadro). */
@@ -331,6 +338,8 @@ const rejeitadosDoChat = new WeakMap<Sessao, Set<string>>()
 function publicarDoChat(s: Sessao, evento: EventoDoChat): void {
   const d = dadosDoChat(s)
   const ev: EventoDoChat = evento.tipo === 'estado' ? { tipo: 'estado', estado: estadoDoChat(s) } : evento
+  const acao = acaoDoEvento(ev)
+  if (acao) anotarAcao(s.id, acao) // D1: a última ação do agente, para o painel do time
   historico.anexar(s.id, [ev]) // só grava o que `gravavel` (falas, ferramentas, decisões); parciais e estado não
   // um pedido rejeitado já saiu como "rejeitado"; o resultado de erro que o Claude devolve junto não vira "falhou" de novo
   const rej = (rejeitadosDoChat.get(s) ?? rejeitadosDoChat.set(s, new Set()).get(s))!
@@ -491,7 +500,9 @@ function abrirChat(s: Sessao, programa: Extract<ProgramaDoChat, { arquivo: strin
     vivo: () => motor.vivo,
     estado: () => estadoDoChat(s),
     enviar: async (texto, de) => {
-      const r = await motor.enviar(texto, de)
+      // D1: o aviso de que o usuário escreveu direto a um agente do time vai junto com o próximo recado/mensagem
+      const aviso = motor.vivo && !ehComandoDeBarra(texto) ? tomarAviso(s.id) : null
+      const r = await motor.enviar(comAviso(texto, aviso), de)
       return r === 'encerrado' ? 'ficou' : r
     },
     interromper: async () => interromperChat(s)
@@ -706,7 +717,7 @@ function registrarIpcDoChat(): void {
     const d = dadosDoChat(s)
     d.vistas.add(evento.sender)
     // o cache + o que veio do terminal (marcado); pedido de permissão aberto não é gravado, entra do estado de agora
-    const itens: ItemDoRetrato[] = (await historicoCompletoAsync(historico, s.id, s.espec.sessao, pastaClaude())).map((i) => ({ evento: i.evento, ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
+    const itens: ItemDoRetrato[] = (await historicoCompletoAsync(historico, s.id, s.espec.sessao, pastaClaude())).map((i) => ({ evento: i.evento, ...(Number.isFinite(i.t) && i.t > 0 ? { em: i.t } : {}), ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
     for (const pedido of permissoes.fila.pendentes(s.id)) {
       let cartao
       try {
@@ -714,7 +725,7 @@ function registrarIpcDoChat(): void {
       } catch {
         cartao = undefined
       }
-      itens.push({ evento: { tipo: 'permissao', pedido, ...(cartao ? { cartao } : {}) } })
+      itens.push({ evento: { tipo: 'permissao', pedido, ...(cartao ? { cartao } : {}) }, em: Date.now() })
     }
     const mensagensDoTerminal = itens.filter((i) => i.doTerminal && (i.evento.tipo === 'usuario' || i.evento.tipo === 'texto')).length
     return { itens, mensagensDoTerminal, estado: estadoDoChat(s) }
@@ -725,9 +736,14 @@ function registrarIpcDoChat(): void {
   })
   ipcMain.handle(CANAIS_CHAT.enviar, async (evento, id: unknown, texto: unknown): Promise<boolean> => {
     const s = daJanelaDona(evento, id)
+    if (typeof texto !== 'string' || !texto.trim() || texto.length > MAX_BYTES_POR_ESCRITA) return false // L1: texto inválido não acorda ninguém
+    if (s && (s.dormente || acordando.has(s.id))) await acordar(s) // L1: se a caixa já está acordando, espera o mesmo processo
     const m = motorDe(s)
-    if (!m || typeof texto !== 'string' || !texto.trim() || texto.length > MAX_BYTES_POR_ESCRITA) return false
-    return (await m.enviar(texto)) !== 'encerrado'
+    if (!m) return false
+    const aviso = ehComandoDeBarra(texto) ? null : tomarAviso(s!.id)
+    const r = await m.enviar(comAviso(texto, aviso))
+    if (aviso && r === 'encerrado') devolverAviso(s!.id, aviso) // L3: o aviso não se perde se a mensagem não saiu
+    return r !== 'encerrado'
   })
   ipcMain.handle(CANAIS_CHAT.interromper, (evento, id: unknown): boolean => {
     const s = daJanelaDona(evento, id)
@@ -780,6 +796,12 @@ function criarSessao(espacoId: string, espec: EspecTerminal, aviso?: string): Se
   fechamentos.nasceu(s.id)
   sessoes.set(s.id, s)
   if (aviso) escreverAviso(s, aviso)
+  if (deveDormir(espec)) {
+    // conversa só no Chat guardada: nada sobe agora (o processo nasce quando o usuário escreve) e a vaga do teto fica livre
+    s.dormente = true
+    if (parouNoMeio(historico.ler(s.id).map((i) => i.evento))) historico.anexar(s.id, [{ tipo: 'aviso', texto: TEXTO_PAROU_AQUI }])
+    return s
+  }
   if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) porNaFila(s)
   else iniciarProcesso(s)
   return s
@@ -829,15 +851,50 @@ export function marcarFechamento(id: string): () => void {
 }
 export const fechadoDeProposito = (id: string): boolean => fechamentos.vale(id, sessoes.get(id)?.geracao)
 
+/** Acorda a conversa guardada: sobe o processo (com --resume) e espera o motor existir (ou o chat avisar que não abriu). */
+const acordando = new Map<string, Promise<boolean>>()
+async function acordar(s: Sessao): Promise<boolean> {
+  const em = acordando.get(s.id)
+  if (em) return em // dois recados ao mesmo tempo esperam o mesmo processo subir
+  if (!s.dormente) return !!motorDe(s)
+  // 1.9.14 (M1): acordar também respeita o teto: cheio, a conversa continua dormente e quem mandou sabe (false = ficou)
+  if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) return false
+  const p = (async () => {
+    iniciarProcesso(s)
+    const limite = Date.now() + 20_000
+    while (sessoes.get(s.id) === s && !motorDe(s) && s.saiu === null && Date.now() < limite) await new Promise((r) => setTimeout(r, 50))
+    return sessoes.get(s.id) === s && !!motorDe(s)
+  })().finally(() => acordando.delete(s.id))
+  acordando.set(s.id, p)
+  return p
+}
+
+/** A caixa e o `ork` acordam a conversa guardada (só no Chat) antes de entregar um recado. false = não abriu (a mensagem fica na fila). */
+export const acordarSessao = (id: string): Promise<boolean> => {
+  const s = sessoes.get(id)
+  return s ? acordar(s) : Promise.resolve(false)
+}
+
+/** 1.9.14: conversas FECHADAS (seção Fechadas) não têm sessão; guardo o nome para o `ork` dizer "está fechada" em vez de "ninguém se chama". */
+const fechadas = new Map<string, { nome: string; espacoId: string }>()
+export function conversaFechada(nome: string): string | null {
+  const procurado = nome.trim().toLowerCase()
+  for (const f of fechadas.values()) if (f.nome.toLowerCase() === procurado) return f.nome
+  return null
+}
+
 /** `apagarCache`: o cartão acabou de verdade (apagado, fechado, espaço apagado). Fechar o app NÃO apaga a conversa. */
 function encerrar(id: string, apagarCache = false): void {
   const s = sessoes.get(id)
   if (!s) return
   if (apagarCache) {
     historico.apagar(id)
+    esquecerAcao(id)
+    fechadas.delete(id)
     if (s.espec.sessao) esquecerLeituraDoClaude(s.espec.sessao)
   }
   fechamentos.marcar(id, s.geracao)
+  esquecerAvisos(id) // 1.9.14 (M2/L5): o que estava guardado para ele não vale mais
   sessoes.delete(id)
   if (s.fim) clearTimeout(s.fim)
   const processo = s.processo
@@ -977,6 +1034,8 @@ function especValida(e: unknown): e is EspecTerminal {
     !/[\r\n]/.test(x.comando) &&
     typeof x.pasta === 'string' &&
     (x.sessao === undefined || (typeof x.sessao === 'string' && ID_VALIDO.test(x.sessao))) &&
+    (x.fechada === undefined || x.fechada === true) &&
+    (x.fora === undefined || x.fora === true) &&
     (x.criadoPor === undefined || (typeof x.criadoPor === 'string' && ID_VALIDO.test(x.criadoPor))) &&
     // modelo e esforço inválidos não derrubam o cartão: `limparModelo` tira só esses campos (e avisa)
     (x.modelo === undefined || typeof x.modelo === 'string') &&
@@ -1042,7 +1101,8 @@ export function limparHistoricosOrfaos(): number {
   for (const id of idsDosEspacos()) {
     const e = lerEspacoSalvo(id)
     if (!e) return 0
-    const planos = [e, ...(e.andares ?? [])] as Array<{ nos?: Array<{ id: string; tipo: string }> }>
+    // 1.9.14: térreo, andares E o `fora` (conversas só no Chat): esquecer o `fora` apagaria o cache de quem está nele
+    const planos = planosComTerminais(e as { andares?: readonly { nos?: Array<{ id: string; tipo: string }> }[]; fora?: { nos?: Array<{ id: string; tipo: string }> }; nos?: Array<{ id: string; tipo: string }> })
     for (const p of planos) for (const n of p.nos ?? []) if (n.tipo === 'terminal') ids.push(n.id)
   }
   for (const x of sessoes.keys()) ids.push(x) // cartão novo que o quadro ainda não gravou (L8)
@@ -1050,6 +1110,11 @@ export function limparHistoricosOrfaos(): number {
 }
 
 export function registrarTerminais(): void {
+  // D1: a linha "Você → <agente>" entra na conversa do Maestro pelo mesmo caminho dos outros eventos
+  ligarPublicador((id, ev) => {
+    const s = sessoes.get(id)
+    if (s) publicarDoChat(s, ev)
+  })
   registrarIpcDoChat()
   setTimeout(() => {
     try {
@@ -1068,6 +1133,16 @@ export function registrarTerminais(): void {
       const s = sessoes.get(espec.id)
       // o mesmo id em outro espaço (não deveria acontecer): não mexe no de lá
       if (s && s.espacoId !== espacoId) continue
+      // 1.9.14: conversa fechada (seção Fechadas): para na hora e GUARDA (o cache fica); reabrir tira a marca e cria com --resume
+      if (!espec.fechada) fechadas.delete(espec.id)
+      if (espec.fechada) {
+        fechadas.set(espec.id, { nome: espec.nome, espacoId })
+        if (s) {
+          if (motorDe(s)?.estado().situacao === 'trabalhando') historico.anexar(s.id, [{ tipo: 'aviso', texto: 'Parou aqui (a conversa foi fechada)' }])
+          encerrar(s.id, false)
+        }
+        continue
+      }
       if (s) {
         if (s.fim) clearTimeout(s.fim)
         s.fim = null

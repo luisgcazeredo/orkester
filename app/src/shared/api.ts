@@ -53,10 +53,18 @@ export async function primeiroPedidoDoCartao<S>(d: {
    */
   esperarAPergunta?: (s: S) => Promise<'pronto' | MotivoNaoPronto>
   aoGuardar?: (s: S) => void
+  /** 1.9.14 (#381): `sem-sessao` nunca fica calado: quem chamou recebe o status e o principal registra o motivo. */
+  aoSemSessao?: (id: unknown) => void
 }): Promise<ResultadoDoPrimeiroPedido> {
-  if (typeof d.id !== 'string' || typeof d.texto !== 'string' || !d.texto.trim()) return { status: 'sem-sessao' }
+  if (typeof d.id !== 'string' || typeof d.texto !== 'string' || !d.texto.trim()) {
+    d.aoSemSessao?.(d.id)
+    return { status: 'sem-sessao' }
+  }
   const s = await d.acharSessao(d.id)
-  if (!s) return { status: 'sem-sessao' }
+  if (!s) {
+    d.aoSemSessao?.(d.id)
+    return { status: 'sem-sessao' }
+  }
   let pronto = await d.aguardarPronto(s)
   if (pronto === 'confirmar' && d.esperarAPergunta) {
     d.aoGuardar?.(s)
@@ -91,6 +99,13 @@ export interface EspecTerminal {
   motor?: MotorDoCartao
   /** 1.9.13: modo de permissão do chat (guardado por cartão; passa junto na troca). Ausente = `MODO_INICIAL_DO_CHAT`. */
   modoChat?: ModoDePermissao
+  /**
+   * 1.9.14: conversa fechada (`NoTerminal.fechada`): o principal encerra o processo na hora SEM apagar o cache e não
+   * cria nenhum; tirar a marca = cria com `--resume`. Ausente = como sempre.
+   */
+  fechada?: true
+  /** 1.9.14: o cartão está no plano `fora` (só no Chat). Informativo para o principal (panorama, `ork quem`, MCP). */
+  fora?: true
 }
 
 /** Como o terminal parou: o código de saída do processo, ou `PASTA_SUMIDA` (a pasta do cartão sumiu e nada foi aberto). */
@@ -176,7 +191,25 @@ export type PedidoDoAgente =
    * função pedida — é o que deixa `ork abrir --funcao "Revisor"` nascer em Codex forte sem o agente
    * precisar saber que preset existe.
    */
-  | { tipo: 'abrir'; espacoId: string; criador: string; agente?: Agente; preset?: string; nome?: string; pasta?: string; funcao?: string; modelo?: string; esforco?: Esforco }
+  | {
+      tipo: 'abrir'
+      espacoId: string
+      criador: string
+      agente?: Agente
+      preset?: string
+      nome?: string
+      pasta?: string
+      funcao?: string
+      modelo?: string
+      esforco?: Esforco
+      /**
+       * 1.9.14: nasce no plano `fora` (só no Chat). Sem isto, a regra de sempre: o plano do criador — e criador que
+       * está fora já põe o filho fora, com corda ("o time mora onde o Maestro mora").
+       */
+      fora?: boolean
+      /** 1.9.14: motor do cartão novo (só Claude). Ausente = terminal (filho de Maestro em chat nasce em terminal, decisão 09/12). */
+      motor?: MotorDoCartao
+    }
   /** As funções (papéis) guardadas nas preferências desta janela. */
   | { tipo: 'funcoes'; espacoId: string }
   /**
@@ -200,6 +233,8 @@ export type PedidoDoAgente =
       funcao?: string
       modelo?: string
       esforco?: Esforco
+      /** 1.9.14: só no `abrir` (MCP `abrir_cartao fora: true`): nasce no plano `fora`, sem dono. Com `andarNovo`/`andarId`: recusa. */
+      fora?: boolean
       /**
        * (1.9.11, Auto) Só no `abrir`. `permissao`: o que `aplicarPermissao` põe no comando (ausente = não mexe).
        * `andarNovo`: cria um andar (worktree + ramo) com esse nome e abre o cartão nele **sem levar o usuário até lá**;
@@ -319,7 +354,76 @@ export interface AgenteDoPanorama {
   fila: number
   /** As tarefas abertas do kanban em que ele está (a que pegou por último primeiro); vazia = nenhuma. */
   tarefas: TarefaDoAgente[]
+  /** 1.9.14 (D1): quem o abriu pelo `ork abrir` (o painel monta a árvore do time). */
+  criadoPor?: string
+  /** 1.9.14: está no plano `fora` (só no Chat). */
+  fora?: boolean
+  /** 1.9.14 (item 5): conversa só no Chat guardada, sem processo; `situacao` continua 'livre' (recado a acorda). Ausente = acordada ou com processo. */
+  dormente?: true
+  /** 1.9.14: terminal ou chat (o clique no painel abre a conversa ou o xterm). */
+  motor?: MotorDoCartao
+  /** 1.9.14 (D1): a última coisa que ele fez, de `main/ultimaAcao.ts`; null = nada desde que o app abriu. */
+  ultimaAcao?: UltimaAcao | null
+  /** 1.9.14 (D1): desde quando (ISO) está na `situacao` de agora; null = não se sabe (app acabou de abrir). */
+  desde?: string | null
 }
+
+/** 1.9.14 (D1): uma ação curta de um agente, em palavras ("Criou #365", "Editou modelo.ts", "Mandou recado ao Designer"). */
+export interface UltimaAcao {
+  /** Até ~80 letras, já em português; o painel mostra numa linha. */
+  texto: string
+  /** ISO. */
+  em: string
+}
+
+/** 1.9.14 (D1): um agente no painel do time. Os opcionais do panorama aqui são sempre preenchidos. */
+export interface MembroDoTime extends AgenteDoPanorama {
+  motor: MotorDoCartao
+  ultimaAcao: UltimaAcao | null
+  desde: string | null
+  /** 0 = a raiz (o Maestro da conversa), 1 = filho dele, 2 = neto… */
+  nivel: number
+}
+
+/** 1.9.14 (D1): o time de uma conversa = a raiz + `descendentesDe(raiz)` vivos. Ordem: a do principal (o painel reordena). */
+export interface TimeDaConversa {
+  raiz: string
+  membros: MembroDoTime[]
+}
+
+/** 1.9.14 (D1): o que "Parar todos" fez (chat: `interromper`; terminal: Esc, o mesmo do `ork teclas`). */
+export interface ResultadoDoParar {
+  parados: string[]
+  /** Já livres/encerrados: nada a parar. */
+  livres: string[]
+}
+
+/**
+ * 1.9.14 (D1): o painel do time. Só a janela dona do espaço da raiz (como o chat). Não mexe no quadro: fechar, apagar,
+ * renomear e reabrir conversas são da janela (estado do espaço + `sincronizar`), não daqui.
+ */
+export interface ApiTime {
+  /** null = a raiz não tem sessão (fechada, ou de outro espaço). Time vazio = `membros` só com a raiz. */
+  ler(raiz: string): Promise<TimeDaConversa | null>
+  /** Para a raiz (se `comRaiz`, padrão true) e todos os descendentes. Nada é desfeito; ninguém é fechado. */
+  parar(raiz: string, comRaiz?: boolean): Promise<ResultadoDoParar>
+  /**
+   * "Escrever direto a um agente do time": digita em `id` (chat: como `chat.enviar`; terminal: pela caixa, como um
+   * recado do usuário) e põe na conversa da `raiz` a linha "Você → <nome>" (evento `usuario` com `para`). Recusa se
+   * `id` não descende da `raiz`. `false` = não entrou (o painel diz).
+   */
+  escrever(raiz: string, id: string, texto: string): Promise<boolean>
+  /** Algo mudou no time de algum cartão deste espaço (estado, tarefa, última ação, entrou/saiu): a janela relê. ≤ 1 aviso por 2 s por espaço. */
+  aoMudar(ouvinte: (espacoId: string) => void): () => void
+}
+
+export const CANAIS_TIME = {
+  ler: 'time:ler',
+  parar: 'time:parar',
+  escrever: 'time:escrever',
+  /** principal → janela */
+  mudou: 'time:mudou'
+} as const
 
 /** Uma rotina de qualquer espaço, com o estado que o relógio do processo principal conhece. */
 export interface RotinaDoPanorama extends Rotina {
@@ -1063,6 +1167,8 @@ export interface ApiOrkester {
   janelas: ApiJanelas
   rotinas: ApiRotinas
   panorama: ApiPanorama
+  /** 1.9.14 (D1): o painel do time na página Chat. */
+  time: ApiTime
   portal: ApiPortal
   agentes: ApiAgentes
   chaves: ApiChaves

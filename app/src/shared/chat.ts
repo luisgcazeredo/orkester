@@ -72,6 +72,8 @@ export interface EstadoDoChat {
   modelo?: string
   /** Pedidos de permissão esperando o usuário, em ordem. */
   pendentes: PedidoDePermissao[]
+  /** 1.9.14 (item 5): conversa guardada, sem processo: `situacao` segue 'livre' (recado e `ork pedir` a acordam), mas a tela diz "dormindo: escreva para acordar". Ausente = acordada. */
+  dormente?: true
   /** Troca de motor armada ("quando terminar"). */
   trocaArmada?: MotorDoCartao
   /** Versão da CLI que abriu (do `system/init`). */
@@ -86,7 +88,7 @@ export type EventoDoChat =
   /** O processo abriu (ou reabriu) e disse quem é. */
   | { tipo: 'iniciou'; sessao?: string; modelo?: string; modo?: ModoDePermissao; versao?: string }
   /** Mensagem do usuário (eco `isReplay`). `de` = recado de outro agente (selo "de <nome>"). */
-  | { tipo: 'usuario'; texto: string; de?: string }
+  | { tipo: 'usuario'; texto: string; de?: string; /** 1.9.14: "Você → <para>": o usuário escreveu direto a um agente do time (`time.escrever`); só aparece na conversa da raiz. */ para?: string; /** 1.9.14 (item 2): avisos que foram junto com a mensagem ("[ork · aviso] O usuário escreveu direto a X: «…»", um por linha), já tirados do `texto`: a tela desenha à parte. */ aviso?: string }
   /** Pedaço de texto da resposta chegando (`text_delta`); `bloco` agrupa os pedaços de uma mesma fala. */
   | { tipo: 'texto-delta'; bloco: number; texto: string }
   /** Fala completa do agente (mensagem `assistant`, bloco `text`). */
@@ -117,6 +119,8 @@ export type EventoDoChat =
 /** O que a janela recebe ao se ligar à conversa: o que já aconteceu (limite de memória) e o estado de agora. */
 export interface ItemDoRetrato {
   evento: EventoDoChat
+  /** 1.9.14: hora do evento (ms desde 1970): a do cache do Orkester, ou o timestamp da linha do .jsonl do Claude. Ausente = pedido aberto agora (vale a hora de agora). */
+  em?: number
   /** Veio de rodada feita no terminal (lida do .jsonl do Claude): a tela agrupa em "── do terminal · N mensagens ──". */
   doTerminal?: true
 }
@@ -398,6 +402,20 @@ const objeto = (v: unknown): Json | null => (v && typeof v === 'object' && !Arra
 const texto = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 /** Texto de um `content` (string ou lista de blocos `text`). */
+/** Marca do aviso que o Orkester põe ANTES do recado ao Maestro (o modelo reconhece o bloco; a tela o tira do balão). */
+export const MARCA_DO_AVISO = '[ork · aviso]'
+
+/** Tira do começo do texto o bloco de avisos (linhas `[ork · aviso] …` seguidas de uma linha em branco). Sem bloco: tudo é texto. */
+export function separarAviso(t: string): { texto: string; aviso?: string } {
+  if (!t.startsWith(MARCA_DO_AVISO)) return { texto: t }
+  const fim = t.search(/\r?\n\r?\n/)
+  const bloco = fim < 0 ? t : t.slice(0, fim)
+  const linhas = bloco.split(/\r?\n/)
+  if (!linhas.every((l) => l.startsWith(MARCA_DO_AVISO))) return { texto: t }
+  const resto = fim < 0 ? '' : t.slice(fim).replace(/^\r?\n\r?\n/, '')
+  return { texto: resto, aviso: linhas.map((l) => l.slice(MARCA_DO_AVISO.length).trim()).join('\n') }
+}
+
 function textoDoConteudo(c: unknown): string {
   if (typeof c === 'string') return c
   if (!Array.isArray(c)) return ''
@@ -543,8 +561,8 @@ export class LeitorDoChat {
     const m = objeto(o.message)
     const c = m?.content
     if (o.isReplay === true) {
-      const t = textoDoConteudo(c)
-      return t ? [{ tipo: 'usuario', texto: t }] : []
+      const t = separarAviso(textoDoConteudo(c))
+      return t.texto || t.aviso ? [{ tipo: 'usuario', texto: t.texto, ...(t.aviso ? { aviso: t.aviso } : {}) }] : []
     }
     if (!Array.isArray(c)) return []
     const pai = texto(o.parent_tool_use_id) || undefined

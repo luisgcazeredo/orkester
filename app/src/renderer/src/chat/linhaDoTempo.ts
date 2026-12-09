@@ -27,11 +27,13 @@ export interface Acao {
 /** Veio de rodada feita no terminal (lida do .jsonl do Claude): a tela agrupa em "── do terminal · N mensagens ──". */
 interface DoTerminal {
   doTerminal?: true
+  /** Veio do retrato ao ligar a conversa: o `em` é a hora em que a tela abriu, não a da mensagem (a hora não se mostra). */
+  deRetrato?: true
 }
 
 export type Entrada = DoTerminal &
   (
-    | { tipo: 'usuario'; texto: string; de?: string; em: number }
+    | { tipo: 'usuario'; texto: string; de?: string; /** 1.9.14: "Você → <para>": escrito direto a um agente do time. */ para?: string; /** 1.9.14: avisos do Orkester que foram junto com a mensagem, já tirados do texto (a tela os desenha à parte). */ aviso?: string; em: number }
     | { tipo: 'texto'; texto: string; em: number }
     | { tipo: 'pensamento'; texto: string; em: number }
     | { tipo: 'acao'; acao: Acao }
@@ -75,6 +77,8 @@ const FERRAMENTAS_DE_EDICAO = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit']
 const FERRAMENTAS_DE_COMANDO = ['Bash', 'PowerShell']
 const ehEdicao = (nome: string): boolean => FERRAMENTAS_DE_EDICAO.includes(nome)
 const ehComando = (nome: string): boolean => FERRAMENTAS_DE_COMANDO.includes(nome)
+/** TodoWrite (a faixa da lista cuida) e ToolSearch (carrega ferramenta; nome interno que não diz nada ao usuário) não entram nos grupos. */
+const ehOcultaPorNome = (nome: string): boolean => nome === 'TodoWrite' || nome === 'ToolSearch'
 
 function texto(x: unknown): string {
   return typeof x === 'string' ? x : ''
@@ -118,7 +122,7 @@ export function aplicar(m: ModeloDaConversa, ev: EventoDoChat, agora: number): M
   const corta = (entradas: Entrada[]): Entrada[] => (entradas.length > TETO_DE_ENTRADAS ? entradas.slice(-TETO_DE_ENTRADAS) : entradas)
   switch (ev.tipo) {
     case 'usuario':
-      return { ...m, entradas: corta([...m.entradas, { tipo: 'usuario', texto: ev.texto, de: ev.de, em: agora }]), parcial: undefined, rodandoDesde: agora, tarefas: m.tarefas }
+      return { ...m, entradas: corta([...m.entradas, { tipo: 'usuario', texto: ev.texto, de: ev.de, ...(ev.para ? { para: ev.para } : {}), ...(ev.aviso ? { aviso: ev.aviso } : {}), em: agora }]), parcial: undefined, ...(ev.para ? { rodandoDesde: m.rodandoDesde } : { rodandoDesde: agora }), tarefas: m.tarefas }
     case 'texto-delta': {
       const antes = m.parcial && m.parcial.bloco === ev.bloco ? m.parcial.texto : ''
       return { ...m, parcial: { bloco: ev.bloco, texto: antes + ev.texto }, rodandoDesde: m.rodandoDesde ?? agora }
@@ -139,7 +143,7 @@ export function aplicar(m: ModeloDaConversa, ev: EventoDoChat, agora: number): M
     }
     case 'ferramenta-inicio': {
       if (acharAcao(m.entradas, ev.id)) return m
-      const acao: Acao = { id: ev.id, nome: ev.nome, entrada: {}, estado: 'rodando', inicio: agora, oculta: ev.nome === 'TodoWrite' }
+      const acao: Acao = { id: ev.id, nome: ev.nome, entrada: {}, estado: 'rodando', inicio: agora, oculta: ehOcultaPorNome(ev.nome) }
       return { ...m, entradas: corta([...m.entradas, { tipo: 'acao', acao }]), rodandoDesde: m.rodandoDesde ?? agora }
     }
     case 'ao-vivo':
@@ -154,15 +158,15 @@ export function aplicar(m: ModeloDaConversa, ev: EventoDoChat, agora: number): M
       if (acharAcao(m.entradas, ev.id)) {
         return { ...m, aoVivo, tarefas, entradas: mudarAcao(m.entradas, ev.id, (a) => ({ ...a, nome: ev.nome, entrada: ev.entrada, pai: ev.pai ?? a.pai })) }
       }
-      const acao: Acao = { id: ev.id, nome: ev.nome, entrada: ev.entrada, estado: 'rodando', inicio: agora, pai: ev.pai, oculta: ev.nome === 'TodoWrite' }
+      const acao: Acao = { id: ev.id, nome: ev.nome, entrada: ev.entrada, estado: 'rodando', inicio: agora, pai: ev.pai, oculta: ehOcultaPorNome(ev.nome) }
       return { ...m, aoVivo, tarefas, entradas: corta([...m.entradas, { tipo: 'acao', acao }]), rodandoDesde: m.rodandoDesde ?? agora }
     }
     case 'resultado':
       return {
         ...m,
         entradas: mudarAcao(m.entradas, ev.id, (a) =>
-          // um pedido negado já marcou `rejeitada`: o resultado de erro que vem junto não apaga isso
-          a.estado === 'rejeitada' ? { ...a, saida: ev.texto, fim: agora } : { ...a, estado: ev.erro ? 'erro' : 'feita', saida: ev.texto, fim: agora }
+          // um pedido negado já marcou `rejeitada`: o resultado de erro que vem junto não apaga isso; um aceito por você continua "aceito" (a linha "✓ … aceito por você")
+          a.estado === 'rejeitada' ? { ...a, saida: ev.texto, fim: agora } : { ...a, estado: ev.erro ? 'erro' : a.estado === 'aceita' ? 'aceita' : 'feita', saida: ev.texto, fim: agora }
         )
       }
     case 'permissao':
@@ -204,9 +208,9 @@ export function aplicarItens(itens: ItemDoRetrato[], agora: number): ModeloDaCon
     const antes = m.entradas.length
     // `em` próprio por item: a chave React de cada rodada (e a ordem) não se repete (L1)
     m = aplicar(m, item.evento, agora + n++)
-    if (item.doTerminal && m.entradas.length > antes) {
+    if (m.entradas.length > antes) {
       const entradas = m.entradas.slice()
-      for (let i = antes; i < entradas.length; i++) entradas[i] = { ...entradas[i], doTerminal: true } as Entrada
+      for (let i = antes; i < entradas.length; i++) entradas[i] = { ...entradas[i], deRetrato: true, ...(item.doTerminal ? { doTerminal: true } : {}) } as Entrada
       m = { ...m, entradas }
     }
   }
@@ -303,7 +307,7 @@ export function recolherRodada(r: Rodada): { trabalho: PedacoDaRodada[]; respost
 
 // ---------- texto das ações ----------
 
-export type TipoDeAcao = 'leu' | 'buscou' | 'rodou' | 'editou' | 'web' | 'subagente' | 'usou'
+export type TipoDeAcao = 'leu' | 'buscou' | 'rodou' | 'editou' | 'web' | 'subagente' | 'usou' | 'plano'
 
 export function tipoDe(nome: string): TipoDeAcao {
   if (nome === 'Read') return 'leu'
@@ -314,6 +318,12 @@ export function tipoDe(nome: string): TipoDeAcao {
   if (nome === 'Task' || nome === 'Agent') return 'subagente'
   return 'usou'
 }
+
+/** G1: o arquivo interno onde o Claude grava o plano (`~/.claude/plans/<nome-gerado>.md`) não é "arquivo editado": é "o plano". */
+export const ehArquivoDoPlano = (caminho: string): boolean => /[\\/]\.claude[\\/]plans[\\/]/.test(caminho)
+
+/** Como `tipoDe`, mas olhando o arquivo: a gravação do plano é do tipo `plano`. */
+export const tipoDaAcao = (a: Pick<Acao, 'nome' | 'entrada'>): TipoDeAcao => (ehEdicao(a.nome) && ehArquivoDoPlano(arquivoDaAcao(a)) ? 'plano' : tipoDe(a.nome))
 
 export function nomeDoArquivo(caminho: string): string {
   const partes = caminho.split(/[\\/]/).filter(Boolean)
@@ -408,7 +418,9 @@ export function descreverAcao(a: Acao, agora?: number): DescricaoDaAcao {
   const alvo = arquivoDaAcao(a)
   const arq = alvo ? nomeDoArquivo(alvo) : ''
   const tempo = a.fim !== undefined ? duracaoCurta(a.fim - a.inicio) : agora !== undefined ? duracaoCurta(agora - a.inicio) : undefined
-  switch (tipoDe(a.nome)) {
+  switch (tipoDaAcao(a)) {
+    case 'plano':
+      return { frase: rodando ? 'Escrevendo o plano…' : 'Escreveu o plano' }
     case 'leu':
       return { frase: rodando ? `Lendo ${arq || 'arquivo'}…` : `Leu ${arq || 'arquivo'}` }
     case 'buscou': {
@@ -452,7 +464,7 @@ export function rotuloDoGrupo(itens: Grupo['itens']): string {
   const ordem: TipoDeAcao[] = []
   const por = new Map<TipoDeAcao, Acao[]>()
   for (const a of acoes) {
-    const t = tipoDe(a.nome)
+    const t = tipoDaAcao(a)
     if (!por.has(t)) {
       por.set(t, [])
       ordem.push(t)
@@ -463,6 +475,8 @@ export function rotuloDoGrupo(itens: Grupo['itens']): string {
     const l = por.get(t)!
     const n = l.length
     switch (t) {
+      case 'plano':
+        return 'escreveu o plano'
       case 'leu': {
         const arqs = new Set(l.map((a) => arquivoDaAcao(a)))
         return arqs.size === 1 ? `leu ${nomeDoArquivo([...arqs][0])}` : `leu ${arqs.size} arquivos`
@@ -499,7 +513,7 @@ export function rotuloDoTrabalho(trabalho: PedacoDaRodada[], duracaoMs: number |
     if (!('itens' in p)) continue
     for (const i of p.itens) {
       if (i.tipo !== 'acao') continue
-      const t = tipoDe(i.acao.nome)
+      const t = tipoDaAcao(i.acao)
       if (!contagem.has(t)) {
         contagem.set(t, new Set())
         ordem.push(t)
@@ -508,8 +522,8 @@ export function rotuloDoTrabalho(trabalho: PedacoDaRodada[], duracaoMs: number |
       contagem.get(t)!.add(t === 'leu' || t === 'editou' ? arquivoDaAcao(i.acao) || i.acao.id : i.acao.id)
     }
   }
-  const nomes: Record<TipoDeAcao, string> = { leu: 'leu', buscou: 'buscou', rodou: 'rodou', editou: 'editou', web: 'web', subagente: 'subagentes', usou: 'usou' }
-  const partes = ordem.slice(0, 4).map((t) => `${nomes[t]} ${contagem.get(t)!.size}`)
+  const nomes: Record<TipoDeAcao, string> = { leu: 'leu', buscou: 'buscou', rodou: 'rodou', editou: 'editou', web: 'web', subagente: 'subagentes', usou: 'usou', plano: 'escreveu o plano' }
+  const partes = ordem.slice(0, 4).map((t) => (t === 'plano' ? nomes.plano : `${nomes[t]} ${contagem.get(t)!.size}`))
   if (ordem.length > 4) partes.push(`+${ordem.length - 4}`)
   return [duracaoMs !== undefined ? `Trabalhou ${duracaoCurta(duracaoMs)}` : 'Trabalhou', ...partes].join(' · ')
 }
@@ -528,7 +542,7 @@ export function arquivosMudados(corpo: Entrada[]): ArquivoMudado[] {
     if (e.tipo !== 'acao' || !ehEdicao(e.acao.nome)) continue
     if (e.acao.estado === 'rejeitada' || e.acao.estado === 'erro' || e.acao.estado === 'espera') continue
     const caminho = arquivoDaAcao(e.acao)
-    if (!caminho) continue
+    if (!caminho || ehArquivoDoPlano(caminho)) continue
     const mm = maisMenos(linhasDoDiff(e.acao.nome, e.acao.entrada))
     const atual = mapa.get(caminho) ?? { caminho, mais: 0, menos: 0, acoes: [] }
     atual.mais += mm.mais
@@ -652,8 +666,67 @@ export function atividadeAgora(m: ModeloDaConversa, pendentes: number, agora: nu
     return d.fino ? `${d.frase.replace(/…$/, '')} · ${d.fino}` : d.frase.replace(/…$/, '')
   }
   // o texto da resposta já está saindo: não é mais "Pensando"
-  if (m.parcial?.texto.trim()) return 'Escrevendo'
+  if (m.parcial?.texto.trim()) return 'Respondendo…'
   const ultima = m.entradas[m.entradas.length - 1]
   if (ultima?.tipo === 'pensamento') return 'Pensando'
   return 'Trabalhando'
 }
+
+// ---------- 1.9.14 · polimento (G1, G3, M1, M4) ----------
+
+/** M4: a fala que o app manda ao Claude depois de uma rejeição com nota (`falaDaRejeicao` em shared/permissaoDoChat.ts). */
+export function notaDeRejeicao(texto: string): { ferramenta: string; nota: string } | null {
+  const m = /^Rejeitei essa ação \(([^)]+)\)\. ([\s\S]*)$/.exec(texto.trim())
+  return m ? { ferramenta: m[1], nota: m[2].trim() } : null
+}
+
+/** M4: a linha da tela no lugar do balão: `✗ Você rejeitou editar x · nota: "…"` (o arquivo vem da ação rejeitada mais recente dessa ferramenta). */
+export function linhaDaRejeicao(r: { ferramenta: string; nota: string }, anteriores: Entrada[]): string {
+  let alvo = ''
+  for (let i = anteriores.length - 1; i >= 0; i--) {
+    const e = anteriores[i]
+    if (e.tipo === 'acao' && e.acao.nome === r.ferramenta && e.acao.estado === 'rejeitada') {
+      alvo = nomeDoArquivo(arquivoDaAcao(e.acao)) || curto(texto(e.acao.entrada.command), 40)
+      break
+    }
+  }
+  const verbo = ehEdicao(r.ferramenta) ? (r.ferramenta === 'Write' ? 'escrever' : 'editar') : ehComando(r.ferramenta) ? 'rodar' : 'usar'
+  const o = alvo || (ehComando(r.ferramenta) ? 'o comando' : r.ferramenta)
+  return `✗ Você rejeitou ${verbo} ${o} · nota: “${r.nota}”`
+}
+
+/** G3: o título da conversa = o começo da sua 1ª mensagem (recado de outro agente não conta). Vazio se ainda não houve. */
+export function tituloDaConversa(entradas: readonly Entrada[], max = 40): string {
+  for (const e of entradas) {
+    if (e.tipo !== 'usuario' || e.de || e.para) continue
+    const t = e.texto.replace(/\s+/g, ' ').trim()
+    if (!t || notaDeRejeicao(t)) continue
+    return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
+  }
+  return ''
+}
+
+/** M1/M5: "claude-opus-5-5" → "Opus 5.5". Id que não conhecemos volta como veio (sem o prefixo "claude-"). */
+export function modeloLegivel(id: string | undefined): string {
+  if (!id) return ''
+  const m = /^(?:claude-)?(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?/i.exec(id)
+  if (!m) return id.replace(/^claude-/, '')
+  return `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}${m[3] && m[3].length < 3 ? `.${m[3]}` : ''}`
+}
+
+/**
+ * Recado do Orkester (entrega, aviso, kanban, página, fluxo): o cabeçalho `[ork · …]` vira o título curto do cartão e o resto
+ * é o corpo. Texto que não começa com o cabeçalho: `null` (é fala comum).
+ */
+export function recadoDoOrkester(texto: string): { titulo: string; corpo: string } | null {
+  const m = /^\[ork · (entrega de "([^"\n]+)"|recado da página "([^"\n]+)"|recado do fluxo "([^"\n]+)"|kanban|aviso do Orkester)\]\s*/.exec(texto)
+  if (!m) return null
+  const titulo = m[2] ? `Entrega de ${m[2]}` : m[3] ? `Recado da página ${m[3]}` : m[4] ? `Recado do fluxo ${m[4]}` : m[1] === 'kanban' ? 'Kanban' : 'Aviso do Orkester'
+  return { titulo, corpo: texto.slice(m[0].length).trim() }
+}
+
+/** G1: quantos passos tem o plano (itens de lista; sem lista, 0). */
+export const passosDoPlano = (plano: string): number => (plano.match(/^\s*(?:\d+[.)]|[-*])\s+/gm) ?? []).length
+
+/** Texto curto de um instante (HH:MM) para a hora sob o seu balão. */
+export const horaCurta = (ms: number): string => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })

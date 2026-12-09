@@ -1,17 +1,21 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, Check, CircleAlert, Loader, MessageSquare, TriangleAlert } from 'lucide-react'
-import type { NoTerminal } from '../../../shared/modelo'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Moon, ArrowDown, ChevronRight, CircleAlert, CirclePause, Loader, MessageSquare, TriangleAlert } from 'lucide-react'
+import type { Funcao, NoTerminal } from '../../../shared/modelo'
 import { MODO_INICIAL_DO_CHAT, type MotorDoCartao } from '../../../shared/chat'
-import { usarLoja, planoDe } from '../estado/loja'
+import { partesDoRotulo } from '../../../shared/modelos'
+import { usarLoja, planoDe, enquadrarNo, pastaDoPlano } from '../estado/loja'
 import { mudarTerminal } from '../estado/terminais'
+import { ICONE_AGENTE, COR_AGENTE } from '../nos/icones'
+import { usarTarefasDoCartao } from '../paginas/kanban/tarefasNoQuadro'
 import '../estilos/chat.css'
 import { AoVivo } from './AoVivo'
 import { CaixaDoChat, FaixaDeTarefas } from './CaixaDoChat'
 import { PedidoPreso } from './CartaoDeDiff'
 import { ArquivosMudados, CabecalhoDoTrabalho, GrupoDeAcoes, usarAgora } from './CartaoDeFerramenta'
-import { MensagemDoUsuario, TextoMd } from './Mensagem'
-import { agrupar, arquivosMudados, atividadeAgora, recolherRodada, rodadasDe, tituloDoPedido, ultimaFala, usarPlaca, type Rodada } from './linhaDoTempo'
+import { LinhaDeRejeicao, MensagemDoUsuario, TextoMd } from './Mensagem'
+import { agrupar, arquivosMudados, atividadeAgora, linhaDaRejeicao, modeloLegivel, notaDeRejeicao, recolherRodada, rodadasDe, tituloDoPedido, ultimaFala, usarPlaca, type Entrada, type Rodada } from './linhaDoTempo'
 import { usarMenuComTeclado } from './menuTeclado'
+import { tituloDe } from '../paginas/chat/titulo'
 import type { ConfiancaDaPasta } from '../../../shared/permissaoDoChat'
 import { confiarNaPastaDoCartao, desarmarTroca, estouVendo, ligarConversa, pastaConfiavelDoCartao, religarConversa, responderPermissao, trocarMotorDoCartao, usarVista, type VistaDaConversa } from './usarChat'
 
@@ -26,15 +30,36 @@ export function usarConversa(id: string): VistaDaConversa {
 // ---------- o estado do agente, em ícone ----------
 
 const NOME_DO_ESTADO = { livre: 'Livre', trabalhando: 'Trabalhando', pergunta: 'Espera você', encerrado: 'Fechado' } as const
+const PALAVRA_DO_ESTADO = { livre: 'livre', trabalhando: 'trabalhando', pergunta: 'espera você', encerrado: 'fechado' } as const
 
-export function IconeDoEstado({ vista, tamanho = 12 }: { vista: VistaDaConversa; tamanho?: number }) {
+/** L4: livre é a bolinha `--vivo` (o ✓ lia como "concluído"); espera você é "pausa" (o ⚠ é do perigo, G5). */
+export function IconeDoEstado({ vista, tamanho = 12, palavra }: { vista: VistaDaConversa; tamanho?: number; /** M5: escreve o estado em palavra quando não está livre (a 80% o ícone de 12 px some). */ palavra?: boolean }) {
   const s = vista.estado?.situacao ?? 'encerrado'
-  const rotulo = NOME_DO_ESTADO[s]
+  const dormindo = !!vista.estado?.dormente
+  const rotulo = dormindo ? 'Dormindo: escreva para acordar' : NOME_DO_ESTADO[s]
+  const bolinha = Math.max(6, Math.round(tamanho * 0.6))
   return (
-    <span className={`chat-estado ${s}`} data-teste="chat-estado" data-situacao={s} title={rotulo} role="img" aria-label={rotulo}>
-      {s === 'trabalhando' ? <Loader size={tamanho} className="chat-giro" /> : s === 'pergunta' ? <TriangleAlert size={tamanho} /> : s === 'livre' ? <Check size={tamanho} /> : <CircleAlert size={tamanho} />}
+    <span className={`chat-estado ${dormindo ? 'dormindo' : s}${palavra && s !== 'livre' ? ' com-palavra' : ''}`} data-teste="chat-estado" data-situacao={s} title={rotulo} role="img" aria-label={rotulo}>
+      {s === 'trabalhando' ? <Loader size={tamanho} className="chat-giro" /> : s === 'pergunta' ? <CirclePause size={tamanho} /> : dormindo ? <Moon size={tamanho} /> : s === 'livre' ? <span className="chat-bolinha" style={{ width: bolinha, height: bolinha }} /> : <CircleAlert size={tamanho} />}
+      {palavra && s !== 'livre' && <span className="chat-estado-palavra">{PALAVRA_DO_ESTADO[s]}</span>}
       {vista.naoLida && <span className="chat-nao-lida" data-teste="chat-nao-lida" title="Resposta que você ainda não viu" />}
     </span>
+  )
+}
+
+/** M5: o selo do cartão em chat mostra o modelo de verdade (o que o processo disse ao abrir), não "padrão". */
+export function SeloDoModeloNoChat({ no }: { no: NoTerminal }) {
+  const vista = usarConversa(no.id)
+  const real = modeloLegivel(vista.estado?.modelo)
+  return (
+    <>
+      {partesDoRotulo(no).map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          {p.padrao && i === 0 && real ? real : p.padrao ? <span className="terminal-selo-padrao">{p.texto}</span> : p.texto}
+        </Fragment>
+      ))}
+    </>
   )
 }
 
@@ -209,24 +234,45 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
 
 // ---------- a placa ----------
 
-function Placa({ vista }: { vista: VistaDaConversa }) {
+/** G4: a placa lê de longe: nome com o ícone do agente (26 px), tarefa ou título (15 px), estado com bolinha (20 px), última fala (2 linhas). */
+const SEM_FUNCOES: readonly Funcao[] = []
+
+function Placa({ no, vista }: { no: NoTerminal; vista: VistaDaConversa }) {
   const s = vista.estado?.situacao ?? 'encerrado'
   const agora = usarAgora(s === 'trabalhando')
   const pedido = vista.estado?.pendentes[0]
+  const tarefa = usarTarefasDoCartao(no.id)?.[0]
+  const funcoes = usarLoja((e) => e.preferencias.funcoes) ?? SEM_FUNCOES
+  const Icone = ICONE_AGENTE[no.agente]
   const fala = ultimaFala(vista.modelo)
-  const linha1 =
-    s === 'pergunta' ? `Espera você${pedido ? ` · ${tituloDoPedido(pedido)}` : ''}` : s === 'trabalhando' ? `Trabalhando · ${atividadeAgora(vista.modelo, 0, agora)}` : s === 'livre' ? 'Livre' : 'Fechado'
+  const subtitulo = tarefa ? `#${tarefa.numero} · ${tarefa.titulo}` : (() => { const t = tituloDe(no, vista, funcoes); return t === no.nome ? '' : t })()
+  const atividade = s === 'trabalhando' ? atividadeAgora(vista.modelo, 0, agora) : ''
+  const estado = s === 'pergunta' ? 'Espera você' : s === 'trabalhando' ? (atividade === 'Trabalhando' ? 'Trabalhando' : `Trabalhando · ${atividade}`) : s === 'livre' ? (vista.estado?.dormente ? 'Dormindo · escreva para acordar' : 'Livre') : 'Fechado'
+  const corpo = s === 'pergunta' && pedido ? tituloDoPedido(pedido) : fala || (s === 'livre' ? 'Sem conversa ainda' : '')
   return (
     <div className={`chat-placa ${s}`} data-teste="chat-placa" data-situacao={s}>
-      <div className="chat-placa-estado">
-        <IconeDoEstado vista={vista} tamanho={18} /> {linha1}
+      <div className="chat-placa-nome">
+        <Icone size={26} style={{ color: COR_AGENTE[no.agente] }} strokeWidth={2.2} />
+        <span>{no.nome}</span>
       </div>
-      {fala && <div className="chat-placa-fala">“{fala}”</div>}
+      {subtitulo && <div className="chat-placa-titulo">{subtitulo}</div>}
+      <div className="chat-placa-estado">
+        <IconeDoEstado vista={vista} tamanho={20} /> {estado}
+      </div>
+      {corpo && <div className="chat-placa-fala">{s === 'pergunta' ? corpo : fala ? `“${corpo}”` : corpo}</div>}
+      {s === 'pergunta' && (
+        <button className="chat-placa-responder" data-teste="chat-placa-responder" data-sem-arrasto onPointerDown={(e) => e.stopPropagation()} onClick={() => enquadrarNo(no.id)}>
+          Responder
+        </button>
+      )}
     </div>
   )
 }
 
 // ---------- a conversa ----------
+
+/** As entradas das rodadas antes da `i` (para achar a ação que o usuário rejeitou). */
+const anterioresDe = (rodadas: Rodada[], i: number): Entrada[] => rodadas.slice(0, i).flatMap((r) => r.corpo)
 
 interface Props {
   no: NoTerminal
@@ -234,6 +280,8 @@ interface Props {
   variante: 'cartao' | 'pagina'
   /** Cartão selecionado sozinho: pega o foco e a roda. */
   ativo: boolean
+  /** 1.9.14: agente de um time aberto na página Chat: a barra escreve a ele por `time.escrever` e avisa que o Maestro vê. */
+  paraTime?: { raiz: string; aviso: string }
 }
 
 /** M5: só redesenha quando a rodada muda (as fechadas voltam como o mesmo objeto de `rodadasDe`). */
@@ -294,17 +342,20 @@ const AVISO_DE_CONFIANCA = /^O Claude ainda não confia nesta pasta|^Não conseg
 export const Conversa = memo(ConversaSemMemo, (a, b) => {
   const x = a.no
   const y = b.no
-  return a.variante === b.variante && a.ativo === b.ativo && x.id === y.id && x.pasta === y.pasta && x.modoChat === y.modoChat && x.altura === y.altura && x.motor === y.motor && x.agente === y.agente
+  return a.variante === b.variante && a.ativo === b.ativo && a.paraTime?.raiz === b.paraTime?.raiz && a.paraTime?.aviso === b.paraTime?.aviso && x.id === y.id && x.pasta === y.pasta && x.modoChat === y.modoChat && x.altura === y.altura && x.motor === y.motor && x.agente === y.agente
     // o selo "modelo · esforço" da barra (partesDoRotulo) lê estes: sem eles ficava velho depois de `ork modelo` (M3)
     && x.comando === y.comando && x.modelo === y.modelo && x.esforco === y.esforco
 })
 
-function ConversaSemMemo({ no, variante, ativo }: Props) {
+function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
   const pagina = variante === 'pagina'
   const vista = usarConversa(no.id)
+  // a pasta de verdade (a do cartão, senão a do espaço): a mesma que o cabeçalho da página mostra
+  const pastaDaConversa = usarLoja((e) => no.pasta || (e.espaco ? pastaDoPlano(e.espaco) : '') || 'a pasta do espaço')
   const rolagem = useRef<HTMLDivElement>(null)
   const [noFim, setNoFim] = useState(true)
   const [novidades, setNovidades] = useState(false)
+  const [terminalAberto, setTerminalAberto] = useState(false)
   const ocupado = vista.estado?.situacao === 'trabalhando' || vista.estado?.situacao === 'pergunta'
   const agora = usarAgora(ocupado)
   const pendentes = vista.estado?.pendentes ?? []
@@ -362,7 +413,7 @@ function ConversaSemMemo({ no, variante, ativo }: Props) {
       </div>
     )
   if (vista.estado?.bloqueio) return <CartaoDeBloqueio no={no} bloqueio={vista.estado.bloqueio} />
-  if (comPlaca) return <div className="chat chat-cartao"><Placa vista={vista} /></div>
+  if (comPlaca) return <div className="chat chat-cartao"><Placa no={no} vista={vista} /></div>
 
   const vivo = vista.modelo.aoVivo
   const situacao = vista.estado?.situacao
@@ -380,17 +431,35 @@ function ConversaSemMemo({ no, variante, ativo }: Props) {
               <div className="chat-vazia" data-teste="chat-vazia">
                 <p className="chat-vazia-titulo">Escreva o que você quer.</p>
                 <p className="chat-dica">
-                  {no.pasta ? `Ele trabalha em ${no.pasta}` : 'Ele trabalha na pasta do espaço'} · modo {modo === 'plan' ? 'Planejar' : modo === 'default' ? 'Perguntar' : modo === 'acceptEdits' ? 'Aceitar edições' : modo === 'bypassPermissions' ? 'Sem perguntas' : 'Auto'}
+                  {`Ele trabalha em ${pastaDaConversa}`} · modo {modo === 'plan' ? 'Planejar' : modo === 'default' ? 'Perguntar' : modo === 'acceptEdits' ? 'Aceitar edições' : modo === 'bypassPermissions' ? 'Sem perguntas' : 'Auto'}
                 </p>
               </div>
             )}
             {rodadas.map((r, i) => {
               const ativa = i === rodadas.length - 1 && ultimaAberta
-              const primeira = i === 0 || !rodadas[i - 1].usuario || !!rodadas[i - 1].usuario?.de !== !!r.usuario?.de
+              const primeiraDoTerminal = !!r.doTerminal && !rodadas[i - 1]?.doTerminal
+              // M7: o trecho do terminal fica recolhido numa linha; aberto, as rodadas dele aparecem como as outras
+              if (r.doTerminal && !terminalAberto) {
+                return primeiraDoTerminal ? (
+                  <button key="do-terminal" className="chat-divisor-terminal" data-teste="chat-do-terminal" aria-expanded={false} onClick={() => setTerminalAberto(true)}>
+                    <ChevronRight size={12} /> {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} no terminal
+                  </button>
+                ) : null
+              }
+              const rejeicao = r.usuario && !r.usuario.de ? notaDeRejeicao(r.usuario.texto) : null
               return (
-                <div key={r.usuario ? `${r.usuario.em}` : `r${i}`} className={`chat-rodada${r.doTerminal ? ' do-terminal' : ''}`} data-teste="chat-rodada" data-aberta={ativa}>
-                  {r.doTerminal && !rodadas[i - 1]?.doTerminal && <div className="chat-divisor-terminal" data-teste="chat-do-terminal">── do terminal · {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} ──</div>}
-                  {r.usuario && <MensagemDoUsuario texto={r.usuario.texto} de={r.usuario.de} primeira={primeira} />}
+                <div key={r.usuario ? `${r.usuario.em}` : `r${i}`} className={`chat-rodada${r.doTerminal ? ' do-terminal' : ''}${rejeicao ? ' so-rejeicao' : ''}`} data-teste="chat-rodada" data-aberta={ativa}>
+                  {primeiraDoTerminal && (
+                    <button className="chat-divisor-terminal aberto" data-teste="chat-do-terminal" aria-expanded onClick={() => setTerminalAberto(false)}>
+                      <ChevronRight size={12} /> {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} no terminal
+                    </button>
+                  )}
+                  {r.usuario &&
+                    (rejeicao ? (
+                      <LinhaDeRejeicao texto={linhaDaRejeicao(rejeicao, anterioresDe(rodadas, i))} />
+                    ) : (
+                      <MensagemDoUsuario texto={r.usuario.texto} de={r.usuario.de} para={r.usuario.para} aviso={r.usuario.aviso} hora={r.usuario.doTerminal || r.usuario.deRetrato ? undefined : r.usuario.em} />
+                    ))}
                   <PedacosDaRodada r={r} pagina={pagina} ativa={ativa} ocultarId={ativa ? vista.modelo.aoVivo?.id : undefined} />
                 </div>
               )
@@ -421,7 +490,7 @@ function ConversaSemMemo({ no, variante, ativo }: Props) {
         {pendentes.length > 0 && (
           <PedidoPreso key={pendentes[0].id} pedido={pendentes[0]} cartao={vista.cartoes[pendentes[0].id]} posicao={1} total={pendentes.length} modoAtual={modo} pagina={pagina} aoResponder={(r) => responderPermissao(no.id, r)} />
         )}
-        <CaixaDoChat no={no} vista={vista} pagina={pagina} ativo={ativo} aoEnviar={() => (setNoFim(true), requestAnimationFrame(descer))} />
+        <CaixaDoChat no={no} vista={vista} pagina={pagina} ativo={ativo} paraTime={paraTime} aoEnviar={() => (setNoFim(true), requestAnimationFrame(descer))} />
       </div>
     </div>
   )

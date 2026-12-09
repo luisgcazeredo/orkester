@@ -55,6 +55,8 @@ interface AmbienteDePartitura {
   dono?: string
   /** Os presets: a função que tem preset manda no motor do cartão, não o que ficou guardado na partitura. */
   presets?: PresetAgente[]
+  /** 1.9.14: nomes (minúsculos) dos terminais dos outros planos do espaço (as conversas só no Chat): nome único entre todos. */
+  nomesDeOutrosPlanos?: readonly string[]
 }
 
 export interface SubidaDePartitura {
@@ -199,7 +201,7 @@ export function aplicarPartitura(
   const dono = amb.dono ? plano.nos.find((no) => no.id === amb.dono && no.tipo === 'terminal') : undefined
 
   const lugar = cantoLivre(plano, { x, y, largura: partitura.largura, altura: partitura.altura })
-  const usados = new Set(plano.nos.flatMap((no) => (no.tipo === 'terminal' ? [no.nome.toLowerCase()] : [])))
+  const usados = new Set([...plano.nos.flatMap((no) => (no.tipo === 'terminal' ? [no.nome.toLowerCase()] : [])), ...(amb.nomesDeOutrosPlanos ?? [])])
   const grupos = new Map<number, string>()
   const grupoDe = (grupo?: number): string | undefined => {
     if (grupo === undefined) return undefined

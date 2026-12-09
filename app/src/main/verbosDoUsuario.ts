@@ -12,7 +12,8 @@ import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosMod
 import { janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre } from './espera'
 import { rodarKanbanAuto } from './kanbanAutoVerbos'
-import { agenteDe, depsDoAuto, espacoPorNome, lerFichasDaPasta, marcaDoMotor, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
+import { comSecaoFora } from '../shared/quadro/fora'
+import { agenteDe, depsDoAuto, espacoPorNome, foraDoQuadroDe, lerFichasDaPasta, marcaDoMotor, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
 import { emModoChat, lerMotorPedido, lerQuandoTrocar, recusaDeMotor, textoDaTroca, trocadorDeMotor } from './chatDoCartao'
 
 // ---------- o usuário pelo cano, com uma chave ----------
@@ -53,7 +54,7 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
     const espaco = espacoDoUsuario(opcoes)
     const r = await pedirAJanela({ tipo: 'usuario', espacoId: espaco.id, acao: 'quadro' })
     if (!r.ok) throw new Error(r.erro)
-    return { saida: r.texto ?? '' }
+    return { saida: comSecaoFora(r.texto ?? '', foraDoQuadroDe(espaco.id)) }
   },
 
   modelos: async () => ({ saida: textoDosModelos(lerModelos()) }),
@@ -110,7 +111,7 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
     return { saida: [r.texto ?? '', ...sobras].join('\n').trim() }
   },
 
-  abrir: async ({ chave, pos, opcoes }) => {
+  abrir: async ({ chave, pos, opcoes, texto }) => {
     const espaco = espacoDoUsuario(opcoes)
     const agente = agenteDe(pos[0])
     if (pos[0] && !agente) throw new Error(`não existe o agente "${pos[0]}"; use claude, codex ou shell`)
@@ -131,7 +132,8 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
       pasta: typeof opcoes.pasta === 'string' ? resolve(espaco.pasta, opcoes.pasta) : undefined,
       funcao,
       modelo,
-      esforco
+      esforco,
+      ...(opcoes.fora === true ? { fora: true } : {})
     })
     if (!r.ok) throw new Error(r.erro)
     // --tarefa: o cartão já existe; se ele não puder entrar (ex.: a função abriu um shell), fica aberto e avisa
@@ -151,9 +153,12 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
     // cartão aberto pelo MCP nascia com o agente certo e sem saber quem era. Quem digita é este processo,
     // como no `ork abrir`, mas sem segurar a resposta do cliente (o agente leva até um minuto para ficar pronto).
     // Com tarefa, a linha dela vem depois do papel (sem papel, nada é digitado).
-    if (r.texto && r.id) void digitarPrimeiroPedidoDoUsuario(r.id, [r.texto, linhaDaTarefa].filter(Boolean).join('\n\n'))
+    // #383: o `--pedido` / `--arquivo` (o `texto`) também é primeiro pedido. Até a 1.9.13 este verbo o ignorava: o cartão abria
+    // pela chave (o `ork` da bancada, o MCP) dizendo só "Abri…" e o campo ficava vazio. Ordem como no verbo do agente.
+    const primeiroPedido = [r.texto, linhaDaTarefa, texto.trim()].filter(Boolean).join('\n\n')
+    if (primeiroPedido && r.id) void digitarPrimeiroPedidoDoUsuario(r.id, primeiroPedido)
     const aviso = [conferirModelo(r.agente ?? agente ?? undefined, r.modelo, r.esforco, lerModelos()).aviso, r.aviso].filter(Boolean).join('; ') || undefined
-    return { saida: `Abri "${r.nome}".${textoDoModelo(r.modelo, r.esforco, aviso)}${naTarefa}${r.texto ? ' O papel da função vai ser digitado assim que o agente ficar pronto.' : ''}` }
+    return { saida: `Abri "${r.nome}".${textoDoModelo(r.modelo, r.esforco, aviso)}${naTarefa}${primeiroPedido ? ' O primeiro pedido (papel da função e/ou o pedido dado) vai ser digitado assim que o agente ficar pronto; se ele não ficar pronto, nada é digitado e o motivo fica no registro (confira com \`ork ver\`).' : ''}` }
   },
 
   /** O kanban de qualquer espaço (é o usuário). Quem fez fica como `MCP · <nome da chave>`. */
@@ -185,7 +190,7 @@ async function digitarPrimeiroPedidoDoUsuario(id: string, texto: string): Promis
   if (!s) return
   const pronto = await aguardarPronto(s, 90_000, () => false)
   if (pronto !== 'pronto') {
-    registrar(s, null, 'primeiro-pedido-nao-digitado', `agente não ficou pronto (${pronto}); o papel NÃO foi digitado`)
+    registrar(s, null, 'primeiro-pedido-nao-digitado', `agente não ficou pronto (${pronto}); o primeiro pedido NÃO foi digitado`)
     return
   }
   const envio = await digitarPedido(s, texto)

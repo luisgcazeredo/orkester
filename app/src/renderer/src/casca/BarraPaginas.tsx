@@ -19,6 +19,17 @@ function IconeNaBarra({ pagina: { icone: Icone, imagem, inicial } }: { pagina: P
   return <Icone size={18} strokeWidth={1.8} />
 }
 
+/** O número no canto do ícone (só páginas com `usarContagem`; o hook mora num componente para a barra não chamar hook em laço). */
+function NumeroNoIcone({ usar }: { usar: () => number }) {
+  const n = usar()
+  if (n <= 0) return null
+  return (
+    <span className="barra-pagina-numero" data-teste="barra-pagina-numero" aria-label={`${n} esperam você`}>
+      {n > 9 ? '9+' : n}
+    </span>
+  )
+}
+
 /**
  * Trilho fino de ícones, um por página registrada, na ponta esquerda da janela, ANTES da lista de espaços (não a substitui). É GERAL: não depende de haver espaço aberto nem da lista estar recolhida. No pé fica a engrenagem, separada dos ícones das páginas, que abre a página Configurações (1.9.6: na última seção aberta; Temas e Conexões moram lá dentro e não têm ícone próprio). O ícone da página
  * em tela fica marcado (`aria-current`). O clique só chama `irParaPagina`, o único escritor da página ativa.
@@ -51,6 +62,7 @@ export function BarraPaginas() {
       }}
     >
       <IconeNaBarra pagina={p} />
+      {p.usarContagem && <NumeroNoIcone usar={p.usarContagem} />}
     </button>
   )
   return (

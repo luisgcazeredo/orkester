@@ -9,6 +9,9 @@ import { aplicarPermissao } from './modelos.ts'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { abrir } from './quadro/transformacoes.ts'
+// Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { mapearPlanos, mudarPlano, planoDoCartao as planoDoCartaoDe } from './planos.ts'
 
 // Abrir cartão para o Auto (1.9.11, frente B): num andar que não é o à mostra, com permissão, e ligado a um decisor.
 // Tudo puro sobre o espaço: a janela só aplica o resultado, e as provas rodam sem Electron. O andar à mostra nunca muda.
@@ -17,11 +20,9 @@ type Pedido = Parameters<typeof abrir>[1]
 type Ambiente = Parameters<typeof abrir>[2]
 type Resultado = ReturnType<typeof abrir>
 
-const planosDe = (e: Espaco): Plano[] => [e, ...e.andares]
-
-/** O plano (térreo ou andar) onde o cartão está. */
+/** O plano (térreo, andar ou `fora`, a conversa só no Chat) onde o cartão está. */
 export function planoDoCartao(espaco: Espaco, id: string): Plano | undefined {
-  return planosDe(espaco).find((p) => p.nos.some((n) => n.id === id))
+  return planoDoCartaoDe(espaco, id)
 }
 
 /** `null`: o térreo. Um andar que não existe: `undefined` (quem chama recusa, em vez de abrir no lugar errado). */
@@ -34,6 +35,8 @@ export function planoDoAndar(espaco: Espaco, andarId: string | null): Plano | un
  * (a janela não leva o usuário até o andar). Sem criador (o usuário ou o Auto), como no MCP.
  */
 export function abrirNoPlano(espaco: Espaco, andarId: string | null, pedido: Pedido, ambiente: Ambiente): Resultado {
+  // 1.9.14: conversa só no Chat não tem andar: `fora` com andar é recusa, não "abre no térreo"
+  if (andarId !== null && pedido.fora) return { espaco, resposta: { ok: false, erro: 'conversa só no Chat não tem andar' } }
   if (!planoDoAndar(espaco, andarId)) return { espaco, resposta: { ok: false, erro: 'o andar não existe mais neste espaço' } }
   const r = abrir({ ...espaco, andarAtivo: andarId }, pedido, ambiente)
   return { ...r, espaco: { ...r.espaco, andarAtivo: espaco.andarAtivo } }
@@ -46,7 +49,7 @@ export function comPermissao(espaco: Espaco, id: string, permissao: PermissaoDoA
     ...p,
     nos: p.nos.map((n) => (n.id === id && n.tipo === 'terminal' ? { ...n, comando: aplicarPermissao(n.agente, n.comando, permissao) } : n))
   })
-  return { ...espaco, ...mexe(espaco), andares: espaco.andares.map((a) => ({ ...a, ...mexe(a) })) }
+  return mapearPlanos(espaco, (p) => mexe(p))
 }
 
 /** O decisor já aberto neste plano: o cartão vivo de agente com a função (a regra de `escolherMaestro`: o que ninguém abriu primeiro). */
@@ -65,5 +68,5 @@ export function ligarPorCorda(espaco: Espaco, de: string, para: string, novoId: 
   if (plano.cordas.some((c) => (c.de === de && c.para === para) || (c.de === para && c.para === de))) return espaco
   const corda: Corda = { id: novoId(), de, para, criadoEm: agora() }
   const mexe = (p: Plano): Plano => ({ ...p, cordas: [...p.cordas, corda] })
-  return plano === espaco ? { ...espaco, ...mexe(espaco) } : { ...espaco, andares: espaco.andares.map((a) => (a === plano ? { ...a, ...mexe(a) } : a)) }
+  return mudarPlano(espaco, plano, mexe)
 }

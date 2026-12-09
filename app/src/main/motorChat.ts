@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import {
   LeitorDoChat,
   modoValido,
+  separarAviso,
   separarLinhas,
   situacaoDoChat,
   type EstadoDoChat,
@@ -318,7 +319,7 @@ export class MotorDoChat implements ProcessoDoCartao {
       }
       case 'usuario': {
         this.rodada = true
-        const i = this.semEco.findIndex((m) => m.texto.trim() === ev.texto.trim())
+        const i = this.semEco.findIndex((m) => separarAviso(m.texto).texto.trim() === ev.texto.trim())
         const m = i >= 0 ? this.semEco.splice(i, 1)[0] : undefined
         if (m) {
           clearTimeout(m.prazo)
@@ -338,6 +339,20 @@ export class MotorDoChat implements ProcessoDoCartao {
         this.emitir(ev)
         if (this.semEco.length) this.armarFolga()
         this.avisarEstado()
+        return
+      }
+      case 'texto-delta':
+      case 'texto':
+      case 'pensamento':
+      case 'ferramenta-inicio':
+      case 'ferramenta': {
+        // 1.9.14 (E0, aresta 3): a rodada que a CLI abre sozinha (tarefa em segundo plano que terminou) não tem eco
+        // `usuario`; o `message_start` dela não vira evento, e o primeiro conteúdo do assistente é o sinal. Sem isto o
+        // cartão aparecia como livre enquanto trabalhava. Eventos de subagente (`pai`) já vêm dentro de uma rodada.
+        const abriu = !this.rodada && !this.saiu
+        if (abriu) this.rodada = true
+        this.emitir(ev)
+        if (abriu) this.avisarEstado()
         return
       }
       default:

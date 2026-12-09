@@ -248,6 +248,36 @@ para trás, Travar; Apagar N itens.
 
 The menus for agent, band, code, floor and space are in the section for each one.
 
+[//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
+
+| Card | How to create | What it does |
+|---|---|---|
+| **Post-it** | **N** and click on empty space; background menu; paste long text | Simple Markdown: `#` headings, `- ` lists, `- [ ]` tasks with a clickable box. Double click edits; Esc or a click outside leaves. Each sticky note is a `.md` file in `~/.orkester/espacos/<id>/notas/`, readable outside the app |
+| **Texto** | **T** and click on empty space; paste short text | Loose text that grows with its content. Menu: **Tamanho** (Pequeno, Médio, Grande, Enorme), **Letra monoespaçada**; the colour is the letter colour. Empty on leaving = deleted |
+| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" in the explorer | Icon by extension and the name. Double click opens it in the system program. Menu: **Abrir**, **Mostrar no Explorer** |
+| **Imagem** | paste a screenshot (Ctrl+V) | Up to 640×480 when it comes in. Stored in `~/.orkester/espacos/<id>/imagens/` |
+| **Árvore de pasta** | **Árvore de arquivos de uma pasta**; background menu; explorer | The folder's tree, with **Atualizar**. Click opens folders; double click opens the file in the system program |
+| **Portal** | **Portal: navegador no quadro**; background menu; palette | A browser inside the card (see below) |
+| **Desenho** | **D** | Pencil, rectangle and arrow; **E** erases |
+| **Banda** | background menu or "Juntar numa banda…" | A team (see [Bands](#bands)) |
+| **Código** | on its own, when the agent saves; "Ver o código no quadro" | See [Code viewer](#code-viewer-and-code-trees) |
+
+### Portal (browser on the canvas)
+
+[//]: # "nos/PortalChrome.tsx:28-314, nos/Portal.tsx:57-128, nos/endereco.ts, main/navegador.ts:9"
+
+- If the PC has Chrome, the portal uses the app's own Chrome; otherwise, a fallback embedded browser.
+- Bar: **Voltar**, **Avançar**, **Recarregar**, the address (Enter navigates; text with a space becomes a Google
+  search), **Abrir esta aba na janela do Chrome** (to sign in with a passkey or use an extension; afterwards,
+  **Trazer a página de volta para o quadro**) and **Abrir no seu navegador de sempre**.
+- When not selected, the card shows "Clique para usar a página" (click to use the page). Selected on its own,
+  mouse, wheel and keyboard go to the page (Ctrl+wheel is still the canvas zoom; Ctrl+A/C/X/V/Z/Y edit in the
+  page).
+- The site's dialogs become app windows ("A página diz", "A página pergunta", "Sair da página?"); a pop-up from the
+  site becomes another portal card beside it.
+- Sign-ins live in a profile of their own, separate from your browser (`~/.orkester/navegador`). To delete them:
+  Configurações › Conexões, **Portais** tab, **Limpar login**.
+
 ## Agent cards
 
 [//]: # "nos/PecaTerminal.tsx:16-167, terminal/CorpoXterm.tsx:18-177, estado/caixas.ts:42-49, estado/nos.ts:37-114, ui/menus.ts:532-556"
@@ -449,15 +479,86 @@ trust it, the card reopens in chat.
 
 ### The Chat page (sidebar)
 
-The **Chat** page in the sidebar lists the Claude cards of the space:
+The **Chat** page in the sidebar lists the Claude conversations of the space, in four sections:
 
-- **Waiting for you**: at the top, only when some card waits for you. The page's icon gets a number.
-- Then one group per floor. Each item shows its state (working, waiting for you, idle, closed), the time since its last
-  message and, below, the last message or the open request.
-- A card in terminal shows the **terminal** label. Opening it on the page shows the terminal, with an **Open in chat** button.
-- **+ New conversation**: creates a Claude card in chat on the Canvas, in the space's folder, and opens it.
-- On the right is the same conversation as the card. **See on the Canvas** goes to the card. Both views are the same
-  agent: what you write in one shows in the other.
+- **Waiting for you**: at the top, only when a conversation waits for you (a request, a question, a plan). The page's
+  icon gets a number.
+- **Only in chat**: conversations with no card on the Canvas (see [A conversation outside the Canvas](#a-conversation-outside-the-canvas)).
+- **On the Canvas**: the chat cards, one group per floor.
+- **Closed**: conversations you closed with **Close the agent**. Grey, folded by default; **Reopen** brings one back.
+
+Each item shows its title, its state, the time since its last message and the last message or open request. A chat card
+on the Canvas has a ▦ next to the time. A Maestro with a team shows 👥 and the number. The agents of a team do not get an
+item of their own: they show in the Maestro's team panel.
+
+The title is the first message you sent (the role's prompt does not count) until you rename it with the pencil.
+
+### New conversation
+
+**+ New conversation** opens a dialog:
+
+- **Who**: the space's roles first, each with the first line of its prompt and its model; then the presets. Codex and
+  shell are dimmed, with the reason "No chat for now: opens in terminal, on the Canvas", because only Claude has a chat.
+- **Model · effort**: filled in by the usual rule (what you ask for, then the role, then the preset). A hint says where it
+  came from. Changing the model resets the effort.
+- **Folder**: the role's folder, or the space's. **Choose…** picks another.
+- **Where it lives**: **Only in chat** (the default on this page) or **On the Canvas** (it gets a card).
+- **First message** (optional): it becomes the title. **Start conversation** (Ctrl+Enter) creates the conversation and sends it.
+
+New conversations start in **Auto**. **No questions** asks for the same confirmation as in the conversation bar.
+
+### A conversation outside the Canvas
+
+A conversation created as **Only in chat** has no card and takes no room on the Canvas. It lives only on the Chat page.
+
+- **On the Canvas**, when there is any, a pill sits in the bottom corner: `3 conversations only in Chat · ● 1 waiting for you · Open ›`.
+  The number on the **Chat** icon counts every conversation that waits for you, on the Canvas or not.
+- **Closing the app** keeps it. When you open it again, the conversation is **dormant**: no process runs until you write,
+  and then Claude resumes with the same history. If it was working when the app closed, the last turn ends with
+  `Stopped here (the app closed)`.
+- **Close the agent** (the **⋯** menu): stops Claude and moves the conversation to **Closed**. **Reopen** continues from
+  where it stopped. A Maestro asks first: "Close the 3 of the team too?", with **Close all** and **Only the Maestro**.
+- **Open in terminal** (the **⋯** menu) is offered while the conversation is open, and shows it in a terminal.
+- **Rename** (the pencil, or **⋯** › Rename).
+- **Delete conversation…** asks for confirmation. If it has a team, the dialog lists who goes too ("They go too: …").
+  A conversation that was on the Canvas comes back with Ctrl+Z; one that was only in chat does not. The history stays with Claude.
+
+A message sent by an agent to a closed conversation is refused: "the conversation is closed; the user needs to reopen it".
+A message sent to a dormant conversation wakes it up.
+
+### The team of a Maestro
+
+A chat conversation whose agent opened other agents shows a **team panel** on the right, "Team N" (312 px wide; 272 px
+under 1100 px of window).
+
+- **Stop all** at the top. With two or more agents working or waiting, it asks first: the rounds in progress are lost, and
+  nothing is undone or closed.
+- **Summary** of the team: how many are working, waiting for you and free.
+- **A line per agent**: the avatar with a state dot, the name, the role badge, the state in words and how long it has
+  been in that state, `#task` with its title, and the last action. Click the **#N** of the task (on the agent's line in the team panel, or in the header when you open a team agent) to open the Kanban with that task's detail already open. The order is: the Maestro, waiting for you, working, free, not opened yet. An agent that waits for
+  you has an amber bar on its left.
+- **Click a line** to open that agent's conversation in the same place, with a breadcrumb `← Maestro 4 › Designer UX/UI`. An
+  agent in terminal opens its terminal.
+- The last action of each agent is kept between openings of the app, in `~/.orkester/ultimas-acoes.json`.
+- **+ Agent** opens New conversation already in this team. **See on the Kanban** opens the Kanban page, without choosing a task.
+- **Where the agents live**: the team lives where the Maestro lives. A Maestro in chat, only in chat, opens its agents
+  in chat too. A Maestro on the Canvas puts its cards on the Canvas, beside it. A Claude that a Maestro in chat opens
+  always starts in **terminal**, as it did before.
+- **Write straight to an agent**: the bar says "(the Maestro sees what you send)". Your message is shown in the Maestro's
+  conversation as **You → Designer**. The Maestro gets the notice together with its next message or request.
+
+### What changed in the conversation
+
+- Your message is a bubble on the right, with the time. Claude's answers stay on the left.
+- Each turn is a round with space around it. Between two messages, what Claude did (reads, searches, commands, edits)
+  stays collapsed, as before.
+- A **plan** is a card titled `☰ Plan ready · N steps`, with **See the full plan**. It no longer looks like a question.
+- The requests have their own marks: a shield for permission, **?** for a question, **☰** for a plan.
+- **Stop** is a red square while Claude works. The send arrow queues a message written during a turn.
+- A rejection stays in the conversation as a line, with your note if you wrote one.
+- The **card on the Canvas** (when it is small) shows the name in large type, the state in words and the last line, and
+  **Respond** when it waits for you.
+- The terminal history of a chat conversation folds into one line, `2 messages in the terminal`, which opens on a click.
 
 ### History when you reopen
 
@@ -465,38 +566,7 @@ When you reopen Orkester, the conversation is as you left it. Turns done in the 
 `── from the terminal · 12 messages ──`, with only the messages and the tool names. If the terminal history cannot be read,
 `12 messages in the terminal — open in terminal to see them` appears, with an **Open in terminal** button.
 
-Deleting the card also deletes that copy Orkester keeps. The conversation itself stays with Claude, as before.
-
-
-[//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
-
-| Card | How to create | What it does |
-|---|---|---|
-| **Post-it** | **N** and click on empty space; background menu; paste long text | Simple Markdown: `#` headings, `- ` lists, `- [ ]` tasks with a clickable box. Double click edits; Esc or a click outside leaves. Each sticky note is a `.md` file in `~/.orkester/espacos/<id>/notas/`, readable outside the app |
-| **Texto** | **T** and click on empty space; paste short text | Loose text that grows with its content. Menu: **Tamanho** (Pequeno, Médio, Grande, Enorme), **Letra monoespaçada**; the colour is the letter colour. Empty on leaving = deleted |
-| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" in the explorer | Icon by extension and the name. Double click opens it in the system program. Menu: **Abrir**, **Mostrar no Explorer** |
-| **Imagem** | paste a screenshot (Ctrl+V) | Up to 640×480 when it comes in. Stored in `~/.orkester/espacos/<id>/imagens/` |
-| **Árvore de pasta** | **Árvore de arquivos de uma pasta**; background menu; explorer | The folder's tree, with **Atualizar**. Click opens folders; double click opens the file in the system program |
-| **Portal** | **Portal: navegador no quadro**; background menu; palette | A browser inside the card (see below) |
-| **Desenho** | **D** | Pencil, rectangle and arrow; **E** erases |
-| **Banda** | background menu or "Juntar numa banda…" | A team (see [Bands](#bands)) |
-| **Código** | on its own, when the agent saves; "Ver o código no quadro" | See [Code viewer](#code-viewer-and-code-trees) |
-
-### Portal (browser on the canvas)
-
-[//]: # "nos/PortalChrome.tsx:28-314, nos/Portal.tsx:57-128, nos/endereco.ts, main/navegador.ts:9"
-
-- If the PC has Chrome, the portal uses the app's own Chrome; otherwise, a fallback embedded browser.
-- Bar: **Voltar**, **Avançar**, **Recarregar**, the address (Enter navigates; text with a space becomes a Google
-  search), **Abrir esta aba na janela do Chrome** (to sign in with a passkey or use an extension; afterwards,
-  **Trazer a página de volta para o quadro**) and **Abrir no seu navegador de sempre**.
-- When not selected, the card shows "Clique para usar a página" (click to use the page). Selected on its own,
-  mouse, wheel and keyboard go to the page (Ctrl+wheel is still the canvas zoom; Ctrl+A/C/X/V/Z/Y edit in the
-  page).
-- The site's dialogs become app windows ("A página diz", "A página pergunta", "Sair da página?"); a pop-up from the
-  site becomes another portal card beside it.
-- Sign-ins live in a profile of their own, separate from your browser (`~/.orkester/navegador`). To delete them:
-  Configurações › Conexões, **Portais** tab, **Limpar login**.
+Deleting the card, or the conversation, also deletes the copy Orkester keeps. The conversation itself stays with Claude, as before.
 
 ## Links, bands and scores
 

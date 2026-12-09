@@ -1,7 +1,9 @@
 import { type Funcao, type Partitura, type Tema } from '../../../shared/modelo'
+import { planosComTerminais } from '../../../shared/planos'
 import type { Destaque } from '../../../shared/temas'
 import { type AvisoJanelas, type ResultadoDoPrimeiroPedido } from '../../../shared/api'
 import { pedidoParaDigitarAgora } from '../../../shared/pedidoPendente'
+import { nomesDosOutrosPlanos } from '../../../shared/quadro/agente'
 import { aplicarPartitura, MAX_PARTITURAS, partituraDe } from '../../../shared/quadro/partituras'
 import { contarAntesDeTrocar, manterPastaDoEspaco, recusaDaTroca, trocarPastaNoEspaco, type AntesDeTrocarPasta } from '../../../shared/trocarPasta'
 import { podeSairAgora } from '../casca/paginas'
@@ -349,7 +351,8 @@ export function subirPartitura(
     agora,
     funcoes: estado.preferencias.funcoes ?? [],
     presets: estado.preferencias.presets,
-    dono
+    dono,
+    nomesDeOutrosPlanos: estado.espaco ? nomesDosOutrosPlanos(estado.espaco, plano) : []
   })
   if ('erro' in feito) return feito
   if (!dono) registrarHistorico()
@@ -368,7 +371,7 @@ export function chaveDoAviso(espacoId: string | undefined, cartaoId: string): st
 
 export function existeTerminal(id: string): boolean {
   const e = estado.espaco
-  return !!e && [e, ...e.andares].some((p) => p.nos.some((n) => n.tipo === 'terminal' && n.id === id))
+  return !!e && planosComTerminais(e).some((p) => p.nos.some((n) => n.tipo === 'terminal' && n.id === id))
 }
 
 /** Anota o aviso de um primeiro pedido não confirmado (nunca é chamada para um pedido que saiu). */

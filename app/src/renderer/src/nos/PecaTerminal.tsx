@@ -13,7 +13,7 @@ import { partesDoRotulo } from '../../../shared/modelos'
 import { COR_AGENTE, ICONE_AGENTE } from './icones'
 import { abrirKanban } from '../paginas/abrir'
 import { ligarTarefasNoQuadro, usarTarefasDoCartao } from '../paginas/kanban/tarefasNoQuadro'
-import { Conversa, IconeDoEstado, SeletorDeMotor, usarConversa } from '../chat/Conversa'
+import { Conversa, IconeDoEstado, SeletorDeMotor, SeloDoModeloNoChat, usarConversa } from '../chat/Conversa'
 
 const TEXTO_DO_AVISO = {
   ficou: 'O primeiro pedido foi escrito no campo do agente e NÃO foi enviado.',
@@ -62,7 +62,7 @@ function SelosDoChat({ no }: { no: NoTerminal }) {
   const vista = usarConversa(no.id)
   return (
     <>
-      <IconeDoEstado vista={vista} />
+      <IconeDoEstado vista={vista} palavra />
       <SeletorDeMotor no={no} vista={vista} />
     </>
   )
@@ -97,12 +97,16 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
         <span className="terminal-indice">{indice}</span>
         {partesDoRotulo(no).length > 0 && (
           <span className="terminal-selo" data-teste="rotulo-modelo" title="Modelo e esforço que este agente roda (padrão = o do motor)">
-            {partesDoRotulo(no).map((p, i) => (
-              <Fragment key={i}>
-                {i > 0 && ' · '}
-                {p.padrao ? <span className="terminal-selo-padrao">{p.texto}</span> : p.texto}
-              </Fragment>
-            ))}
+            {emChat ? (
+              <SeloDoModeloNoChat no={no} />
+            ) : (
+              partesDoRotulo(no).map((p, i) => (
+                <Fragment key={i}>
+                  {i > 0 && ' · '}
+                  {p.padrao ? <span className="terminal-selo-padrao">{p.texto}</span> : p.texto}
+                </Fragment>
+              ))
+            )}
           </span>
         )}
         {no.criadoPor && <span className="terminal-selo" title="Aberto por um agente pelo ork">agente</span>}

@@ -7,9 +7,23 @@ import { textoDosAnexos } from '../../../shared/arquivos'
 import { pastaDoPlano, lerEstado } from '../estado/loja'
 import { abrirMenu } from '../ui/MenuContexto'
 import { confirmar } from '../ui/Perguntas'
+
 import { enviarMensagem, interromper, mudarModoDoChat, rascunhos, tirarDaFila, type VistaDaConversa } from './usarChat'
-import { infoDoModo, MODOS_DO_CHAT } from './linhaDoTempo'
+import { infoDoModo, modeloLegivel, MODOS_DO_CHAT } from './linhaDoTempo'
 import { usarMenuComTeclado } from './menuTeclado'
+
+/** A confirmação de ligar "Sem perguntas": a barra e a Nova conversa passam pela mesma. */
+export async function confirmarSemPerguntas(): Promise<boolean> {
+  const r = await confirmar({
+    titulo: 'Ligar “Sem perguntas”?',
+    mensagem: 'Sem perguntas: o agente faz tudo o que quiser nesta pasta, sem pedir aprovação. Use só em tarefa que você aceitaria desfazer.',
+    botoes: [
+      { rotulo: 'Cancelar', valor: 'cancelar' },
+      { rotulo: 'Ligar Sem perguntas', valor: 'ligar', perigo: true }
+    ]
+  })
+  return r.botao === 'ligar'
+}
 
 interface Props {
   no: NoTerminal
@@ -18,10 +32,12 @@ interface Props {
   /** O cartão acabou de ser selecionado: o cursor vai para a barra (um clique só). */
   ativo: boolean
   aoEnviar: () => void
+  /** 1.9.14: agente de um time aberto na página: escreve direto a ele (o Maestro `raiz` vê) e a barra avisa. */
+  paraTime?: { raiz: string; aviso: string }
 }
 
 /** A barra de escrita: texto, anexar, modo de permissão, modelo · esforço e enviar/Parar. */
-export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar }: Props) {
+export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Props) {
   const [texto, setTexto] = useState(() => rascunhos.get(no.id) ?? '')
   const campo = useRef<HTMLTextAreaElement>(null)
   const [menuDoModo, setMenuDoModo] = useState(false)
@@ -56,24 +72,14 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar }: Props) {
     setTexto('')
     rascunhos.delete(no.id)
     aoEnviar()
-    const r = await enviarMensagem(no.id, t)
+    const r = paraTime ? await window.ork.time.escrever(paraTime.raiz, no.id, t).then((ok) => (ok ? ('enviada' as const) : ('falhou' as const)), () => 'falhou' as const) : await enviarMensagem(no.id, t)
     if (r === 'falhou') setTexto(t) // não saiu: devolve o texto à barra
   }
 
   const escolherModo = async (m: ModoDePermissao): Promise<void> => {
     setMenuDoModo(false)
     if (m === modo) return
-    if (m === 'bypassPermissions') {
-      const r = await confirmar({
-        titulo: 'Ligar “Sem perguntas”?',
-        mensagem: 'Sem perguntas: o agente faz tudo o que quiser nesta pasta, sem pedir aprovação. Use só em tarefa que você aceitaria desfazer.',
-        botoes: [
-          { rotulo: 'Cancelar', valor: 'cancelar' },
-          { rotulo: 'Ligar Sem perguntas', valor: 'ligar', perigo: true }
-        ]
-      })
-      if (r.botao !== 'ligar') return
-    }
+    if (m === 'bypassPermissions' && !(await confirmarSemPerguntas())) return
     await mudarModoDoChat(no.id, m)
   }
 
@@ -92,8 +98,12 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar }: Props) {
     ])
   }
 
-  const rotuloModelo = partesDoRotulo(no).map((p) => p.texto).join(' · ')
-  const espera = ocupado ? 'Escreva para o Claude… (entra quando ele terminar)' : 'Escreva para o Claude…   @ arquivo · / comandos'
+  // M1: a pílula mostra o modelo de verdade (o que o processo disse no init), não "padrão"; sem ele, o rótulo de sempre
+  const real = modeloLegivel(vista.estado?.modelo)
+  const partes = partesDoRotulo(no)
+  const rotuloModelo = partes.map((p, i) => (i === 0 && p.padrao && real ? real : p.texto)).join(' · ')
+  // M1: nada de "@ arquivo · / comandos" enquanto a lista não existir
+  const espera = (ocupado ? `Escreva para o ${no.nome}… (entra na fila até ele terminar)` : vista.estado?.dormente ? `Dormindo: escreva para acordar o ${no.nome}…` : `Escreva para o ${no.nome}…`) + (paraTime?.aviso ? ` ${paraTime.aviso}` : '')
 
   return (
     <div className="chat-caixa" data-teste="chat-caixa" data-situacao={situacao}>
@@ -105,6 +115,12 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar }: Props) {
           </button>
         </div>
       ))}
+      {paraTime && (
+        <div className="chat-para-time" data-teste="chat-para-time">
+          Para <b>{no.nome}</b>
+          {paraTime.aviso ? <span> · {paraTime.aviso.replace(/^\(|\)$/g, '')}</span> : null}
+        </div>
+      )}
       <div className="chat-campo">
         <textarea
           ref={campo}
@@ -158,17 +174,17 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar }: Props) {
             )}
           </div>
           {rotuloModelo && (
-            <span className="chat-pilula quieta" data-teste="chat-modelo" title="Modelo e esforço deste agente. Para trocar, use o ork modelo.">
+            <span className="chat-pilula quieta" data-teste="chat-modelo" title="Modelo e esforço deste agente. Para trocar: a função dele, ou o ork modelo.">
               {rotuloModelo}
             </span>
           )}
           <span className="chat-espaco" />
           {ocupado ? (
             <button className="chat-enviar parar" data-teste="chat-parar" title="Parar a resposta (Esc)" onClick={() => void interromper(no.id)}>
-              <Square size={11} /> Parar
+              <Square size={10} fill="currentColor" /> Parar
             </button>
           ) : null}
-          <button className="chat-enviar" data-teste="chat-enviar" disabled={!texto.trim() || situacao === 'encerrado'} title={ocupado ? 'Entra na fila: vai quando ele terminar' : 'Enviar (Enter)'} onClick={() => void enviar()}>
+          <button className={`chat-enviar${ocupado ? ' fila' : ''}`} data-teste="chat-enviar" disabled={!texto.trim() || situacao === 'encerrado'} title={ocupado ? 'Pôr na fila: vai quando ele terminar (Enter)' : 'Enviar (Enter)'} onClick={() => void enviar()}>
             <Send size={12} />
           </button>
         </div>

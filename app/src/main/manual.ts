@@ -28,7 +28,8 @@ Seu contexto é caro e fica poluído com o tempo. Em vez de carregar tudo numa c
 
 - **Tarefa focada → sessão nova.** Abra uma sessão limpa com só o que ela precisa saber. Escreva o contexto num
   arquivo (objetivo, arquivos relevantes, restrições, o que entregar e em que formato) e mande ler:
-  \`ork abrir claude --nome "Revisor" --arquivo .contexto/revisor.md --esperar --tempo 300\`
+  \`ork abrir claude --nome "Revisor" --arquivo .contexto/revisor.md --sem-esperar\`
+  (a entrega dele chega sozinha na sua caixa; ver o aviso do prazo da ferramenta mais abaixo)
 - **Revisão por outro modelo.** Quem fez não revisa o próprio trabalho: abra um Codex para revisar o que um Claude fez,
   e vice-versa.
 - **Sessão que já cumpriu o papel → feche** (\`ork fechar\`) ou **zere** (\`ork limpar\`) antes de dar outra tarefa.
@@ -90,9 +91,11 @@ aviso) chega sozinho no terminal dele, como uma mensagem que começa com \`[ork 
 - Texto com aspas, \`%\`, \`!\` ou várias linhas: grave num arquivo e use \`--arquivo\`.
 - **Git Bash e comandos de barra:** ele pode converter \`/context\` em um caminho. Rode
   \`MSYS2_ARG_CONV_EXCL='*' ork pedir "Nome" "/context"\`, ou grave o comando num arquivo e use \`--arquivo\`.
-- Ajuste \`--tempo\` ao limite da sua ferramenta de terminal (no Claude Code, o padrão da ferramenta é 2 min;
-  passe um timeout maior nela ou rode em segundo plano). No Codex, use \`--tempo\` curto e repita \`ork esperar\`.
-- Modelo e esforço: \`ork abrir claude --modelo sonnet --esforco high\` (confira os nomes com \`ork modelos\`). Modelo fora
+- **Prazo da sua ferramenta de terminal:** no Claude Code (e dentro de um chat do Orkester) a ferramenta mata o comando aos
+  **120 s**, e o \`ork\` que estava esperando morre junto (o agente que você abriu continua, e a entrega dele chega pela caixa).
+  Por isso, em chat ou sempre que o trabalho passar de ~1 min, use \`--sem-esperar\` e espere a ENTREGA pela caixa; se precisar
+  mesmo esperar, passe um timeout maior na ferramenta ou rode em segundo plano. Se for esperar, ajuste \`--tempo\` a esse limite. No Codex, use \`--tempo\` curto e repita \`ork esperar\`.
+- Modelo e esforço: \`ork abrir claude --modelo sonnet --esforco high\` (esforço: low, medium, high, xhigh, max) (confira os nomes com \`ork modelos\`). Modelo fora
   da lista abre com aviso; esforço que o motor não tem é recusado (\`ultra\` só no Codex). Sem os dois, vale o da
   função, o do preset ou o padrão do motor. Para trocar depois, num cartão que você abriu e que está livre:
   \`ork modelo "Nome" sonnet --esforco high\` (o cartão reabre e a conversa continua; ocupado, recusa).
@@ -102,6 +105,9 @@ aviso) chega sozinho no terminal dele, como uma mensagem que começa com \`[ork 
   permissão (Aceitar/Rejeitar) é só do usuário, na janela: aparece como \`pergunta\`, e nenhum \`ork\` responde. Para trocar um
   cartão que você abriu entre chat e terminal, com a mesma conversa: \`ork motor "Nome" chat|terminal\` (ocupado, a troca fica
   armada para quando ele terminar; sem o motor, diz o atual). Só Claude tem chat; Codex e shell ficam em terminal.
+- Conversa fora do quadro (só no Chat, sem lugar nem corda no quadro): \`ork abrir --fora\`. Quem está numa delas abre os filhos
+  também fora, ligados a ele e em terminal. \`ork quadro\` lista essas conversas na seção "Fora do quadro"; mover, arrumar,
+  anotar, banda e os outros verbos de quadro não valem para quem está fora (a resposta diz isso).
 - \`ork abrir\` sem \`--pedido\` só abre; o agente pode levar alguns segundos para ficar pronto.
 - Quem está parado numa pergunta (confiar na pasta, servidores MCP, permissão de ferramenta, atualização) aparece como
   \`pergunta\` no \`ork quem\`, e o \`ork\` não digita pedido nenhum em cima dela: devolve a tela. Responda com

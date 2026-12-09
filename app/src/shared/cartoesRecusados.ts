@@ -1,4 +1,7 @@
 import type { Espaco, No, Plano } from './modelo'
+// Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { mapearPlanos } from './planos.ts'
 
 // C1 da 1.9.9 (regra do Luís: "não acho legal ele enxergar o C sem permissão"): cartão de pasta ou pasta de terminal
 // ampla (ou de rede, C-d1) que o usuário NÃO confirmou não é gravado. O main decide as recusas e grava com
@@ -33,14 +36,14 @@ function aplicarNoPlano<P extends Plano>(plano: P, porId: Map<string, RecusaDeCa
 }
 
 /**
- * O espaço sem as pastas recusadas, em todos os planos (térreo e andares): o cartão de pasta novo sai (com as cordas
+ * O espaço sem as pastas recusadas, em todos os planos (térreo, andares e o `fora`): o cartão de pasta novo sai (com as cordas
  * dele), o mudado volta ao que estava; o terminal volta à pasta que tinha ou fica sem pasta própria. Só mexe no cartão
  * que ainda tem o caminho recusado (`enviado`).
  */
 export function aplicarRecusas(espaco: Espaco, recusas: RecusaDeCartao[]): Espaco {
   if (!recusas.length) return espaco
   const porId = new Map(recusas.map((r) => [r.noId, r]))
-  return { ...aplicarNoPlano(espaco, porId), andares: espaco.andares.map((a) => aplicarNoPlano(a, porId)) }
+  return mapearPlanos(espaco, (p) => aplicarNoPlano(p, porId))
 }
 
 /** A linha que a janela mostra: "Cartão não gravado: a pasta X é ampla e você não confirmou." (+N, se mais de um). */

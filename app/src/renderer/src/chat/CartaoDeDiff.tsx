@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { CircleHelp, Maximize2, Menu, Minimize2, Shield } from 'lucide-react'
 import type { ModoDePermissao, PedidoDePermissao, RespostaDePermissao } from '../../../shared/chat'
 import type { CartaoDePermissao } from '../../../shared/permissaoDoChat'
 import { NOTA_PADRAO_DO_DENY } from '../../../shared/chat'
@@ -12,6 +12,7 @@ import {
   rotuloDeMaisMenos,
   entradaComRespostas,
   linhasDoDiff,
+  passosDoPlano,
   perguntasDe,
   tipoDoPedido,
   tituloDoPedido,
@@ -61,6 +62,7 @@ export function PedidoPreso({ pedido, cartao, posicao, total, modoAtual, aoRespo
   const [comNota, setComNota] = useState(false)
   const [nota, setNota] = useState('')
   const [tudo, setTudo] = useState(false)
+  const [planoInteiro, setPlanoInteiro] = useState(false)
   const travado = usarTravaDeChegada()
   const [enviado, setEnviado] = useState(false)
   const respondeu = useRef(false)
@@ -81,14 +83,27 @@ export function PedidoPreso({ pedido, cartao, posicao, total, modoAtual, aoRespo
   const caminho = cartao?.arquivo ?? arquivoDaAcao({ nome: pedido.ferramenta, entrada: pedido.entrada })
   const titulo = cartao && tipo === 'edicao' ? `quer ${pedido.ferramenta === 'Write' ? (cartao.novo ? 'criar' : 'escrever') : 'editar'} ${caminho ? caminhoCurto(caminho) : 'um arquivo'}  ${rotuloDeMaisMenos({ mais: cartao.mais, menos: cartao.menos })}` : tituloDoPedido(pedido)
   const aberto = cartao ? !cartao.recolhido : linhas.length <= VER_TUDO_ACIMA * (pagina ? 2 : 1)
+  const plano = tipo === 'plano' ? String(pedido.entrada.plan ?? '') : ''
+  const passos = passosDoPlano(plano)
+  const tituloDoPlano = passos > 0 ? `Plano pronto · ${passos} ${passos === 1 ? 'passo' : 'passos'}` : 'Plano pronto'
+  // L1: a descrição que repete o comando não diz nada
+  const comandoTexto = String(pedido.entrada.command ?? '').trim()
+  const descricaoTexto = String(pedido.descricao ?? pedido.entrada.description ?? '').trim()
+  const descricaoDoComando = descricaoTexto && descricaoTexto !== comandoTexto ? descricaoTexto : ''
   const responder = (aceitar: boolean, extra: Partial<RespostaDePermissao> = {}): void =>
     void resposta({ id: pedido.id, aceitar, ...(aceitar ? {} : { nota: nota.trim() || NOTA_PADRAO_DO_DENY, ...(comNota && nota.trim() ? { comFala: true } : {}) }), ...extra })
 
   return (
-    <section className="chat-preso" data-teste="chat-pedido" data-tipo={tipo} aria-label="Pedido de permissão" role="group">
+    <section className={`chat-preso tipo-${tipo}`} data-teste="chat-pedido" data-tipo={tipo} aria-label="Pedido de permissão" role="group">
       <header className="chat-preso-titulo">
-        <TriangleAlert size={12} className="chat-ico-atencao" />
-        <span>{tipo === 'pergunta' || tipo === 'plano' ? '' : 'Espera você · '}{titulo}</span>
+        {/* G5: um ícone por tipo. Permissão = escudo (segura o trabalho, âmbar); pergunta = ? e plano = ☰ (cor de destaque). O ⚠ é do perigo. */}
+        {tipo === 'pergunta' ? <CircleHelp size={14} className="chat-ico-tipo" /> : tipo === 'plano' ? <Menu size={14} className="chat-ico-tipo" /> : <Shield size={14} className="chat-ico-atencao" />}
+        <span>{tipo === 'pergunta' ? titulo : tipo === 'plano' ? tituloDoPlano : `Espera você · ${titulo}`}</span>
+        {tipo === 'plano' && (
+          <button className="chat-link chat-preso-abrir" data-teste="chat-plano-inteiro" aria-pressed={planoInteiro} onClick={() => setPlanoInteiro((v) => !v)}>
+            {planoInteiro ? <Minimize2 size={11} /> : <Maximize2 size={11} />} {planoInteiro ? 'Recolher o plano' : 'Ver o plano inteiro'}
+          </button>
+        )}
         {total > 1 && <span className="chat-preso-fila">{posicao} de {total}</span>}
       </header>
 
@@ -106,12 +121,12 @@ export function PedidoPreso({ pedido, cartao, posicao, total, modoAtual, aoRespo
       {tipo === 'comando' && (
         <div className="chat-comando">
           <code>{String(pedido.entrada.command ?? '')}</code>
-          {pedido.descricao || pedido.entrada.description ? <span className="chat-dica">“{String(pedido.descricao ?? pedido.entrada.description)}”</span> : null}
+          {descricaoDoComando && <span className="chat-dica">“{descricaoDoComando}”</span>}
         </div>
       )}
       {tipo === 'outro' && <pre className="chat-resumo-entrada">{resumoDaEntrada(pedido.entrada)}</pre>}
       {tipo === 'pergunta' && <Pergunta pedido={pedido} aoResponder={resposta} trava={trava} />}
-      {tipo === 'plano' && <Plano pedido={pedido} aoResponder={resposta} pagina={pagina} trava={trava} />}
+      {tipo === 'plano' && <Plano pedido={pedido} aoResponder={resposta} pagina={pagina} trava={trava} inteiro={planoInteiro} />}
 
       {tipo !== 'pergunta' && tipo !== 'plano' && (
         <>
@@ -131,12 +146,13 @@ export function PedidoPreso({ pedido, cartao, posicao, total, modoAtual, aoRespo
               <button className="chat-botao primario" data-teste="chat-aceitar" disabled={trava} onClick={() => responder(true)}>Aceitar</button>
               <button className="chat-botao" data-teste="chat-rejeitar" disabled={enviado} onClick={() => responder(false)}>Rejeitar</button>
               <button className="chat-link" data-teste="chat-rejeitar-com-nota" onClick={() => setComNota(true)}>Rejeitar com nota…</button>
+              {/* L2: sempre texto, à direita, e diz que muda o modo */}
+              {tipo === 'edicao' && (cartao?.sugereAceitarEdicoes ?? true) && modoAtual !== 'acceptEdits' && modoAtual !== 'bypassPermissions' && (
+                <button className="chat-link pequeno chat-aceitar-sempre" data-teste="chat-aceitar-sempre" disabled={trava} title="Muda o modo desta conversa para “Aceitar edições”" onClick={() => responder(true, { modo: 'acceptEdits' })}>
+                  Aceitar e não perguntar mais (muda para Aceitar edições)
+                </button>
+              )}
             </div>
-          )}
-          {tipo === 'edicao' && (cartao?.sugereAceitarEdicoes ?? true) && modoAtual !== 'acceptEdits' && modoAtual !== 'bypassPermissions' && (
-            <button className="chat-botao pequeno" data-teste="chat-aceitar-sempre" disabled={trava} title="Muda o modo desta conversa para “Aceitar edições”" onClick={() => responder(true, { modo: 'acceptEdits' })}>
-              Aceitar e não perguntar mais nesta conversa
-            </button>
           )}
         </>
       )}
@@ -176,7 +192,7 @@ function Pergunta({ pedido, aoResponder, trava }: { pedido: PedidoDePermissao; a
               {o.descricao && <span className="chat-dica"> — {o.descricao}</span>}
             </label>
           ))}
-          <label className="chat-opcao">
+          <label className="chat-opcao chat-opcao-outra">
             <span>Outra:</span>
             <input className="chat-outra" value={outras[q.pergunta] ?? ''} onChange={(e) => setOutras((o) => ({ ...o, [q.pergunta]: e.target.value }))} />
           </label>
@@ -184,9 +200,10 @@ function Pergunta({ pedido, aoResponder, trava }: { pedido: PedidoDePermissao; a
       ))}
       {perguntas.length === 0 && <p className="chat-dica">O Claude fez uma pergunta que o Orkester não soube desenhar. Rejeite e responda pela barra.</p>}
       <div className="chat-botoes">
-        <button className="chat-botao primario" data-teste="chat-responder" disabled={!completa || trava} onClick={() => aoResponder({ id: pedido.id, aceitar: true, entradaNova: entradaComRespostas(pedido.entrada, respostas()) })}>
+        <button className={`chat-botao${completa ? ' primario' : ''}`} data-teste="chat-responder" disabled={!completa || trava} onClick={() => aoResponder({ id: pedido.id, aceitar: true, entradaNova: entradaComRespostas(pedido.entrada, respostas()) })}>
           Responder
         </button>
+        {!completa && perguntas.length > 0 && <span className="chat-dica">Escolha uma opção</span>}
         <button className="chat-link" onClick={() => aoResponder({ id: pedido.id, aceitar: false, nota: 'O usuário preferiu não responder agora.' })}>
           Não responder
         </button>
@@ -196,17 +213,15 @@ function Pergunta({ pedido, aoResponder, trava }: { pedido: PedidoDePermissao; a
 }
 
 /** `ExitPlanMode`: o plano em Markdown e os três caminhos da CLI (aprovar no Auto, aprovar perguntando, continuar planejando). */
-function Plano({ pedido, aoResponder, pagina, trava }: { pedido: PedidoDePermissao; aoResponder: AoResponder; pagina: boolean; trava: boolean }) {
+function Plano({ pedido, aoResponder, pagina, trava, inteiro }: { pedido: PedidoDePermissao; aoResponder: AoResponder; pagina: boolean; trava: boolean; /** "Ver o plano inteiro": a caixa cresce até o que a conversa deixa (o cartão rola por fora). */ inteiro: boolean }) {
   const plano = String(pedido.entrada.plan ?? '')
   const [continuar, setContinuar] = useState(false)
   const [nota, setNota] = useState('')
-  const passos = (plano.match(/^\s*(?:\d+[.)]|[-*])\s+/gm) ?? []).length
   return (
     <div className="chat-plano" data-teste="chat-plano">
-      <div className="chat-plano-texto rolavel" data-sem-arrasto style={{ maxHeight: `${pagina ? 20 : 12}em` }}>
+      <div className="chat-plano-texto rolavel" data-sem-arrasto style={{ maxHeight: inteiro ? 'none' : pagina ? '50vh' : '16em' }}>
         <TextoMd texto={plano || '(o plano veio vazio)'} />
       </div>
-      {passos > 0 && <span className="chat-dica">{passos} passos</span>}
       {continuar ? (
         <div className="chat-nota">
           <label>

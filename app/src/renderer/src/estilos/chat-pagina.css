@@ -1,0 +1,718 @@
+/* 1.9.14 (Frente C) · página Chat: seções da lista, avatares, cabeçalho com título e menu ⋯, Nova conversa, pílula do Quadro.
+ * Arquivo próprio (o chat.css é da Frente P). Só tokens do app. */
+
+/* ---------- lista em seções ---------- */
+
+.chat-lista h4 {
+  margin: 6px 4px 2px;
+}
+
+.chat-secao-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.chat-secao-titulo:hover {
+  color: var(--texto);
+}
+
+.chat-lista h5 {
+  margin: 6px 4px 1px;
+  color: var(--texto-suave);
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.chat-item-avatar {
+  display: none;
+}
+
+.chat-item-time,
+.chat-item-cartao {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--texto-suave);
+  font-size: 10.5px;
+}
+
+.chat-item.espera {
+  box-shadow: inset 2px 0 0 var(--atencao);
+}
+
+.chat-item-fala.atencao {
+  color: var(--atencao);
+}
+
+.chat-item-dono {
+  opacity: 0.8;
+}
+
+/* ---------- cabeçalho ---------- */
+
+.chat-topo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 46%;
+}
+
+.chat-topo-titulo .chat-pagina-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-lapis {
+  display: inline-flex;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--raio-micro);
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+
+.chat-lapis:hover {
+  background: var(--hover);
+  color: var(--texto);
+}
+
+.chat-titulo-campo {
+  min-width: 0;
+  width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--destaque);
+  border-radius: var(--raio-pequeno);
+  background: var(--lateral-filtro);
+  color: var(--texto);
+  font: inherit;
+  font-weight: 600;
+  outline: 0;
+}
+
+.chat-migalha {
+  white-space: nowrap;
+}
+
+.chat-topo-detalhe {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-topo-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-aviso-topo {
+  margin: 0;
+  padding: 6px 14px;
+  background: var(--hover);
+  color: var(--texto-suave);
+  font-size: 12px;
+}
+
+.chat-menu-caixa {
+  position: relative;
+  display: inline-flex;
+}
+
+.chat-menu-conversa {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 41;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-medio, 8px);
+  background: var(--painel-alto);
+  box-shadow: var(--sombra);
+}
+
+.chat-menu-conversa button {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-menu-conversa button:hover,
+.chat-menu-conversa button:focus-visible {
+  background: var(--hover);
+  outline: 0;
+}
+
+.chat-menu-conversa .perigo,
+.chat-botao.perigo {
+  color: var(--perigo);
+}
+
+.chat-fechada {
+  gap: 8px;
+}
+
+/* ---------- Nova conversa ---------- */
+
+.dialogo:has(.nova-conversa) {
+  width: min(680px, 94vw);
+  max-width: none;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.nova-conversa {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nova-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nova-rotulo {
+  font-weight: 600;
+}
+
+.nova-nota {
+  margin-left: 4px;
+  color: var(--texto-suave);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.nova-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.nova-opcao {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  column-gap: 6px;
+  row-gap: 1px;
+  padding: 7px 9px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nova-opcao:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.nova-opcao.marcada {
+  border-color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 13%, transparent);
+}
+
+.nova-opcao.apagada {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.nova-opcao-nome {
+  font-weight: 600;
+}
+
+.nova-opcao-desc,
+.nova-opcao-modelo {
+  grid-column: 2;
+  color: var(--texto-suave);
+  font-size: 11.5px;
+}
+
+.nova-opcao-modelo {
+  font-size: 10.5px;
+}
+
+.nova-selo {
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: var(--raio-micro);
+  background: var(--hover);
+  color: var(--texto-suave);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.nova-linha {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.nova-par {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nova-conversa select,
+.nova-conversa textarea,
+.nova-pasta {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--lateral-filtro);
+  color: var(--texto);
+  font: inherit;
+}
+
+.nova-par select {
+  flex: 1;
+}
+
+.nova-conversa textarea {
+  resize: vertical;
+}
+
+.nova-pasta {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-suave);
+}
+
+.nova-pasta input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+}
+
+.nova-radios {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.nova-radio {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nova-radio span {
+  color: var(--texto-suave);
+  font-size: 11.5px;
+}
+
+.nova-radio.marcada {
+  border-color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 13%, transparent);
+}
+
+.nova-erro {
+  margin: 0;
+  color: var(--perigo);
+}
+
+.nova-pe {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nova-espaco {
+  flex: 1;
+}
+
+.nova-modo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-suave);
+  font-size: 12px;
+}
+
+/* ---------- pílula no Quadro (tela E) ---------- */
+
+.pilula-chat {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 5;
+  gap: 8px;
+  padding: 7px 12px;
+  color: var(--texto);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pilula-chat:hover {
+  background: var(--hover);
+}
+
+.pilula-chat-espera {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--texto-suave);
+}
+
+.pilula-chat-espera i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--atencao);
+}
+
+.pilula-chat-abrir {
+  color: var(--destaque-claro, var(--destaque));
+  font-weight: 600;
+}
+
+/* ---------- abaixo de 1100 px (M6): lista de 232 px; com o painel do time, a lista vira avatares de 60 px ---------- */
+
+@media (max-width: 1100px) {
+  .chat-pagina.com-time .chat-lateral {
+    width: 60px;
+    align-items: center;
+    padding: var(--espaco-2) 6px;
+  }
+
+  .chat-pagina.com-time .chat-nova-texto,
+  .chat-pagina.com-time .chat-filtro,
+  .chat-pagina.com-time .chat-lista h4,
+  .chat-pagina.com-time .chat-lista h5,
+  .chat-pagina.com-time .chat-item-nome,
+  .chat-pagina.com-time .chat-item-fala,
+  .chat-pagina.com-time .chat-item-selo,
+  .chat-pagina.com-time .chat-item-time,
+  .chat-pagina.com-time .chat-item-cartao {
+    display: none;
+  }
+
+  .chat-pagina.com-time .chat-item {
+    align-items: center;
+    padding: 4px;
+  }
+
+  .chat-pagina.com-time .chat-item-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    font-weight: 700;
+  }
+
+  .nova-linha,
+  .nova-radios {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chat-topo-tarefa {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* número no ícone do Chat (quantas conversas esperam você) */
+.barra-pagina {
+  position: relative;
+}
+
+.barra-pagina-numero {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--atencao);
+  color: #1b1405;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* cabeçalho em 2 linhas (como o desenho C): o título, depois "nome · modelo · pasta · onde" menor; o resto não quebra */
+.chat-pagina-topo > .chat-topo-estado,
+.chat-pagina-topo > .chat-link,
+.chat-pagina-topo > .chat-motor-caixa,
+.chat-pagina-topo > .chat-menu-caixa {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.chat-topo-esq {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chat-topo-titulo {
+  max-width: none;
+}
+
+.chat-topo-titulo .chat-migalha {
+  flex-shrink: 0;
+}
+
+.chat-topo-titulo .chat-pagina-nome {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.chat-topo-tarefa {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.chat-topo-detalhe {
+  font-size: 11px;
+}
+
+/* com a migalha "← Maestro › agente" o nome do agente já está nela (e quem é do time não se renomeia aqui) */
+.chat-topo-titulo:has(.chat-migalha) .chat-pagina-nome,
+.chat-topo-titulo:has(.chat-migalha) .chat-lapis {
+  display: none;
+}
+
+/* ---------- Nova conversa: menus do app, bolinha no radio, pasta com "Escolher…" dentro ---------- */
+.nova-menu-caixa {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.nova-menu-botao {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--lateral-filtro);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nova-menu-botao:hover {
+  border-color: var(--destaque);
+}
+
+.nova-menu-texto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nova-modo .nova-menu-caixa {
+  flex: none;
+}
+
+.nova-menu.desce {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+
+.nova-menu {
+  min-width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.nova-pasta-escolher {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--destaque);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nova-bolinha {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 1.5px solid var(--texto-suave);
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.nova-radio.marcada .nova-bolinha {
+  border-color: var(--destaque);
+  background: radial-gradient(circle, var(--destaque) 0 3px, transparent 3.5px);
+}
+
+/* escrever a um agente do time: a etiqueta fica fixa em cima do campo (o placeholder some ao digitar) */
+.chat-para-time {
+  padding: 0 4px 4px;
+  color: var(--texto-suave);
+  font-size: 11.5px;
+}
+
+.chat-para-time b {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+/* avisos do Orkester que foram junto com a sua mensagem: linha à parte, discreta; recados do Orkester em cartão compacto */
+.chat-aviso-linha {
+  align-self: flex-end;
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  margin: 0 4px 3px;
+  color: var(--texto-suave);
+  font-size: 11px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.chat-recado-cartao {
+  align-self: stretch;
+  border: 1px dashed var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--painel-alto);
+  font-size: 0.94em;
+}
+
+.chat-recado-topo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-recado-topo b {
+  flex: none;
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.chat-recado-previa {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-recado-mais {
+  flex: none;
+  margin-left: auto;
+  color: var(--destaque);
+  font-size: 0.92em;
+}
+
+.chat-recado-corpo {
+  max-height: 320px;
+  overflow: auto;
+  padding: 2px 10px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--fonte-mono);
+  font-size: 0.92em;
+}
+
+/* lista estreita: 2 letras e uma cor só da conversa (5 "Claude Code" não viram 5 "C") */
+.chat-item-avatar {
+  background: hsl(var(--matiz, 220) 55% 50% / 0.24);
+  color: var(--texto);
+  letter-spacing: -0.02em;
+  font-size: 11px;
+  box-shadow: inset 0 0 0 1px hsl(var(--matiz, 220) 55% 50% / 0.7);
+}
+
+.chat-estado.dormindo {
+  color: var(--texto-suave);
+}
+
+.time-linha.fechado .time-abrir {
+  cursor: default;
+  opacity: 0.7;
+  align-items: center;
+}
+
+.time-linha.fechado .time-abrir:hover {
+  background: transparent;
+}
+
+/* painel do time: a mesma sigla e cor da lista */
+.time-avatar.com-matiz {
+  width: 30px;
+  height: 30px;
+  background: hsl(var(--matiz, 220) 60% 50% / 0.28);
+  border-color: hsl(var(--matiz, 220) 60% 50% / 0.8);
+}
+
+.time-avatar.com-matiz .time-inicial {
+  font-size: 10.5px;
+  letter-spacing: -0.02em;
+}
+
+.time-linha:has(.time-avatar.com-matiz) .time-tarefa {
+  margin-left: 47px;
+  width: calc(100% - 12px - 9px - 38px);
+}

@@ -3,9 +3,10 @@ import { type PedidoDoAgente, type RespostaAoAgente } from '../../../shared/api'
 import { modeloEfetivo, rotuloModelo, TEXTO_PADRAO } from '../../../shared/modelos'
 import { juntarCatalogo, textoDoRelatorio } from '../../../shared/catalogo'
 import { abrir, fechar, mudarModelo, passar } from '../../../shared/quadro/transformacoes'
-import { acharAlvos, mexerNoQuadro } from '../../../shared/quadro/agente'
+import { acharAlvos, mexerNoQuadro, nomesDosOutrosPlanos } from '../../../shared/quadro/agente'
 import { resumoDaPartitura } from '../../../shared/quadro/partituras'
 import { alcanca, alcancaveisPor, bandasDoPlano, cordasDaBanda, membrosDaBanda } from '../../../shared/quadro/bandas'
+import { ehFora } from '../../../shared/planos'
 import { abrirNoPlano, acharDecisorNoPlano, comPermissao, ligarPorCorda, planoDoAndar } from '../../../shared/abrirNoAndar'
 import { PAPEL_DO_DECISOR } from '../../../shared/kanbanAuto'
 import { centroDaTela } from '../quadro/geometria'
@@ -244,7 +245,9 @@ function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): R
     pasta: pedido.pasta,
     funcao: pedido.funcao,
     modelo: pedido.modelo,
-    esforco: pedido.esforco
+    esforco: pedido.esforco,
+    // 1.9.14: MCP `abrir_cartao fora:true` nasce no plano `fora` (conversa só no Chat)
+    ...(pedido.fora ? { fora: true } : {})
   }, ambiente)
   if (!resultado.resposta.ok) return resultado.resposta
   mudarEspaco(() => resultado.espaco, false)
@@ -262,6 +265,7 @@ function atenderUsuario(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): R
  */
 async function abrirParaOAuto(pedido: Extract<PedidoDoAgente, { tipo: 'usuario' }>): Promise<RespostaAoAgente> {
   if (pedido.andarNovo && pedido.andarId) return { ok: false, erro: 'andarNovo e andarId juntos: escolha um só' }
+  if (pedido.fora) return { ok: false, erro: 'conversa só no Chat (fora) não tem andar, permissão nem decisor do Auto; abra sem esses campos' }
   const inicial = estado.espaco
   if (!inicial) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
 
@@ -413,11 +417,17 @@ function atenderQuadroDoAgente(pedido: Extract<PedidoDoAgente, { tipo: 'quadro' 
   const espaco = estado.espaco
   const plano = planoAtual()
   if (!espaco || !plano) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
+  // 1.9.14: quem está numa conversa só no Chat não tem cartão no quadro: pode LER o quadro à mostra, não mexer nele
+  if (ehFora(espaco, pedido.id)) {
+    if (pedido.pedido.acao !== 'ler') return { ok: false, erro: 'você está numa conversa fora do quadro (só no Chat): não tem cartão no quadro para mover, arrumar ou ligar. Só dá para ler o quadro com `ork quadro`.' }
+    const lido = mexerNoQuadro(plano, { ...pedido.pedido, eu: pedido.id, onde: `Espaço "${espaco.nome}" · quadro à mostra (você está fora dele, só leitura)` }, { novoId, agora, alcanca })
+    return 'erro' in lido ? { ok: false, erro: `${lido.erro} (você está numa conversa fora do quadro: só enxerga os cartões do quadro à mostra, não os de outras conversas)` } : { ok: true, texto: lido.texto }
+  }
   const eu = acharNo(pedido.id)
   if (eu?.tipo !== 'terminal') return { ok: false, erro: 'o seu cartão não está no andar à mostra desta janela' }
   const andar = andarAtual()
   const onde = `Espaço "${espaco.nome}" · ${andar ? `andar "${andar.nome}"` : 'térreo'}`
-  const feito = mexerNoQuadro(plano, { ...pedido.pedido, eu: pedido.id, onde }, { novoId, agora, alcanca })
+  const feito = mexerNoQuadro(plano, { ...pedido.pedido, eu: pedido.id, onde }, { novoId, agora, alcanca, nomesDeOutrosPlanos: nomesDosOutrosPlanos(espaco, plano) })
   if ('erro' in feito) return { ok: false, erro: feito.erro }
   if (feito.plano !== plano) {
     registrarHistorico()

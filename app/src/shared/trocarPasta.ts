@@ -1,10 +1,13 @@
 // Trocar a pasta do espaço (1.9.9): o que decide perguntar, recusar ou trocar, e a troca em si. Puro: a janela usa
 // com o espaço que tem aberto, o principal usa com o que está no disco (espaço fechado), e as provas usam direto.
-import type { Espaco } from './modelo.ts'
+import type { Espaco, No } from './modelo.ts'
 import type { RecusaDeCartao } from './cartoesRecusados.ts'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { pastaDeRede } from './leitor.ts'
+// Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { planosComTerminais } from './planos.ts'
 
 /** O que conta antes de trocar: cartões de terminal que seguem a pasta do espaço e andares além do Térreo. */
 export interface AntesDeTrocarPasta {
@@ -32,9 +35,11 @@ export function mesmaPastaDoEspaco(a: string, b: string): boolean {
  * Os cartões de terminal do Térreo que abrem na pasta do espaço (sem pasta própria) e os andares. Andares ficam de
  * fora da contagem de terminais: com andar, a troca é recusada.
  */
-export function contarAntesDeTrocar(espaco: Pick<Espaco, 'nos' | 'andares'>): AntesDeTrocarPasta {
+export function contarAntesDeTrocar(espaco: Pick<Espaco, 'nos' | 'andares' | 'fora'>): AntesDeTrocarPasta {
+  // 1.9.14: a conversa só no Chat (`fora`) também abre na pasta do espaço: entra na contagem, senão a troca não a vê
+  const abertosFora = espaco.fora && Array.isArray(espaco.fora.nos) ? espaco.fora.nos.filter((n) => n.tipo === 'terminal' && !n.pasta).length : 0
   return {
-    abertos: espaco.nos.filter((n) => n.tipo === 'terminal' && !n.pasta).length,
+    abertos: espaco.nos.filter((n) => n.tipo === 'terminal' && !n.pasta).length + abertosFora,
     andares: Array.isArray(espaco.andares) ? espaco.andares.length : 0
   }
 }
@@ -62,10 +67,14 @@ export function decidirTrocaDePasta(antes: AntesDeTrocarPasta, antiga: string, n
 export function trocarPastaNoEspaco<E extends Espaco>(espaco: E, nova: string): E {
   const antiga = espaco.pasta
   const { escolherPasta: _marca, ...resto } = espaco
-  const nos = mesmaPastaDoEspaco(antiga, nova)
-    ? espaco.nos
-    : espaco.nos.map((n) => (n.tipo === 'terminal' && !n.pasta ? { ...n, pasta: antiga } : n))
-  return { ...resto, pasta: nova, nos } as E
+  const mesma = mesmaPastaDoEspaco(antiga, nova)
+  const fixar = (lista: typeof espaco.nos): typeof espaco.nos =>
+    mesma ? lista : lista.map((n) => (n.tipo === 'terminal' && !n.pasta ? { ...n, pasta: antiga } : n))
+  const nos = fixar(espaco.nos)
+  // 1.9.14: as conversas só no Chat (`fora`) também seguem a pasta do espaço: sem fixar, subiriam na pasta nova com
+  // `--resume` e não achariam a conversa do Claude (guardada por pasta). Sem `fora`, a chave não nasce.
+  const fora = espaco.fora && Array.isArray(espaco.fora.nos) ? { fora: { ...espaco.fora, nos: fixar(espaco.fora.nos) } } : {}
+  return { ...resto, pasta: nova, nos, ...fora } as E
 }
 
 /** "Usar a pasta de agora": só apaga a marca da 1ª abertura. */
@@ -92,11 +101,11 @@ export interface RedeDoEspaco {
 export const chaveDaRede = (mostrar: string): string => mostrar.replace(/[\\]+$/, '').toLowerCase()
 
 /** As pastas de rede que o espaço já tem gravadas: a do espaço, a dos cartões de pasta e a dos terminais (térreo e andares). */
-export function redesDoEspaco(espaco: Pick<Espaco, 'pasta' | 'nos' | 'andares'>): RedeDoEspaco[] {
+export function redesDoEspaco(espaco: Pick<Espaco, 'pasta' | 'nos' | 'andares' | 'fora'>): RedeDoEspaco[] {
   const achadas: RedeDoEspaco[] = []
   const dele = pastaDeRede(espaco.pasta)
   if (dele) achadas.push({ mostrar: dele, chave: chaveDaRede(dele), tipo: 'espaco', noId: '', enviado: espaco.pasta })
-  const planos = [espaco, ...(Array.isArray(espaco.andares) ? espaco.andares : [])]
+  const planos = planosComTerminais<{ nos: No[] }>(espaco)
   for (const plano of planos) {
     for (const no of plano.nos) {
       if (no.tipo !== 'pasta' && no.tipo !== 'terminal') continue
@@ -115,14 +124,14 @@ const DETALHE_DA_REDE: Record<RedeDoEspaco['tipo'], string> = {
 }
 
 /**
- * 1.9.10 (D1): o espaço gravado antes da 1.9.9 pode ter cartões e pastas de rede que nunca passaram pela pergunta. Ao
+ * 1.9.10 (D1): o espaço gravado antes da 1.9.9 pode ter cartões e pastas de rede que nunca passaram pela pergunta (inclui a conversa só no Chat). Ao
  * carregar, pergunta UMA vez por pasta (várias com o mesmo caminho dividem a resposta), em ordem, e devolve o que foi
  * recusado no formato do salvamento (`aplicarRecusas`: o cartão de pasta some, o terminal fica sem pasta própria). Pura
  * e sem disco: `confirmar` é quem pergunta (o main), e `recusadas` lembra o que já foi recusado nesta sessão (o espaço
  * aberto de novo não pergunta de novo). `aoResponder` avisa a cada pasta respondida (quem espera a resposta libera o acesso).
  */
 export async function perguntarRedesDoEspaco(
-  espaco: Pick<Espaco, 'id' | 'pasta' | 'nos' | 'andares'>,
+  espaco: Pick<Espaco, 'id' | 'pasta' | 'nos' | 'andares' | 'fora'>,
   o: { confirmar: (caminho: string, detalhe: string) => Promise<boolean>; recusadas: Set<string>; aoResponder?: (chave: string) => void }
 ): Promise<{ recusas: RecusaDeCartao[]; pastaRecusada: string | null }> {
   const redes = redesDoEspaco(espaco)

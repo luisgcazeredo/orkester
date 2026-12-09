@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AppWindow, Folder, FolderOpen, GitBranch, Layers, Plus, Search, SquareTerminal } from 'lucide-react'
 import type { ResumoEspaco } from '../../../shared/modelo'
+import { planosComTerminais } from '../../../shared/planos'
 import { abrirEspaco, abrirNovaJanela, criarEspaco, lerEstado, renomearEspaco, usarLoja } from '../estado/loja'
 import { COR_ESTADO } from './Andares'
 import { Dialogo } from './Dialogo'
@@ -59,7 +60,7 @@ export function ListaDeEspacos() {
   // o espaço aberto conta e lista na hora (terminais de todos os andares); os outros, pelo que está salvo
   const comAberto = (r: ResumoEspaco): ResumoEspaco => {
     if (r.id !== espacoAberto?.id) return r
-    const planos = [espacoAberto, ...espacoAberto.andares]
+    const planos = planosComTerminais(espacoAberto)
     return {
       ...r,
       terminais: planos.reduce((t, p) => t + p.nos.filter((n) => n.tipo === 'terminal').length, 0),

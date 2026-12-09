@@ -4,6 +4,9 @@
 // ferramentas. Linha que não se entende é pulada, nunca erro. Fica de fora: resultado de ferramenta, pensamento,
 // sidechain (subagente), meta e todo tipo desconhecido.
 import type { EventoDoChat } from './chat'
+// Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { separarAviso } from './chat.ts'
 
 /** Um evento com a hora em que aconteceu (ms desde 1970). `doTerminal` = veio do .jsonl, não do chat. */
 export interface ItemDoHistorico {
@@ -79,7 +82,8 @@ function eventosDaLinha(linha: Record<string, unknown>): EventoDoChat[] {
     // fala do usuário: texto puro ou lista com blocos `text`; lista só de `tool_result` não é fala
     const partes = typeof conteudo === 'string' ? [conteudo] : Array.isArray(conteudo) ? conteudo.filter((b) => eObjeto(b) && b.type === 'text' && typeof b.text === 'string').map((b) => (b as { text: string }).text) : []
     const texto = textoDoUsuario(partes.join('\n'))
-    if (texto) saida.push({ tipo: 'usuario', texto: cortar(texto, MAX_FALA) })
+    const s = separarAviso(texto)
+    if (s.texto || s.aviso) saida.push({ tipo: 'usuario', texto: cortar(s.texto, MAX_FALA), ...(s.aviso ? { aviso: s.aviso } : {}) })
     return saida
   }
   if (linha.type === 'assistant' && Array.isArray(conteudo)) {

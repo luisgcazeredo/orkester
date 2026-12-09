@@ -22,6 +22,8 @@ import { agenteDoFluxo, CARTAO_QUE_SUMIU } from './alcance.ts'
 import { alcanceParaPreferir } from './agente.ts'
 // @ts-expect-error idem
 import { nomeNoCabecalho } from '../../shared/automacoes.ts'
+// @ts-expect-error idem
+import { planosComTerminais } from '../../shared/planos.ts'
 
 /** O espaço salvo, no que a consulta lê (o arquivo: o que acabou de mudar na tela pode levar uns segundos). */
 export interface EspacoDaConsulta {
@@ -29,6 +31,8 @@ export interface EspacoDaConsulta {
   nome: string
   nos: readonly No[]
   andares: readonly (Pick<Andar, 'id' | 'nome' | 'status'> & { git: { ramo: string } | null; nos: readonly No[] })[]
+  /** 1.9.14: o plano escondido das conversas só no Chat (sem andar, sem desenho): os agentes dele também são do espaço. */
+  fora?: { nos: readonly No[] }
 }
 
 /** Um cartão de agente aberto agora no espaço (as sessões, ao vivo). */
@@ -90,24 +94,33 @@ const idsDoResponsavel = (f: FontesDaConsulta, espacoId: string, ref: Referencia
   return 'id' in r ? [r.id] : []
 }
 
-/** Os planos do espaço com o andar de cada um (`null` = térreo), térreo primeiro. */
-function planos(e: EspacoDaConsulta): { andar: EspacoDaConsulta['andares'][number] | null; nos: readonly No[] }[] {
-  return [{ andar: null, nos: e.nos }, ...e.andares.map((a) => ({ andar: a, nos: a.nos }))]
+/** O que a consulta enxerga de um plano: `andar` null = térreo ou `fora`; `fora` marca as conversas só no Chat (1.9.14). */
+type PlanoDaConsulta = { andar: EspacoDaConsulta['andares'][number] | null; nos: readonly No[]; fora?: true }
+
+/** Os planos do espaço (térreo, andares e `fora`, pelo helper único), térreo primeiro. */
+function planos(e: EspacoDaConsulta): PlanoDaConsulta[] {
+  type P = { nos: readonly No[] }
+  return planosComTerminais<P>(e as unknown as P & { andares?: readonly P[]; fora?: P }).map((p): PlanoDaConsulta => {
+    if ((p as unknown) === e) return { andar: null, nos: e.nos }
+    if (e.fora && (p as unknown) === e.fora) return { andar: null, nos: p.nos, fora: true }
+    return { andar: p as unknown as EspacoDaConsulta['andares'][number], nos: p.nos }
+  })
 }
 
 /** Os agentes do espaço: os cartões de terminal do arquivo (abertos com a situação de agora, os outros "fechado") e os abertos que o arquivo ainda não tem. */
-async function agentesDo(f: FontesDaConsulta, espacoId: string): Promise<FichaDeAgente[]> {
+async function agentesDo(f: FontesDaConsulta, espacoId: string): Promise<(FichaDeAgente & { fora?: true })[]> {
   const abertos = new Map((await f.abertos(espacoId)).map((a) => [a.no.id, a]))
   const { tarefas } = f.kanban(espacoId)
   const espaco = f.espaco(espacoId)
-  const saida: FichaDeAgente[] = []
+  const saida: (FichaDeAgente & { fora?: true })[] = []
   const vistos = new Set<string>()
-  for (const { andar, nos } of espaco ? planos(espaco) : []) {
+  for (const { andar, nos, fora } of espaco ? planos(espaco) : []) {
     for (const no of nos) {
       if (no.tipo !== 'terminal' || vistos.has(no.id)) continue
       vistos.add(no.id)
       const aberto = abertos.get(no.id)
-      saida.push(fichaDeAgente({ no: aberto?.no ?? (no as NoTerminal), situacao: aberto?.situacao, fila: aberto?.fila, andar, tarefas }))
+      const ficha = fichaDeAgente({ no: aberto?.no ?? (no as NoTerminal), situacao: aberto?.situacao, fila: aberto?.fila, andar, tarefas })
+      saida.push(fora ? { ...ficha, fora: true } : ficha)
     }
   }
   for (const a of abertos.values()) {

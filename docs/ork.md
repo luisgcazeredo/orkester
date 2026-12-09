@@ -80,6 +80,7 @@ Options for `ork abrir`:
 --modelo M          the model (see `ork modelos`); overrides the role
 --esforco E         the effort (low … max; ultra is Codex only); overrides the role
 --tarefa N          puts the agent to work on kanban task #N (Claude or Codex only; with `shell` it is refused and nothing opens)
+--fora              a conversation outside the canvas (Claude in chat only; see below)
 --pedido "text"     the first request, already typed
 --arquivo p.md      the first request, read from a file
 --esperar           only return when it has finished
@@ -87,6 +88,12 @@ Options for `ork abrir`:
 ```
 
 `ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`. An agent that runs in the Auto column (see the kanban section) also takes `ork entregar --duvida "question"`, which puts the question to the user and leaves the task where it is; outside the Auto it is refused.
+
+**A conversation outside the canvas (1.9.14).** `ork abrir --fora` opens a Claude conversation with no card and no place on the canvas: it lives only on the Chat page, and only Claude has chat. Whoever is in one of them opens its children outside too, linked to it and in terminal. `ork quem` marks them `· fora do quadro`, `ork quadro` lists them under **Fora do quadro**, and the canvas verbs (move, arrange, delete, name, link, annotate, band, score, tree) refuse them and say so. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` and `ork passar` work as usual.
+
+**Long waits in chat.** A chat conversation's command stops after 120 s, and an `ork` still waiting for an answer dies with it. The agent stays, and its delivery still comes to your inbox. In a chat, always use `--sem-esperar`.
+
+**Dormant and closed.** A message to a dormant conversation (outside the canvas, with no process running) wakes it up. A message to a closed one (see [Chat](manual.md#chat)) is refused: "the conversation is closed; the user needs to reopen it".
 
 **What `ork abrir` says when the request stays in the field.** A long `--pedido` can leave the text written in the input
 field without the Enter (a warning on screen, for example). Then `ork abrir` does not paste it again: it answers that

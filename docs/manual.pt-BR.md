@@ -241,6 +241,35 @@ frente, Enviar para trás, Travar; Apagar N itens.
 
 Os menus de agente, banda, código, andar e espaço estão nas seções de cada um.
 
+[//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
+
+| Cartão | Como cria | O que faz |
+|---|---|---|
+| **Post-it** | **N** e clique no vazio; menu do fundo; colar texto longo | Markdown simples: títulos `#`, listas `- `, tarefas `- [ ]` com caixa clicável. Clique duplo edita; Esc ou clique fora sai. Cada post-it é um arquivo `.md` em `~/.orkester/espacos/<id>/notas/`, legível fora do app |
+| **Texto** | **T** e clique no vazio; colar texto curto | Texto solto que cresce com o conteúdo. Menu: **Tamanho** (Pequeno, Médio, Grande, Enorme), **Letra monoespaçada**; a cor é a da letra. Vazio ao sair = apagado |
+| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" no explorador | Ícone pela extensão e o nome. Clique duplo abre no programa do sistema. Menu: **Abrir**, **Mostrar no Explorer** |
+| **Imagem** | colar um print (Ctrl+V) | Até 640×480 ao entrar. Fica em `~/.orkester/espacos/<id>/imagens/` |
+| **Árvore de pasta** | **Árvore de arquivos de uma pasta**; menu do fundo; explorador | A árvore da pasta, com **Atualizar**. Clique abre pastas; clique duplo abre o arquivo no programa do sistema |
+| **Portal** | **Portal: navegador no quadro**; menu do fundo; paleta | Um navegador dentro do cartão (veja abaixo) |
+| **Desenho** | **D** | Lápis, retângulo e seta; **E** apaga |
+| **Banda** | menu do fundo ou "Juntar numa banda…" | Um time (veja [Bandas](#bandas)) |
+| **Código** | sozinho, quando o agente grava; "Ver o código no quadro" | Veja [Visor de código](#visor-de-código-e-árvores-de-código) |
+
+### Portal (navegador no quadro)
+
+[//]: # "nos/PortalChrome.tsx:28-314, nos/Portal.tsx:57-128, nos/endereco.ts, main/navegador.ts:9"
+
+- Se o PC tem Chrome, o portal usa um Chrome do próprio app; senão, um navegador embutido de reserva.
+- Barra: **Voltar**, **Avançar**, **Recarregar**, o endereço (Enter navega; texto com espaço vira busca no Google),
+  **Abrir esta aba na janela do Chrome** (para entrar com passkey ou usar extensão; depois, **Trazer a página de
+  volta para o quadro**) e **Abrir no seu navegador de sempre**.
+- Sem estar selecionado, o cartão mostra "Clique para usar a página". Selecionado sozinho, mouse, roda e teclado vão
+  para a página (Ctrl+roda continua sendo zoom do quadro; Ctrl+A/C/X/V/Z/Y editam na página).
+- Diálogos do site viram janelas do app ("A página diz", "A página pergunta", "Sair da página?"); um pop-up do site
+  vira outro cartão de portal ao lado.
+- Os logins ficam num perfil próprio, separado do seu navegador (`~/.orkester/navegador`). Para apagar: Configurações
+  › Conexões, aba **Portais**, **Limpar login**.
+
 ## Cartões de agente
 
 [//]: # "nos/PecaTerminal.tsx:16-167, terminal/CorpoXterm.tsx:18-177, estado/caixas.ts:42-49, estado/nos.ts:37-114, ui/menus.ts:532-556"
@@ -435,53 +464,94 @@ confiar, o cartão reabre em chat.
 
 ### Página Chat (barra lateral)
 
-A página **Chat**, na barra lateral, lista os cartões de Claude do espaço:
+A página **Chat**, na barra lateral, lista as conversas de Claude do espaço, em quatro seções:
 
-- **Esperam você**: no topo, só quando algum espera você. O ícone da página ganha um número.
-- Depois, um grupo por andar. Cada item mostra o estado (trabalhando, espera você, livre, fechado), o tempo desde a última
-  fala e, embaixo, a última fala ou o pedido aberto.
-- Um cartão em terminal aparece com o selo **terminal**. Abri-lo na página mostra o terminal, com o botão **Abrir em chat**.
-- **+ Nova conversa**: cria um cartão de Claude em chat no Quadro, na pasta do espaço, e abre nele.
-- À direita fica a mesma conversa do cartão. **Ver no Quadro** leva ao cartão. As duas vistas são do mesmo agente: o que
-  você escreve numa aparece na outra.
+- **Esperam você**: no topo, só quando alguma conversa espera você (um pedido, uma pergunta, um plano). O ícone da página
+  ganha um número.
+- **Só no chat**: conversas sem cartão no Quadro (veja [Uma conversa fora do Quadro](#uma-conversa-fora-do-quadro)).
+- **No Quadro**: os cartões em chat, um grupo por andar.
+- **Fechadas**: conversas que você fechou com **Fechar o agente**. Cinza, recolhida por padrão; **Reabrir** traz uma de volta.
+
+Cada item mostra o título, o estado, o tempo desde a última fala e a última fala ou o pedido aberto. Um cartão em chat no
+Quadro tem um ▦ ao lado do tempo. Um Maestro com time mostra 👥 com o número. Os agentes do time não ganham item próprio:
+aparecem no painel do time do Maestro.
+
+O título é a sua primeira mensagem (o prompt da função não conta) até você renomear com o lápis.
+
+### Nova conversa
+
+**+ Nova conversa** abre um diálogo:
+
+- **Com quem**: primeiro as funções do espaço, cada uma com a primeira frase do prompt e o modelo; depois os presets. Codex
+  e shell aparecem apagados, com o motivo "Sem chat por enquanto: abre em terminal, no Quadro", porque só o Claude tem chat.
+- **Modelo · esforço**: vem preenchido pela regra de sempre (o que você pediu, depois a função, depois o preset). Uma dica
+  diz de onde veio. Trocar o modelo zera o esforço.
+- **Pasta**: a da função ou a do espaço. **Escolher…** escolhe outra.
+- **Onde fica**: **Só no Chat** (o padrão desta página) ou **No Quadro** (ganha um cartão).
+- **Primeira mensagem** (opcional): vira o título. **Começar conversa** (Ctrl+Enter) cria a conversa e envia.
+
+Conversas novas começam em **Auto**. **Sem perguntas** pede a mesma confirmação da barra da conversa.
+
+### Uma conversa fora do Quadro
+
+Uma conversa criada como **Só no Chat** não tem cartão e não ocupa lugar no Quadro. Ela vive só na página Chat.
+
+- **No Quadro**, quando há alguma, aparece no canto de baixo uma pílula: `3 conversas só no Chat · ● 1 espera você · Abrir ›`.
+  O número no ícone do **Chat** conta todas as conversas que esperam você, estejam no Quadro ou não.
+- **Fechar o app** não a apaga. Ao abrir de novo, ela fica **dormente**: nenhum processo roda até você escrever, e então o
+  Claude retoma com o mesmo histórico. Se ela trabalhava quando o app fechou, a última rodada termina com
+  `Parou aqui (o app fechou)`.
+- **Fechar o agente** (menu **⋯**): para o Claude e leva a conversa para **Fechadas**. **Reabrir** continua de onde parou.
+  Num Maestro, pergunta antes: "Fechar também os 3 do time?", com **Fechar todos** e **Só o Maestro**.
+- **Abrir em terminal** (menu **⋯**) aparece enquanto a conversa está aberta e mostra a mesma conversa num terminal.
+- **Renomear** (o lápis, ou **⋯** › Renomear).
+- **Apagar conversa…** pede confirmação. Se tem time, o diálogo lista quem vai junto ("Vão junto: …"). Uma conversa que estava
+  no Quadro volta com Ctrl+Z; uma que estava só no chat não volta. O histórico continua com o Claude.
+
+Um recado enviado por outro agente a uma conversa fechada é recusado: "a conversa está fechada; o usuário precisa reabrir".
+Um recado a uma conversa dormente a acorda.
+
+### O time de um Maestro
+
+Uma conversa em chat cujo agente abriu outros agentes mostra um **painel do time** à direita, "Time N" (312 px de largura;
+272 px com menos de 1100 px de janela).
+
+- **Parar todos** no topo. Com dois ou mais agentes trabalhando ou esperando, pergunta antes: as rodadas em andamento se
+  perdem, e nada é desfeito nem fechado.
+- **Resumo** do time: quantos trabalhando, quantos esperam você e quantos estão livres.
+- **Uma linha por agente**: o avatar com a bolinha do estado, o nome, o selo da função, o estado em palavra e há quanto
+  tempo ele está nesse estado, o `#tarefa` com o título e a última ação. Clicar no **#N** da tarefa (na linha do agente no painel do time, ou no cabeçalho ao abrir um agente do time) abre o Kanban já com o detalhe dessa tarefa aberto. A ordem: o Maestro, quem espera você, trabalhando, livre, ainda não abriu. Quem espera você tem uma barra
+  âmbar à esquerda.
+- **Clicar numa linha** abre a conversa daquele agente no mesmo lugar, com a migalha `← Maestro 4 › Designer UX/UI`. Um agente
+  em terminal abre o terminal dele.
+- A última ação de cada agente fica guardada entre as aberturas do app, em `~/.orkester/ultimas-acoes.json`.
+- **+ Agente** abre a Nova conversa já neste time. **Ver no Kanban** abre a página Kanban, sem escolher tarefa.
+- **Onde moram os agentes**: o time mora onde o Maestro mora. Um Maestro só no chat abre os agentes também só no chat. Um
+  Maestro no Quadro põe os cartões no Quadro, ao lado dele. Um Claude que um Maestro em chat abre nasce sempre em
+  **terminal**, como antes.
+- **Escrever direto a um agente**: a barra diz "(o Maestro vê o que você mandar)". Sua mensagem aparece na conversa do
+  Maestro como **Você → Designer**. O Maestro recebe o aviso junto com a próxima mensagem ou pedido dele.
+
+### O que mudou na conversa
+
+- Sua mensagem é um balão à direita, com a hora. As respostas do Claude ficam à esquerda.
+- Cada rodada tem espaço em volta. Entre duas falas, o que o Claude fez (leituras, buscas, comandos, edições) continua
+  recolhido, como antes.
+- Um **plano** é um cartão com o título `☰ Plano pronto · N passos`, e **Ver o plano inteiro**. Não parece mais uma pergunta.
+- Os pedidos têm marcas próprias: um escudo para permissão, **?** para pergunta, **☰** para plano.
+- **Parar** é um quadrado vermelho enquanto o Claude trabalha. A seta de envio põe na fila a mensagem escrita durante a rodada.
+- Uma recusa fica na conversa como uma linha, com a sua nota se você escreveu uma.
+- O **cartão no Quadro**, quando está pequeno, mostra o nome em letra grande, o estado em palavra e a última fala, e
+  **Responder** quando espera você.
+- O histórico do terminal numa conversa em chat vira uma linha, `2 mensagens no terminal`, que abre com um clique.
 
 ### Histórico ao reabrir
 
-Ao reabrir o Orkester, a conversa aparece como estava. As rodadas feitas no **terminal** aparecem num trecho
+Ao reabrir o Orkester, a conversa aparece como você deixou. As rodadas feitas no **terminal** aparecem num trecho
 `── do terminal · 12 mensagens ──`, com só as falas e o nome das ferramentas. Se não der para ler o histórico do terminal,
 aparece `12 mensagens no terminal — abra em terminal para ver`, com o botão **Abrir em terminal**.
 
-Apagar o cartão apaga também essa cópia que o Orkester guarda. A conversa em si fica com o Claude, como antes.
-
-
-[//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
-
-| Cartão | Como cria | O que faz |
-|---|---|---|
-| **Post-it** | **N** e clique no vazio; menu do fundo; colar texto longo | Markdown simples: títulos `#`, listas `- `, tarefas `- [ ]` com caixa clicável. Clique duplo edita; Esc ou clique fora sai. Cada post-it é um arquivo `.md` em `~/.orkester/espacos/<id>/notas/`, legível fora do app |
-| **Texto** | **T** e clique no vazio; colar texto curto | Texto solto que cresce com o conteúdo. Menu: **Tamanho** (Pequeno, Médio, Grande, Enorme), **Letra monoespaçada**; a cor é a da letra. Vazio ao sair = apagado |
-| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" no explorador | Ícone pela extensão e o nome. Clique duplo abre no programa do sistema. Menu: **Abrir**, **Mostrar no Explorer** |
-| **Imagem** | colar um print (Ctrl+V) | Até 640×480 ao entrar. Fica em `~/.orkester/espacos/<id>/imagens/` |
-| **Árvore de pasta** | **Árvore de arquivos de uma pasta**; menu do fundo; explorador | A árvore da pasta, com **Atualizar**. Clique abre pastas; clique duplo abre o arquivo no programa do sistema |
-| **Portal** | **Portal: navegador no quadro**; menu do fundo; paleta | Um navegador dentro do cartão (veja abaixo) |
-| **Desenho** | **D** | Lápis, retângulo e seta; **E** apaga |
-| **Banda** | menu do fundo ou "Juntar numa banda…" | Um time (veja [Bandas](#bandas)) |
-| **Código** | sozinho, quando o agente grava; "Ver o código no quadro" | Veja [Visor de código](#visor-de-código-e-árvores-de-código) |
-
-### Portal (navegador no quadro)
-
-[//]: # "nos/PortalChrome.tsx:28-314, nos/Portal.tsx:57-128, nos/endereco.ts, main/navegador.ts:9"
-
-- Se o PC tem Chrome, o portal usa um Chrome do próprio app; senão, um navegador embutido de reserva.
-- Barra: **Voltar**, **Avançar**, **Recarregar**, o endereço (Enter navega; texto com espaço vira busca no Google),
-  **Abrir esta aba na janela do Chrome** (para entrar com passkey ou usar extensão; depois, **Trazer a página de
-  volta para o quadro**) e **Abrir no seu navegador de sempre**.
-- Sem estar selecionado, o cartão mostra "Clique para usar a página". Selecionado sozinho, mouse, roda e teclado vão
-  para a página (Ctrl+roda continua sendo zoom do quadro; Ctrl+A/C/X/V/Z/Y editam na página).
-- Diálogos do site viram janelas do app ("A página diz", "A página pergunta", "Sair da página?"); um pop-up do site
-  vira outro cartão de portal ao lado.
-- Os logins ficam num perfil próprio, separado do seu navegador (`~/.orkester/navegador`). Para apagar: Configurações
-  › Conexões, aba **Portais**, **Limpar login**.
+Apagar o cartão, ou a conversa, apaga também a cópia que o Orkester guarda. A conversa em si fica com o Claude, como antes.
 
 ## Cordas, bandas e partituras
 

@@ -1318,3 +1318,680 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------------------ 1.9.14 · polimento da conversa (crítica do Designer)
+ * Só tokens. Desenho: .contexto/tela/1914-desenho/a-conversa.html (tela A) e e-quadro-placa.html (tela E).
+ * Fica no fim do arquivo: vence os blocos de cima de mesma força sem mexer neles.
+ */
+
+/* G2 · ritmo: o seu balão compacto à direita, a resposta na largura toda, fio entre as rodadas */
+.chat-usuario {
+  align-self: flex-end;
+  max-width: 78%;
+  padding: 6px 12px 4px;
+  border-radius: 12px 12px 3px 12px;
+  background: color-mix(in srgb, var(--destaque) 13%, var(--painel-alto));
+  box-shadow: none;
+}
+
+.chat-usuario.recado {
+  align-self: stretch;
+  max-width: none;
+  border-radius: var(--raio-pequeno);
+  background: var(--painel-alto);
+  border: 1px dashed var(--borda);
+}
+
+.chat-hora {
+  display: block;
+  margin-top: 1px;
+  text-align: right;
+  color: var(--texto-suave);
+  font-size: 0.78em;
+}
+
+.chat-rodada + .chat-rodada {
+  margin-top: 3px;
+  padding-top: 11px;
+  border-top: 1px solid var(--borda-suave);
+}
+
+.chat-rodada.so-rejeicao {
+  margin-top: -4px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* M4 · a rejeição com nota é uma linha da tela, não um balão seu */
+.chat-rejeicao {
+  color: var(--texto-suave);
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+}
+
+/* G1 · o plano para aprovar: títulos do Markdown no tamanho do texto, caixa até meia conversa */
+.chat-plano-texto .md-corpo :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.7em 0 0.2em;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+}
+
+.chat-plano-texto .md-corpo > :first-child {
+  margin-top: 0;
+}
+
+/* G5 · um ícone por tipo de pedido: permissão = escudo âmbar; pergunta (?) e plano (☰) na cor de destaque */
+.chat-preso.tipo-pergunta,
+.chat-preso.tipo-plano {
+  border-color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 7%, var(--terminal-corpo));
+}
+
+.chat-ico-tipo {
+  color: var(--destaque-claro);
+  flex-shrink: 0;
+}
+
+.chat-preso-abrir {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 400;
+}
+
+.chat-preso-abrir + .chat-preso-fila {
+  margin-left: 8px;
+}
+
+.chat-opcao-outra {
+  width: 100%;
+}
+
+.chat-opcao-outra .chat-outra {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat-botoes .chat-aceitar-sempre {
+  margin-left: auto;
+}
+
+/* M2 · Parar: quadrado cheio vermelho + "Parar"; a seta vira "pôr na fila", no estilo secundário */
+.chat-enviar.parar {
+  border-color: color-mix(in srgb, var(--perigo) 55%, transparent);
+  background: color-mix(in srgb, var(--perigo) 10%, var(--painel));
+  color: var(--texto);
+}
+
+.chat-enviar.parar svg {
+  color: var(--perigo);
+}
+
+.chat-enviar.fila {
+  border: 1px solid var(--borda);
+  background: var(--painel);
+  color: var(--texto);
+}
+
+/* M3 · arquivos mudados leves: nome em mono normal, pasta em cinza, números à direita */
+.chat-mudados {
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  overflow: hidden;
+}
+
+.chat-mudados-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 10px;
+  border: 0;
+  background: var(--painel-alto);
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.chat-mudado {
+  padding: 3px 10px;
+  border-top: 1px solid var(--borda-suave);
+  border-radius: 0;
+}
+
+.chat-mudado-nome {
+  flex-shrink: 0;
+  max-width: 60%;
+  font-weight: 400;
+}
+
+.chat-mudado-pasta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto-suave);
+  font-family: var(--fonte-mono);
+  font-size: 0.85em;
+  text-align: left;
+}
+
+.chat-mm {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-family: var(--fonte-mono);
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+
+.chat-mm .mais {
+  color: var(--entrou);
+}
+
+.chat-mm .menos {
+  color: var(--saiu);
+}
+
+.chat-mudados .chat-diff {
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+/* M5 · o estado em palavra no cabeçalho do cartão */
+.chat-estado.com-palavra {
+  gap: 4px;
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--texto);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chat-estado.com-palavra.pergunta {
+  border-color: var(--atencao);
+}
+
+.chat-estado.com-palavra.pergunta svg {
+  color: var(--atencao);
+}
+
+/* L4 · livre é uma bolinha, não um ✓ */
+.chat-bolinha {
+  display: inline-block;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* M7 · o trecho do terminal numa linha só */
+.chat-divisor-terminal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.85em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-divisor-terminal:hover {
+  color: var(--texto);
+}
+
+.chat-divisor-terminal.aberto svg {
+  transform: rotate(90deg);
+}
+
+/* G4 · a placa lê de longe: nome 26 px com o ícone, tarefa 15, estado 20 com bolinha, última fala 16 (2 linhas) */
+.chat-placa {
+  gap: 7px;
+  padding: 16px 22px;
+  font-size: 15px;
+}
+
+.chat-placa.pergunta {
+  background: color-mix(in srgb, var(--atencao) 7%, var(--terminal-corpo));
+}
+
+.chat-placa-nome {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.chat-placa-nome span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-placa-titulo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto-suave);
+  font-size: 15px;
+}
+
+.chat-placa-estado {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.chat-placa-fala {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.chat-placa-responder {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 5px 18px;
+  border: 1px solid var(--destaque);
+  border-radius: var(--raio-pequeno);
+  background: var(--destaque);
+  color: var(--texto-sobre-destaque);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.no-terminal:has(.chat-placa.pergunta) {
+  border-color: var(--atencao);
+  box-shadow: 0 0 0 calc(2px / var(--zoom, 1)) var(--atencao), var(--sombra);
+}
+
+/* M6 · abaixo de 1100 px: cabeçalho em 2 linhas, lista de 232 px, o pedido não come a conversa */
+@media (max-width: 1100px) {
+  .chat-lateral {
+    width: 232px;
+  }
+
+  .chat-pagina-topo {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .chat-pagina .chat-preso .chat-diff,
+  .chat-pagina .chat-plano-texto {
+    max-height: 14em !important;
+  }
+}
+
+/* G1: o plano curto não ganha um buraco vazio; o longo rola na caixa (min 6em) e os botões ficam à vista */
+.chat-preso > .chat-plano > .chat-plano-texto {
+  flex: 0 1 auto;
+  min-height: 6em;
+}
+
+/* G4 (2ª): a letra da placa é em tamanho NA TELA. O cartão está escalado pelo zoom do quadro, então cada tamanho é
+ * px ÷ zoom (a 50%: nome 52 → 26 na tela), com teto em % da largura do cartão para não estourar a 33%. */
+.chat-placa {
+  --z: calc(1 / var(--zoom, 1));
+  container-type: inline-size;
+  gap: calc(10px * var(--z));
+  padding: calc(18px * var(--z)) calc(24px * var(--z));
+  font-size: min(calc(15px * var(--z)), 5cqw);
+}
+
+.chat-placa-nome {
+  gap: 0.4em;
+  font-size: min(calc(26px * var(--z)), 9cqw);
+}
+
+.chat-placa-titulo {
+  font-size: min(calc(15px * var(--z)), 5cqw);
+}
+
+.chat-placa-estado {
+  gap: 0.4em;
+  font-size: min(calc(20px * var(--z)), 7cqw);
+}
+
+.chat-placa-fala {
+  font-size: min(calc(16px * var(--z)), 5.4cqw);
+}
+
+.chat-placa-responder {
+  padding: 0.3em 1.1em;
+  border-radius: 0.3em;
+  font-size: min(calc(15px * var(--z)), 5.2cqw);
+}
+
+.chat-placa svg {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
+.chat-placa .chat-bolinha {
+  width: 0.55em !important;
+  height: 0.55em !important;
+}
+
+.chat-placa .chat-estado {
+  font-size: inherit;
+}
+
+/* 1.9.14 · painel do time (só tokens do app; vale claro e escuro) */
+.time-painel {
+  display: flex;
+  flex-direction: column;
+  width: 312px;
+  flex: none;
+  min-height: 0;
+  border-left: 1px solid var(--borda);
+  background: var(--painel);
+  color: var(--texto);
+  font-size: 0.9em;
+}
+@media (max-width: 1099px) {
+  .time-painel {
+    width: 272px;
+  }
+}
+.time-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 4px;
+}
+.time-parar,
+.time-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--painel-alto);
+  color: var(--texto);
+  font: inherit;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.time-parar:hover:not(:disabled),
+.time-botao:hover:not(:disabled) {
+  background: var(--hover);
+}
+.time-parar:disabled,
+.time-botao:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.time-parar:focus-visible,
+.time-botao:focus-visible,
+.time-abrir:focus-visible,
+.time-tarefa:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 1px;
+}
+.time-resumo {
+  margin: 0;
+  padding: 0 12px 8px;
+  color: var(--texto-suave);
+  border-bottom: 1px solid var(--borda-suave);
+}
+.time-vazio {
+  margin: 0;
+  padding: 12px;
+  color: var(--texto-suave);
+}
+.time-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.time-linha {
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--borda-suave);
+}
+.time-linha.espera {
+  border-left-color: var(--atencao);
+}
+.time-linha.marcada {
+  background: var(--lateral-ativo);
+}
+.time-linha.naoAbriu .time-abrir {
+  opacity: 0.65;
+}
+.time-abrir {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 8px 12px 4px 9px;
+  cursor: pointer;
+}
+.time-abrir:hover {
+  background: var(--hover);
+}
+.time-avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--painel-alto);
+  border: 1px solid var(--borda);
+  font-weight: 600;
+}
+.time-bolinha {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--painel);
+  background: var(--texto-suave);
+  color: var(--atencao);
+}
+.time-bolinha.livre {
+  background: var(--vivo);
+}
+.time-bolinha.pergunta {
+  background: var(--atencao);
+}
+.time-bolinha.trabalhando {
+  background: var(--painel);
+  border: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--destaque);
+}
+.time-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.time-nome-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.time-nome {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.time-selo {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-micro);
+  padding: 0 5px;
+  font-size: 0.85em;
+  color: var(--texto-suave);
+}
+.time-estado-linha,
+.time-acao {
+  color: var(--texto-suave);
+  font-size: 0.92em;
+}
+.time-estado.pergunta {
+  color: var(--atencao);
+  font-weight: 600;
+}
+.time-acao {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.time-tarefa {
+  display: block;
+  width: calc(100% - 12px - 9px - 34px);
+  margin: 0 12px 6px 43px;
+  border: 0;
+  background: transparent;
+  color: var(--destaque);
+  font: inherit;
+  font-size: 0.92em;
+  text-align: left;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.time-tarefa:hover {
+  text-decoration: underline;
+}
+.time-tarefa-numero {
+  font-family: var(--fonte-mono);
+}
+.time-rodape {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--borda);
+}
+
+/* G4 (3ª): a 33% o conteúdo tem de caber no cartão: tetos menores, espaços com teto e nada encolhe a zero */
+.chat-placa {
+  gap: min(calc(10px * var(--z)), 2.2cqw);
+  padding: min(calc(18px * var(--z)), 4cqw) min(calc(24px * var(--z)), 5cqw);
+  font-size: min(calc(15px * var(--z)), 4cqw);
+}
+
+.chat-placa > * {
+  flex-shrink: 0;
+}
+
+.chat-placa > .chat-placa-fala {
+  flex-shrink: 1;
+  min-height: 0;
+}
+
+.chat-placa-nome {
+  font-size: min(calc(26px * var(--z)), 7.5cqw);
+}
+
+.chat-placa-titulo {
+  font-size: min(calc(15px * var(--z)), 4cqw);
+}
+
+.chat-placa-estado {
+  font-size: min(calc(20px * var(--z)), 5.5cqw);
+}
+
+.chat-placa-fala {
+  font-size: min(calc(16px * var(--z)), 4.4cqw);
+}
+
+.chat-placa-responder {
+  font-size: min(calc(15px * var(--z)), 4.2cqw);
+}
+
+/* painel do time (revisão da tela C): título com ícone e total em cinza, resumo com bolinhas, tempo à direita, parar em perigo */
+.time-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.time-total {
+  color: var(--texto-suave);
+  font-weight: 500;
+}
+.time-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.time-conta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.time-ponto {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--texto-suave);
+}
+.time-ponto.livre {
+  background: var(--vivo);
+}
+.time-ponto.pergunta {
+  background: var(--atencao);
+}
+.time-ponto.trabalhando {
+  background: var(--destaque);
+}
+.time-nome-linha .time-tempo {
+  margin-left: auto;
+  flex: none;
+  color: var(--texto-suave);
+  font-size: 0.92em;
+  font-weight: 400;
+}
+.time-inicial {
+  color: var(--texto);
+}
+.time-avatar {
+  border-color: currentColor;
+}
+.time-parar:not(:disabled) {
+  border-color: color-mix(in srgb, var(--perigo) 55%, var(--borda));
+  color: var(--perigo);
+}

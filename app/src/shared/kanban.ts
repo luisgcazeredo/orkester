@@ -144,6 +144,8 @@ export interface AgenteDoKanban {
   fila?: number
   /** A função do cartão (1.9.10, D3): o seletor de fluxos lista as funções dos agentes abertos. */
   funcao?: string
+  /** 1.9.14: está numa conversa fora do quadro (só no Chat); o "Entregar a…" diz isso no rótulo. */
+  fora?: true
 }
 
 /**
@@ -151,10 +153,10 @@ export interface AgenteDoKanban {
  * "o agente com a função…" dos fluxos tira as opções dos agentes abertos.
  */
 export function agenteDoKanban(
-  s: { id: string; espec: { nome: string; agente: AgenteDoKanban['agente']; funcao?: string } },
+  s: { id: string; espec: { nome: string; agente: AgenteDoKanban['agente']; funcao?: string; fora?: true } },
   extra: Pick<AgenteDoKanban, 'situacao' | 'fila'> = {}
 ): AgenteDoKanban {
-  return { id: s.id, nome: s.espec.nome, agente: s.espec.agente, ...(s.espec.funcao ? { funcao: s.espec.funcao } : {}), ...extra }
+  return { id: s.id, nome: s.espec.nome, agente: s.espec.agente, ...(s.espec.funcao ? { funcao: s.espec.funcao } : {}), ...(s.espec.fora ? { fora: true as const } : {}), ...extra }
 }
 
 /** O coordenador vivo do espaço como a página o vê (cabeçalho da coluna `delegar`: livre, ocupado, fila). */

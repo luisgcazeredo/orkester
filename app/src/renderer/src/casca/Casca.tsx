@@ -1,4 +1,6 @@
 import { BookOpen, Bot, Clock, LayoutGrid, MessagesSquare, Settings, SquareKanban, Workflow } from 'lucide-react'
+import { usarResumoDoChat } from '../estado/conversas'
+import { PilulaDoChat } from '../paginas/chat/PilulaDoChat'
 import { lazy, Suspense } from 'react'
 import * as loja from '../estado/loja'
 import {
@@ -213,6 +215,7 @@ function PaginaQuadro() {
       <BarraFerramentas />
       <CantoSuperior />
       {temEspaco && <CantoInferior />}
+      {temEspaco && <PilulaDoChat />}
       {carregado && temEspaco && <BarraSelecao />}
       {erroAoSalvar && (
         <div className="pilula aviso-erro" title={erroAoSalvar}>
@@ -234,7 +237,7 @@ if (!temPagina('leitor')) registrarPagina({ id: 'leitor', titulo: 'Leitor de Mar
 if (!temPagina('rotinas')) registrarPagina({ id: 'rotinas', titulo: 'Rotinas', icone: Clock, nativa: true, Componente: PaginaRotinas })
 if (!temPagina('agentes')) registrarPagina({ id: 'agentes', titulo: 'Agentes', icone: Bot, nativa: true, Componente: PaginaAgentes })
 if (!temPagina('kanban')) registrarPagina({ id: 'kanban', titulo: 'Kanban', icone: SquareKanban, nativa: true, atalhos: atalhosDoKanban, Componente: PaginaKanban })
-if (!temPagina('chat')) registrarPagina({ id: 'chat', titulo: 'Chat', icone: MessagesSquare, nativa: true, Componente: PaginaChat })
+if (!temPagina('chat')) registrarPagina({ id: 'chat', titulo: 'Chat', icone: MessagesSquare, nativa: true, usarContagem: () => usarResumoDoChat().esperamTodas, Componente: PaginaChat })
 if (!temPagina('fluxos')) registrarPagina({ id: 'fluxos', titulo: 'Fluxos', icone: Workflow, nativa: true, aoReclicar: voltarParaAListaDeFluxos, Componente: PaginaFluxos })
 // Configurações (1.9.6): sem ícone na lista da barra, quem abre é a engrenagem do pé. Temas e Conexões moram dentro dela.
 if (!temPagina(PAGINA_CONFIGURACOES))

@@ -1,6 +1,7 @@
 import { type CorPostIt, type Funcao, type No, type PresetAgente } from '../../../shared/modelo'
 import { resolverModelo } from '../../../shared/modelos'
 import { caixaDoNo, lugarDoTerminalNovo, proximoZ, TAMANHO_DO_TERMINAL, type Caixa } from '../../../shared/quadro/geometria'
+import { nomesDosOutrosPlanos } from '../../../shared/quadro/agente'
 import { TOM_DO_POSTIT } from './coresDeDados'
 import { entregarPrimeiroPedido } from './espacos'
 import { definir, estado, mudarPlano, NADA, planoAtual, registrarHistorico } from './nucleo'
@@ -53,7 +54,8 @@ export function adicionarNo(novo: NovoNo, x: number, y: number, opcoes: { noCent
       // com função, o cartão nasce com o nome do papel (é assim que você e os agentes falam dele). O número
       // só entra quando o nome já está em uso — a mesma regra do `ork abrir`, para os dois caminhos baterem
       const comoChamar = novo.funcao?.nome ?? novo.preset.nome
-      const usados = new Set(plano.nos.flatMap((n) => (n.tipo === 'terminal' ? [n.nome.toLowerCase()] : [])))
+      // 1.9.14: o nome é único entre o quadro e as conversas só no Chat (`fora`) também
+      const usados = new Set([...plano.nos.flatMap((n) => (n.tipo === 'terminal' ? [n.nome.toLowerCase()] : [])), ...(estado.espaco ? nomesDosOutrosPlanos(estado.espaco, plano) : [])])
       let comoNomear = comoChamar
       for (let i = 2; usados.has(comoNomear.toLowerCase()); i++) comoNomear = `${comoChamar} ${i}`
       // modelo e esforço: a mesma regra do `ork abrir` (função, depois preset; cada campo sozinho). A função só vale

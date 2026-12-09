@@ -6,6 +6,7 @@ import '../arquivos/realce' // registra as línguas no highlight.js (o núcleo v
 import { irParaPagina } from '../casca/paginas'
 import { usarLoja } from '../estado/loja'
 import { pedirEIr } from '../paginas/leitor/pedido'
+import { horaCurta, recadoDoOrkester } from './linhaDoTempo'
 
 const realcar = (codigo: string, lingua: string): string => hljs.highlight(codigo, { language: lingua, ignoreIllegals: true }).value
 
@@ -44,20 +45,55 @@ export function TextoMd({ texto, classe, parcial }: { texto: string; classe?: st
 const LINHAS_DA_MENSAGEM = 8
 const LINHAS_DO_RECADO = 6
 
-/** A sua mensagem, ou o recado de outro agente (`de`). Passou do limite de linhas, dobra e mostra "ver tudo". */
-export function MensagemDoUsuario({ texto, de, primeira }: { texto: string; de?: string; primeira: boolean }) {
+/** G2: a sua mensagem, num balão compacto à direita com a hora embaixo; o recado de outro agente (`de`) fica na largura toda. Passou do limite de linhas, dobra e mostra "ver tudo". */
+/** Recado do Orkester (entrega, aviso): cartão compacto — título, uma linha de prévia e "ver tudo"; nunca o texto cru cortado. */
+function CartaoDeRecado({ titulo, corpo, de }: { titulo: string; corpo: string; de?: string }) {
+  const [aberto, setAberto] = useState(false)
+  const linhas = corpo.split('\n')
+  const previa = (linhas.find((l) => l.trim()) ?? '').trim()
+  return (
+    <div className="chat-recado-cartao" data-teste="chat-recado-cartao" data-aberto={aberto || undefined}>
+      <button className="chat-recado-topo" aria-expanded={aberto} onClick={() => setAberto((a) => !a)} title={de ? `Recado de ${de}` : undefined}>
+        <Mail size={11} aria-hidden />
+        <b>{titulo}</b>
+        {!aberto && <span className="chat-recado-previa">{previa.length > 90 ? `${previa.slice(0, 89).trimEnd()}…` : previa}</span>}
+        <span className="chat-recado-mais">{aberto ? 'recolher' : `ver tudo (${linhas.length} ${linhas.length === 1 ? 'linha' : 'linhas'})`}</span>
+      </button>
+      {aberto && <div className="chat-recado-corpo">{corpo}</div>}
+    </div>
+  )
+}
+
+/** Os avisos que foram junto com a sua mensagem ao Maestro: uma linha à parte, discreta (não é sua fala). */
+function LinhaDeAviso({ aviso }: { aviso: string }) {
+  return (
+    <div className="chat-aviso-linha" data-teste="chat-aviso-junto" title="O Orkester avisou o agente disto junto com a sua mensagem">
+      {aviso.split('\n').map((l, i) => (
+        <span key={i}>ⓘ {l}</span>
+      ))}
+    </div>
+  )
+}
+
+export function MensagemDoUsuario({ texto, de, para, aviso, hora }: { texto: string; de?: string; /** avisos tirados do texto */ aviso?: string; /** 1.9.14: você escreveu direto a este agente do time. */ para?: string; /** Hora da mensagem (ms); sem ela (histórico), não se mostra. */ hora?: number }) {
   const [aberta, setAberta] = useState(false)
+  const recado = de ? recadoDoOrkester(texto) : null
+  if (recado) return <CartaoDeRecado titulo={recado.titulo} corpo={recado.corpo} de={de} />
+  if (!texto.trim() && aviso) return <LinhaDeAviso aviso={aviso} />
   const limite = de ? LINHAS_DO_RECADO : LINHAS_DA_MENSAGEM
   const linhas = texto.split('\n').length
   const dobrar = linhas > limite && !aberta
   return (
+    <>
+    {aviso && <LinhaDeAviso aviso={aviso} />}
     <div className={`chat-usuario${de ? ' recado' : ''}`} data-teste={de ? 'chat-recado' : 'chat-usuario'}>
-      {de ? (
+      {para && (
+        <span className="chat-selo-recado" data-teste="chat-voce-para" title="Você escreveu direto a este agente; o Maestro vê">Você → {para}</span>
+      )}
+      {de && (
         <span className="chat-selo-recado" title="Recado de outro agente, entregue pela caixa de entrada">
           <Mail size={10} /> de {de}
         </span>
-      ) : (
-        primeira && <span className="chat-rotulo">Você</span>
       )}
       <div className={`chat-usuario-texto${dobrar ? ' dobrada' : ''}`} style={dobrar ? { maxHeight: `${limite * 1.5}em` } : undefined}>
         {texto}
@@ -67,6 +103,17 @@ export function MensagemDoUsuario({ texto, de, primeira }: { texto: string; de?:
           {aberta ? 'recolher' : `ver tudo (${linhas} linhas)`}
         </button>
       )}
+      {!de && hora !== undefined && <span className="chat-hora">{horaCurta(hora)}</span>}
+    </div>
+    </>
+  )
+}
+
+/** M4: a rejeição com nota aparece como uma linha da tela, não como se você tivesse escrito (a mensagem continua indo ao Claude). */
+export function LinhaDeRejeicao({ texto }: { texto: string }) {
+  return (
+    <div className="chat-rejeicao" data-teste="chat-rejeicao">
+      {texto}
     </div>
   )
 }

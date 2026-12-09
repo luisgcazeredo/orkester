@@ -1,6 +1,7 @@
 import { type Andar, type Espaco, type NoTerminal, type Plano } from '../../../shared/modelo'
 import { type EspecTerminal } from '../../../shared/api'
 import { cordasEfetivas } from '../../../shared/quadro/bandas'
+import { mapearPlanos, ondeDoPlano, planosComTerminais } from '../../../shared/planos'
 import { estado, mudarEspaco } from './nucleo'
 
 // ---------- terminais: os processos moram no processo principal ----------
@@ -9,19 +10,20 @@ import { estado, mudarEspaco } from './nucleo'
 export const fechadosPorAgente = new Set<string>()
 let firmaTerminais = ''
 /** O pedaço de assinatura de cada cartão, guardado pela identidade do objeto (ver sincronizarTerminais). */
-const assinaturas = new WeakMap<object, { pasta: string; texto: string }>()
+const assinaturas = new WeakMap<object, { pasta: string; fora: boolean; texto: string }>()
 
-function firmaDoCartao(n: { id: string; nome: string; agente: string; comando?: string; sessao?: string; criadoPor?: string; modelo?: string; esforco?: string; motor?: string; modoChat?: string }, pasta: string): string {
+function firmaDoCartao(n: { id: string; nome: string; agente: string; comando?: string; sessao?: string; criadoPor?: string; modelo?: string; esforco?: string; motor?: string; modoChat?: string; fechada?: true }, pasta: string, fora: boolean): string {
   const guardado = assinaturas.get(n)
-  if (guardado && guardado.pasta === pasta) return guardado.texto
-  const texto = [n.id, n.nome, n.agente, n.comando ?? '', pasta, n.sessao ?? '', n.criadoPor ?? '', n.modelo ?? '', n.esforco ?? '', n.motor ?? '', n.modoChat ?? ''].join('\u0001')
-  assinaturas.set(n, { pasta, texto })
+  if (guardado && guardado.pasta === pasta && guardado.fora === fora) return guardado.texto
+  // `fechada` e `fora` entram na firma: fechar/reabrir uma conversa tem que chegar ao principal (para o processo / retoma)
+  const texto = [n.id, n.nome, n.agente, n.comando ?? '', pasta, n.sessao ?? '', n.criadoPor ?? '', n.modelo ?? '', n.esforco ?? '', n.motor ?? '', n.modoChat ?? '', n.fechada ? 'f' : '', fora ? 'o' : ''].join('\u0001')
+  assinaturas.set(n, { pasta, fora, texto })
   return texto
 }
 
-/** Pasta onde os terminais de um plano abrem: a do andar (worktree) ou a do projeto. */
+/** Pasta onde os terminais de um plano abrem: a do andar (worktree) ou a do projeto (o térreo e o `fora` abrem na do espaço). */
 function pastaDe(espaco: Espaco, plano: Plano): string {
-  return (plano !== espaco && (plano as Andar).git?.pasta) || espaco.pasta
+  return (plano !== espaco && plano !== espaco.fora && (plano as Andar).git?.pasta) || espaco.pasta
 }
 
 /**
@@ -40,9 +42,11 @@ export function sincronizarTerminais(): void {
   // dentro da moldura entre si, e cada um com quem a banda está ligada). Assim o main segue com uma regra só
   // — corda é permissão — e não precisa saber o que é banda. Quando não há banda no plano, não custa nada.
   const efetivas = new Map<Plano, Array<[string, string]>>()
-  for (const plano of [e, ...e.andares]) {
+  // 1.9.14: térreo, andares E o `fora`: esquecer um plano aqui faz o principal encerrar os processos dele em 10 s
+  for (const plano of planosComTerminais(e)) {
     const pastaDoPlano = pastaDe(e, plano)
-    for (const n of plano.nos) if (n.tipo === 'terminal') partes.push(firmaDoCartao(n, n.pasta || pastaDoPlano))
+    const fora = ondeDoPlano(e, plano)?.tipo === 'fora'
+    for (const n of plano.nos) if (n.tipo === 'terminal') partes.push(firmaDoCartao(n, n.pasta || pastaDoPlano, fora))
     const lista = plano.nos.some((n) => n.tipo === 'banda')
       ? cordasEfetivas(plano)
       : plano.cordas.map((c) => [c.de, c.para] as [string, string])
@@ -56,11 +60,12 @@ export function sincronizarTerminais(): void {
   firmaTerminais = firma
   const especs: EspecTerminal[] = []
   const cordas: Array<[string, string]> = []
-  for (const plano of [e, ...e.andares]) {
+  for (const plano of planosComTerminais(e)) {
+    const fora = ondeDoPlano(e, plano)?.tipo === 'fora'
     for (const n of plano.nos) {
       if (n.tipo !== 'terminal') continue
-      const { id, nome, agente, comando, sessao, criadoPor, funcao, modelo, esforco, motor, modoChat } = n
-      especs.push({ id, nome, agente, comando, pasta: n.pasta || pastaDe(e, plano), sessao, criadoPor, funcao, modelo, esforco, motor, modoChat })
+      const { id, nome, agente, comando, sessao, criadoPor, funcao, modelo, esforco, motor, modoChat, fechada } = n
+      especs.push({ id, nome, agente, comando, pasta: n.pasta || pastaDe(e, plano), sessao, criadoPor, funcao, modelo, esforco, motor, modoChat, ...(fechada ? { fechada: true as const } : {}), ...(fora ? { fora: true as const } : {}) })
     }
     for (const par of efetivas.get(plano) ?? []) cordas.push(par)
   }
@@ -70,7 +75,7 @@ export function sincronizarTerminais(): void {
 export function mudarTerminal(id: string, mudar: (n: NoTerminal) => NoTerminal): void {
   const trocar = (p: Plano): Plano =>
     p.nos.some((n) => n.id === id) ? { ...p, nos: p.nos.map((n) => (n.id === id && n.tipo === 'terminal' ? mudar(n) : n)) } : p
-  mudarEspaco((e) => ({ ...e, ...trocar(e), andares: e.andares.map((a) => ({ ...a, ...trocar(a) })) }), false)
+  mudarEspaco((e) => mapearPlanos(e, (p) => trocar(p)), false)
 }
 
 /** O processo principal descobriu a conversa (Codex) de cartões: fica salva para retomar. */

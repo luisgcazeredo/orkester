@@ -7,6 +7,7 @@ import { irParaPagina } from '../../casca/paginas'
 import { abrirMenu, type ItemMenu } from '../../ui/MenuContexto'
 import { avisar, confirmar, perguntarTexto } from '../../ui/Perguntas'
 import type { FluxoQueUsa } from '../../../../shared/api'
+import { planosComTerminais } from '../../../../shared/planos'
 import { abrirFluxo } from '../fluxos/pedido'
 import { aoChegarPedidoDePagina, pegarPedidoDoKanban, type PedidoDoKanban } from '../abrir'
 import { acoesDoKanban } from './atalhos'
@@ -166,7 +167,7 @@ export function Kanban() {
   const funcoesGuardadas = usarLoja((e) => e.preferencias.funcoes)
   const funcaoDe = useMemo(() => {
     const mapa = new Map<string, string>()
-    for (const plano of espaco ? [espaco, ...espaco.andares] : []) for (const n of plano.nos) if (n.tipo === 'terminal' && n.funcao) mapa.set(n.id, n.funcao)
+    for (const plano of espaco ? planosComTerminais(espaco) : []) for (const n of plano.nos) if (n.tipo === 'terminal' && n.funcao) mapa.set(n.id, n.funcao)
     return (id: string): string | undefined => mapa.get(id)
   }, [espaco])
   const entrada = arquivo ? colunaDoPapel(arquivo, 'entrada') : undefined

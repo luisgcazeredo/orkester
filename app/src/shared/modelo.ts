@@ -126,6 +126,18 @@ export interface NoTerminal extends NoBase {
   motor?: MotorDoCartao
   /** 1.9.13: modo de permissão do chat deste cartão. Ausente = `MODO_INICIAL_DO_CHAT`. */
   modoChat?: ModoDePermissao
+  /**
+   * 1.9.14: título da conversa na página Chat (o lápis "Renomear" grava aqui). Ausente = o começo da 1ª mensagem do
+   * usuário (~40 letras, `tituloDaConversa` em shared/planos.ts); sem mensagem ainda = o `nome`. NÃO é o nome do
+   * agente: o `ork` continua chamando pelo `nome`.
+   */
+  titulo?: string
+  /**
+   * 1.9.14: "Fechar o agente" (seção Fechadas da página Chat): a janela continua mandando o cartão no `sincronizar`
+   * com `fechada` e o principal para o processo NA HORA, sem apagar o cache (sumir da lista apagaria, em 10 s).
+   * Reabrir = tirar a marca: renasce com `--resume`. Vale em qualquer plano; a página Chat é quem usa.
+   */
+  fechada?: true
   /** false: o usuário fechou o cartão de código deste agente, então ele não nasce mais sozinho. */
   codigoSozinho?: boolean
   /**
@@ -384,6 +396,12 @@ export interface Espaco extends Plano {
    * marca; a janela pergunta `Onde fica o seu projeto?`, e as duas respostas apagam a marca. Ausente = nada muda.
    */
   escolherPasta?: true
+  /**
+   * 1.9.14: conversas só no Chat — um plano escondido, nunca desenhado nem `andarAtivo`, fora do desfazer do quadro.
+   * Só `NoTerminal` em `nos`; `cordas` = as do time de quem está aqui (permissão do `ork`); câmera e desenhos vazios.
+   * Ausente = nenhuma (espaço antigo abre e salva igual). Quem percorre terminais usa `planosComTerminais` (shared/planos.ts).
+   */
+  fora?: Plano
 }
 
 interface ResumoAndar {

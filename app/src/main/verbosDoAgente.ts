@@ -5,6 +5,7 @@ import type { Esforco } from '../shared/modelos'
 import { MAX_FICHAS, lerFicha, type FichaDeCatalogo } from '../shared/catalogo'
 import type { PedidoNoQuadro } from '../shared/quadro/agente'
 import { recusaDaPassagem } from '../shared/quadro/transformacoes'
+import { comSecaoFora, recusaDeQuemEstaFora, secaoForaDoQuadro, type CartaoFora } from '../shared/quadro/fora'
 import { PASTA_DADOS, confirmarPastaDeRede, criarEspacoDoAgente, resumosDosEspacos } from './dados'
 import { arquivoAcompanhado } from './codigo'
 import { rodarGitDoAgente } from './verbosGit'
@@ -20,7 +21,7 @@ import { servicoDeFluxos } from './fluxos'
 import { rodarFluxo } from './fluxos/verbos'
 import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosModelos } from './modelos'
 import { verboPorNome, type NomeDeVerbo } from './verbos'
-import { cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, esperarSessao, sessaoPorId, sessoesCriadasPor, telaDe, type Sessao } from './terminais'
+import { cordasDoEspaco, encerrarAgora, fechadoDeProposito, marcarFechamento, escreverNoProcesso, esperarSessao, sessaoPorId, sessoesCriadasPor, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { esperar, janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { abertoDepoisDoPrazo, fecharPelaJanela, pedidoQuandoPronto, prontoDepoisDaPergunta, quemAbriuAgora, PRAZO_DA_PERGUNTA_DA_ABERTURA, type DepoisDoAbrir } from './respostaDaJanela'
 import { TEXTO_DO_PEDIDO_NO_CAMPO, linhaDaCaixa, textoDaLargada } from './caixa'
@@ -159,6 +160,17 @@ export function depsDoAuto(): DepsDoAuto {
 /** ` · chat` na linha de um cartão em modo chat (1.9.13); terminal não ganha marca (a saída de sempre não muda). */
 export const marcaDoMotor = (s: Sessao): string => (emModoChat(s.espec) ? ' · chat' : '')
 
+/** 1.9.14: o cartão está numa conversa fora do quadro (plano `fora`, só no Chat). */
+const marcaDeFora = (s: Sessao): string => (s.espec.fora ? ' · fora do quadro' : '')
+
+/** A seção "Fora do quadro" do `ork quadro` e do MCP `quadro`: as conversas do espaço que estão no plano `fora`. */
+export function foraDoQuadroDe(espacoId: string, euId?: string): string {
+  const fora: CartaoFora[] = sessoesDoEspaco(espacoId)
+    .filter((s) => s.espec.fora)
+    .map((s) => ({ id: s.id, nome: s.espec.nome, agente: s.espec.agente, motor: emModoChat(s.espec) ? 'chat' : undefined, funcao: s.espec.funcao }))
+  return secaoForaDoQuadro(fora, euId)
+}
+
 const linhaNaCaixa = (s: Sessao, antes: string): string => {
   const l = linhaDaCaixa(caixa.naCaixa(s.id), Date.now())
   return l ? `${antes}${l}` : ''
@@ -290,7 +302,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const linhas = await Promise.all(
       ligados.map(
         async (s) =>
-          `  "${s.espec.nome}" · ${s.espec.agente}${marcaDoMotor(s)}${s.espec.funcao ? ` · função ${s.espec.funcao}` : ''} · ${await situacao(s)} · ${textoDoContexto(await contextoRestante(s))}${
+          `  "${s.espec.nome}" · ${s.espec.agente}${marcaDoMotor(s)}${marcaDeFora(s)}${s.espec.funcao ? ` · função ${s.espec.funcao}` : ''} · ${await situacao(s)} · ${textoDoContexto(await contextoRestante(s))}${
             s.espec.criadoPor === eu.id ? ' · aberto por você' : ''
           }${linhaNaCaixa(s, '\n    ')}`
       )
@@ -298,7 +310,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const filhos = sessoesCriadasPor(eu.id).length
     return {
       saida: [
-        `Você é "${eu.espec.nome}" (${eu.espec.agente}${marcaDoMotor(eu)})${eu.espec.funcao ? ` · função ${eu.espec.funcao}` : ''} · pasta ${eu.espec.pasta} · ${textoDoContexto(await contextoRestante(eu))}`,
+        `Você é "${eu.espec.nome}" (${eu.espec.agente}${marcaDoMotor(eu)}${marcaDeFora(eu)})${eu.espec.funcao ? ` · função ${eu.espec.funcao}` : ''} · pasta ${eu.espec.pasta} · ${textoDoContexto(await contextoRestante(eu))}`,
         ...(linhaNaCaixa(eu, '') ? [`Sua ${linhaNaCaixa(eu, '')}`] : []),
         'Ligados a você:',
         ...(linhas.length ? linhas : ['  ninguém (o usuário liga cartões com uma corda; quem você abre continua acessível mesmo em outro espaço)']),
@@ -333,7 +345,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     {
       await abrirJanelaPronta(espaco.id)
       const r = await pedirAJanela(
-        { tipo: 'abrir', espacoId: espaco.id, criador: eu.id, agente: agente ?? undefined, preset, nome, pasta, funcao, modelo, esforco },
+        { tipo: 'abrir', espacoId: espaco.id, criador: eu.id, agente: agente ?? undefined, preset, nome, pasta, funcao, modelo, esforco, ...(opcoes.fora === true ? { fora: true } : {}) },
         {
           depois: (atrasada) =>
             void abertoDepoisDoPrazo(atrasada, depoisDoAbrir(eu, tarefa?.numero, texto)).catch((e) => console.error('[orkester] ork abrir depois do prazo:', e))
@@ -380,6 +392,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
         ? `Abri "${novo.espec.nome}" (${agente}), ligado a você.`
         : `Abri "${novo.espec.nome}" (${agente}) no espaço "${espaco.nome}"; você pode falar com ele porque o abriu.`) +
       textoDoModelo(novo.espec.modelo, novo.espec.esforco, avisoDoModelo) +
+      (novo.espec.fora ? ' Ele está numa conversa fora do quadro (só no Chat), sem lugar nem corda no quadro.' : '') +
       naTarefa
     if (!pedidoInicial) return { saida: `${aberto} Mande o primeiro pedido com: ork pedir "${novo.espec.nome}" "…"` }
     const comecouEsperar = Date.now()
@@ -438,7 +451,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const alvo = acharEntre(ligadosA(eu), pos[0])
     if (!texto.trim()) throw new Error('falta o pedido: ork pedir <nome> "texto" (ou --arquivo pedido.md)')
     const tarefa = tarefaPedida(eu, alvo.espacoId, alvo.espec.agente, opcoes.tarefa)
-    if (!alvo.processo) throw new Error(`"${alvo.espec.nome}" está encerrado`)
+    if (!alvo.processo && !alvo.dormente) throw new Error(`"${alvo.espec.nome}" está encerrado`)
     await recusarSeEmPergunta(alvo)
     // num agente, o pedido entra na fila dele; num shell rodando um comando, cairia no meio desse comando
     // (com texto do usuário na linha, o shell também parece ocupado: aí não é comando rodando, e o pedido
@@ -495,7 +508,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
       const nomes = possiveis.map((s) => `"${s.espec.nome}"`).join(', ') || 'ninguém'
       throw new Error(`não sei a quem entregar: ninguém te deu tarefa pelo ork e você não foi aberto por um agente. Use --para "Nome" (ao seu alcance: ${nomes})`)
     }
-    if (!destino.processo) throw new Error(`"${destino.espec.nome}" está encerrado; a entrega não tem para onde ir. Deixe-a num arquivo e diga o caminho na tela.`)
+    if (!destino.processo && !destino.dormente) throw new Error(`"${destino.espec.nome}" está encerrado; a entrega não tem para onde ir. Deixe-a num arquivo e diga o caminho na tela.`)
     // entregou: o app não precisa mais avisar ninguém que você parou
     if (caixa.pendenciaDe(eu.id)?.de === destino.id) caixa.fecharPendencia(eu.id)
     registrar(eu, destino, 'entregar', texto)
@@ -584,7 +597,18 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
    * Os sete verbos com que o agente mexe no quadro. Todos vão pelo mesmo recado, porque quem decide o que
    * acontece é a janela dona do espaço (e lá isso entra no desfazer do usuário).
    */
-  quadro: async ({ eu }) => mexerNoQuadro(eu, { acao: 'ler' }),
+  quadro: async ({ eu }) => {
+    // 1.9.14: quem está fora não tem lugar no quadro (o pedido de "seu cartão" falharia): lê como o usuário, sem o "você"
+    const lido = eu.espec.fora
+      ? await (async () => {
+          await abrirJanelaPronta(eu.espacoId)
+          const r = await pedirAJanela({ tipo: 'usuario', espacoId: eu.espacoId, acao: 'quadro' })
+          if (!r.ok) throw new Error(r.erro)
+          return { saida: r.texto ?? '' }
+        })()
+      : await mexerNoQuadro(eu, { acao: 'ler' })
+    return { ...lido, saida: comSecaoFora(lido.saida, foraDoQuadroDe(eu.espacoId, eu.id)) }
+  },
 
   // (1.9.8, O2) só leitura, na pasta do cartão; a lista fechada e as recusas são de verbosGit.ts
   git: async ({ eu, pos }) => ({ saida: await rodarGitDoAgente(eu.espec.pasta, pos) }),
@@ -898,6 +922,16 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
         : 'Vou fechar seu cartão.',
       sair: [...comAsMinhas, eu]
     }
+  }
+}
+
+/** Verbos que mexem no lugar do cartão ou no desenho do quadro: quem está numa conversa fora do quadro não tem onde aplicá-los. */
+const SO_PARA_QUEM_ESTA_NO_QUADRO = ['mover', 'arrumar', 'apagar', 'nome', 'ligar', 'desligar', 'anotar', 'juntar', 'banda', 'partitura', 'arvore'] as const
+for (const verbo of SO_PARA_QUEM_ESTA_NO_QUADRO) {
+  const original = HANDLERS[verbo]
+  HANDLERS[verbo] = async (ctx) => {
+    if (ctx.eu.espec.fora) throw new Error(recusaDeQuemEstaFora(verbo))
+    return original(ctx)
   }
 }
 

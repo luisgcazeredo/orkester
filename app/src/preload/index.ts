@@ -22,8 +22,10 @@ import {
   type ApiPortal,
   type ApiRotinas,
   type ApiPanorama,
+  type ApiTime,
   type AvisoDePausa,
   CANAIS_PANORAMA,
+  CANAIS_TIME,
   type AvisoRotina,
   type AvisoPortal,
   type AvisoJanelas,
@@ -55,6 +57,18 @@ const panorama: ApiPanorama = {
   agirNaRotina: (espacoId, id, acao) => ipcRenderer.invoke(CANAIS_PANORAMA.rotina, espacoId, id, acao),
   aoPausar: (ouvinte) => {
     ipcRenderer.on(CANAIS_PANORAMA.pausou, (_evento, aviso: AvisoDePausa) => ouvinte(aviso))
+  }
+}
+
+// 1.9.14 (D1): painel do time. Os handlers são de main/panorama.ts (frente D1).
+const time: ApiTime = {
+  ler: (raiz) => ipcRenderer.invoke(CANAIS_TIME.ler, raiz),
+  parar: (raiz, comRaiz) => ipcRenderer.invoke(CANAIS_TIME.parar, raiz, comRaiz),
+  escrever: (raiz, id, texto) => ipcRenderer.invoke(CANAIS_TIME.escrever, raiz, id, texto),
+  aoMudar: (ouvinte) => {
+    const f = (_evento: unknown, espacoId: string): void => ouvinte(espacoId)
+    ipcRenderer.on(CANAIS_TIME.mudou, f)
+    return () => ipcRenderer.removeListener(CANAIS_TIME.mudou, f)
   }
 }
 
@@ -310,6 +324,7 @@ const api: ApiOrkester = {
   janelas,
   rotinas,
   panorama,
+  time,
   portal,
   aoPedirFechar: (salvar) => {
     ipcRenderer.on(CANAIS_APP.vaiFechar, async () => {

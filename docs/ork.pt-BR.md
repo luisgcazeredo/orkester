@@ -78,6 +78,7 @@ Opções do `ork abrir`:
 --modelo M          o modelo (veja `ork modelos`); manda sobre a função
 --esforco E         o esforço (low … max; ultra só no Codex); manda sobre a função
 --tarefa N          põe o agente trabalhando na tarefa #N do kanban (só Claude ou Codex; com `shell` é recusado e nada abre)
+--fora              uma conversa fora do quadro (Claude em chat só; veja abaixo)
 --pedido "texto"    o primeiro pedido, já digitado
 --arquivo p.md      o primeiro pedido, lido de um arquivo
 --esperar           só volta quando ele terminar
@@ -85,6 +86,12 @@ Opções do `ork abrir`:
 ```
 
 `ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`. Um agente que roda na coluna Auto (veja a seção do Kanban) também aceita `ork entregar --duvida "pergunta"`, que leva a pergunta a você e deixa a tarefa onde está; fora do Auto é recusado.
+
+**Uma conversa fora do quadro (1.9.14).** `ork abrir --fora` abre uma conversa de Claude sem cartão e sem lugar no quadro: ela vive só na página Chat, e só o Claude tem chat. Quem está numa delas abre os filhos também fora, ligados a ela e em terminal. `ork quem` marca `· fora do quadro`, `ork quadro` lista em **Fora do quadro**, e os verbos de quadro (mover, arrumar, apagar, nome, ligar, anotar, banda, partitura, árvore) recusam e dizem isso. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` e `ork passar` funcionam como sempre.
+
+**Esperas longas no chat.** O comando de uma conversa em chat morre aos 120 s, e um `ork` que ainda espera a resposta morre junto. O agente continua, e a entrega dele ainda chega na sua caixa. No chat, use sempre `--sem-esperar`.
+
+**Dormente e fechada.** Um recado para uma conversa dormente (fora do quadro, sem processo rodando) a acorda. Um recado para uma fechada (veja [Chat](manual.pt-BR.md#chat)) é recusado: "a conversa está fechada; o usuário precisa reabrir".
 
 **O que o `ork abrir` diz quando o pedido fica no campo.** Um `--pedido` longo pode deixar o texto escrito no campo de
 entrada sem o Enter (um aviso na tela, por exemplo). Aí o `ork abrir` não cola de novo: responde que o pedido já está

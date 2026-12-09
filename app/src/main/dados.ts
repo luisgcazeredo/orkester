@@ -55,6 +55,7 @@ import { MAX_NOME_DA_PARTITURA, MAX_PARTITURAS, MAX_PECAS, MAX_TEXTO_DA_PECA } f
 import { MAX_ROTINAS, rotinaValida } from '../shared/rotinas'
 import { chaveDaRede, contarAntesDeTrocar, perguntarRedesDoEspaco, quemGravaATroca, recusaDaTroca, soltarCarregadoPor, trocarPastaNoEspaco } from '../shared/trocarPasta'
 import { avisar, avisarTodas, donoDe, esquecerEspaco, exigirDono } from './janelas'
+import { planosComTerminais } from '../shared/planos'
 import { aplicarRecusas, ordemDosSalvamentos, type RecusaDeCartao } from '../shared/cartoesRecusados'
 
 // Tudo do app mora numa pasta só, em JSON e markdown legíveis. O autoteste usa uma pasta temporária limpa.
@@ -148,9 +149,9 @@ function limparImagens(espaco: Espaco): void {
   }
 }
 
-/** Todos os planos do espaço: o térreo e cada andar. */
+/** Todos os planos do espaço: o térreo, cada andar e o `fora` (conversas só no Chat, 1.9.14). */
 function planos(espaco: Espaco): Plano[] {
-  return [espaco, ...espaco.andares]
+  return planosComTerminais(espaco)
 }
 
 function resumo(espaco: Espaco): ResumoEspaco {
@@ -510,7 +511,7 @@ export async function aguardarPerguntaDeRede(caminho: unknown): Promise<void> {
  */
 function perguntarRedesAoCarregar(remetente: WebContents, espaco: Espaco): void {
   const chaves = new Set<string>()
-  for (const planoDoEspaco of [espaco, ...espaco.andares]) {
+  for (const planoDoEspaco of planos(espaco)) {
     for (const no of planoDoEspaco.nos) {
       const c = no.tipo === 'pasta' ? no.caminho : no.tipo === 'terminal' ? no.pasta : undefined
       const m = pastaDeRede(c)
@@ -855,6 +856,11 @@ function planoValido(p: Plano): boolean {
   )
 }
 
+/** 1.9.14: o plano escondido `fora` (conversas só no Chat) é um plano válido que só guarda terminais. Ausente é válido. */
+function foraValido(f: Plano | undefined): boolean {
+  return f === undefined || (!!f && typeof f === 'object' && planoValido(f) && f.nos.every((n) => n.tipo === 'terminal'))
+}
+
 /** Andar com git só aponta para um worktree nosso (em ~/.orkester/andares/<espaço>) e para um ramo andar/. */
 function andarValido(a: Andar, espacoId: string): boolean {
   if (typeof a?.id !== 'string' || typeof a.nome !== 'string' || !planoValido(a)) return false
@@ -878,6 +884,7 @@ function validarParaSalvar(carregado: EspacoCarregado): EspacoCarregado {
     planoValido(espaco) &&
     Array.isArray(espaco.andares) &&
     espaco.andares.every((a) => andarValido(a, espaco.id)) &&
+    foraValido(espaco.fora) &&
     // cada andar com o seu ramo e a sua pasta: dois andares nunca apontam para o mesmo worktree
     new Set(espaco.andares.flatMap((a) => (a.git ? [a.git.ramo] : []))).size === espaco.andares.filter((a) => a.git).length &&
     new Set(espaco.andares.flatMap((a) => (a.git ? [resolve(a.git.pasta).toLowerCase()] : []))).size ===

@@ -125,9 +125,9 @@ const quemFala = (): QuemFala => {
 }
 
 /** Toda ferramenta passa por aqui: erro vira texto marcado, nunca derruba o servidor. */
-const rodar = async (comando: string, posicionais: string[] = [], opcoes: Record<string, OpcaoDeFerramenta> = {}) => {
+const rodar = async (comando: string, posicionais: string[] = [], opcoes: Record<string, OpcaoDeFerramenta> = {}, pedido = '') => {
   try {
-    return texto(await pedir(comando, posicionais, opcoes))
+    return texto(await pedir(comando, posicionais, opcoes, { tipo: 'usuario' }, pedido))
   } catch (e) {
     return falha(e)
   }
@@ -189,10 +189,12 @@ servidor.registerTool(
       modelo: z.string().optional().describe('Modelo (veja a ferramenta modelos), por exemplo "opus" ou "sonnet". Fora da lista abre com aviso.'),
       esforco: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional().describe('Esforço de raciocínio. O Claude vai de low a max; ultra é só do Codex.'),
       tarefa: z.number().int().min(1).optional().describe('Número de uma tarefa do kanban do espaço (o N de #N): o agente aberto entra trabalhando nela.'),
+      pedido: z.string().optional().describe('O primeiro pedido do agente: é digitado nele assim que fica pronto (depois do papel da função, se houver). Sem isto, o cartão abre sem pedido.'),
+      fora: z.boolean().optional().describe('true: abre uma conversa fora do quadro (só no Chat, sem lugar no quadro). Ela aparece em "Fora do quadro" na ferramenta quadro. Sem isto, o cartão nasce no quadro.'),
       espaco
     }
   },
-  ({ agente, funcao, preset, nome, pasta, modelo, esforco, tarefa, espaco: ondeEspaco }) =>
+  ({ agente, funcao, preset, nome, pasta, modelo, esforco, tarefa, fora, pedido, espaco: ondeEspaco }) =>
     rodar('abrir', agente ? [agente] : [], {
       ...(tarefa ? { tarefa: String(tarefa) } : {}),
       ...(funcao ? { funcao } : {}),
@@ -201,8 +203,9 @@ servidor.registerTool(
       ...(pasta ? { pasta } : {}),
       ...(modelo ? { modelo } : {}),
       ...(esforco ? { esforco } : {}),
+      ...(fora ? { fora: true } : {}),
       ...(ondeEspaco ? { espaco: ondeEspaco } : {})
-    })
+    }, pedido ?? '')
 )
 
 servidor.registerTool(

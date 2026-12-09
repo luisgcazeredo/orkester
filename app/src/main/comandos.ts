@@ -5,7 +5,7 @@ import type { ComandoDoMcp } from '../shared/chaves'
 import { donoDe } from './janelas'
 import { abrirCorreio } from './correio'
 import { registroDoEnvio } from './envio'
-import { esperarSessao, esquecerRascunho, sessaoPorId, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
+import { acordarSessao, esperarSessao, esquecerRascunho, sessaoPorId, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { PIPE, instalarComando, comandoDoMcp } from './instalarOrk'
 import { respostas, janelasProntas, esperar } from './quadroDoAgente'
 import { prontoDepoisDaPergunta, PRAZO_DA_PERGUNTA_DA_ABERTURA } from './respostaDaJanela'
@@ -76,7 +76,13 @@ export function registrarComandos(): void {
     primeiroPedidoDoCartao<Sessao>({
       id,
       texto,
-      acharSessao: (sid) => esperarSessao(sid, 5000),
+      // 1.9.14 (#381): conversa só no Chat guardada (dormente) nasce sem processo; acorda como o `chat:enviar` faz, senão
+      // `esperarSessao` (que exige processo) estourava e o pedido voltava `sem-sessao` calado
+      acharSessao: async (sid) => {
+        if (typeof sid === 'string' && sessaoPorId(sid)?.dormente) await acordarSessao(sid)
+        return esperarSessao(sid, 5000)
+      },
+      aoSemSessao: (sid) => console.warn(`[orkester] primeiro pedido de "${typeof sid === 'string' ? sid : '?'}" NÃO digitado: não há processo para o cartão (ou o pedido era vazio)`),
       // nunca digita no meio de um diálogo (pergunta de confiar na pasta, por exemplo)
       aguardarPronto: (s) => aguardarPronto(s, 90_000, () => false),
       // 1.9.9 (U-obs2): parado numa pergunta, o pedido fica guardado até ela ser respondida (até 10 min); não deu, o

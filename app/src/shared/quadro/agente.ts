@@ -17,7 +17,10 @@
  * A janela registra isso no desfazer: uma bagunça de agente volta inteira com um Ctrl+Z, ao contrário dos
  * outros pedidos do `ork` (abrir, fechar, passar), que são estado operacional e ficam fora do histórico.
  */
-import type { ArquivoDoVisor, Corda, Desenho, No, Plano } from '../modelo'
+import type { ArquivoDoVisor, Corda, Desenho, Espaco, No, Plano } from '../modelo'
+// Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { planosComTerminais } from '../planos.ts'
 type AcaoNoQuadro = 'ler' | 'ler-cartao' | 'apagar' | 'mover' | 'arrumar' | 'nome' | 'ligar' | 'desligar' | 'anotar' | 'juntar'
 
 export interface PedidoNoQuadro {
@@ -45,6 +48,15 @@ interface AmbienteDoQuadroDoAgente {
   agora: () => string
   /** O cartão está ao alcance de quem pediu? Vem de fora (bandas.ts) para a regra da corda ter uma fonte só. */
   alcanca: (plano: Plano, euId: string, no: No) => boolean
+  /** 1.9.14: nomes (minúsculos) dos terminais dos OUTROS planos do espaço (quadro e conversas só no Chat): nome único entre todos. */
+  nomesDeOutrosPlanos?: readonly string[]
+}
+
+/** Os nomes (minúsculos) dos terminais de todos os planos do espaço menos `plano`: o que o nome novo não pode repetir. */
+export function nomesDosOutrosPlanos(espaco: Espaco, plano: Plano): string[] {
+  return planosComTerminais(espaco)
+    .filter((p) => p !== plano)
+    .flatMap((p) => p.nos.flatMap((n) => (n.tipo === 'terminal' ? [n.nome.toLowerCase()] : [])))
 }
 
 export interface MudancaNoQuadro {
@@ -394,7 +406,7 @@ export function mexerNoQuadro(plano: Plano, pedido: PedidoNoQuadro, amb: Ambient
       return { erro: `"${alvo.nome}" não está ao seu alcance: você só renomeia quem abriu ou quem está ligado a você` }
     }
     const repetido = plano.nos.some((n) => n.tipo === 'terminal' && n.id !== alvo.id && n.nome.toLowerCase() === novo.toLowerCase())
-    if (repetido) return { erro: `já existe um cartão chamado "${novo}"` }
+    if (repetido || amb.nomesDeOutrosPlanos?.includes(novo.toLowerCase())) return { erro: `já existe um cartão chamado "${novo}"` }
     const antigo = alvo.nome
     return {
       plano: { ...plano, nos: plano.nos.map((n) => (n.id === alvo.id ? { ...n, nome: novo } : n)) },

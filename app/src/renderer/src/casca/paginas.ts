@@ -25,6 +25,8 @@ export interface Pagina {
   atalhos?: (e: KeyboardEvent) => void
   /** O clique no ícone da página que já está em tela (Fluxos: do editor, volta à lista). */
   aoReclicar?: () => void
+  /** 1.9.14: número no ícone da barra (o Chat: quantas conversas esperam você). Hook; 0 = sem número. */
+  usarContagem?: () => number
 }
 
 export const PAGINA_INICIAL = 'quadro'

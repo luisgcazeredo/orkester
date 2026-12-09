@@ -8,6 +8,9 @@ import type { Corda, Espaco, Funcao, No, NoCodigo, NoTerminal, Plano, PresetAgen
 import { caixaDoNo, lugarPerto, proximoZ, TAMANHO_DO_TERMINAL, tocam, type Caixa } from './geometria.ts'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { ehVisor, juntarNoVisor, tirarDoVisor } from './visor.ts'
+// 1.9.14: térreo, andares e o plano `fora` (conversas só no Chat) passam todos pelo helper único.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { comFora, mapearPlanos, mudarPlano, planosComTerminais } from '../planos.ts'
 
 type PedidoAbrir = Extract<PedidoDoAgente, { tipo: 'abrir' }>
 type PedidoFechar = Extract<PedidoDoAgente, { tipo: 'fechar' }>
@@ -29,16 +32,7 @@ interface ResultadoTransformacaoDoQuadro {
   resposta: RespostaAoAgente
 }
 
-const planosDe = (espaco: Espaco): Plano[] => [espaco, ...espaco.andares]
-
-function mudarPlano(espaco: Espaco, alvo: Plano, mudar: (plano: Plano) => Plano): Espaco {
-  const principal = alvo === espaco ? mudar(espaco) : espaco
-  return {
-    ...espaco,
-    ...principal,
-    andares: espaco.andares.map((andar) => (andar === alvo ? { ...andar, ...mudar(andar) } : andar))
-  }
-}
+const planosDe = (espaco: Espaco): Plano[] => planosComTerminais(espaco)
 
 /** Cria o cartão pedido, sem tocar no estado da janela nem em relógio ou aleatoriedade próprios. */
 /**
@@ -156,11 +150,21 @@ export function abrir(
   pedido: PedidoAbrir,
   ambiente: AmbienteTransformacoesDoQuadro
 ): ResultadoTransformacaoDoQuadro {
-  const planos = planosDe(espaco)
+  // 1.9.14: `fora` cria o plano escondido se ainda não existe. `trabalho` é o espaço de trabalho: `plano` é uma referência
+  // dentro dele, e `mudarPlano` compara por identidade.
+  const trabalho = pedido.fora ? comFora(espaco) : espaco
+  const planos = planosDe(trabalho)
   const planoDoCriador = planos.find((plano) => plano.nos.some((no) => no.id === pedido.criador))
   const criador = planoDoCriador?.nos.find((no) => no.id === pedido.criador)
+  // "O time mora onde o Maestro mora": quem está fora abre o filho fora, com corda; `fora` pedido também põe fora.
+  const criadorFora = !!planoDoCriador && !!trabalho.fora && planoDoCriador === trabalho.fora
   // Um criador de outro espaço não tem cartão aqui: o novo começa no andar ativo, sem corda.
-  const plano = planoDoCriador ?? espaco.andares.find((andar) => andar.id === espaco.andarAtivo) ?? espaco
+  const plano =
+    (pedido.fora || criadorFora) && trabalho.fora
+      ? trabalho.fora
+      : planoDoCriador ?? trabalho.andares.find((andar) => andar.id === trabalho.andarAtivo) ?? trabalho
+  // a corda só existe entre cartões do mesmo plano: quem está no quadro e abre fora fica ligado só por `criadoPor`
+  const mesmoPlano = !!criador && planoDoCriador === plano
 
   // função pedida pelo nome: ela dá o nome do cartão, a pasta, o primeiro pedido e o preset preferido
   const funcao = pedido.funcao
@@ -176,6 +180,10 @@ export function abrir(
   const escolhaDeModelo = escolherModelo(pedido, funcao, preset, ambiente.presets.length ? ambiente.presets : ambiente.presetsPadrao)
   if ('erro' in escolhaDeModelo) return { espaco, resposta: { ok: false, erro: escolhaDeModelo.erro } }
   const { modelo, esforco, aviso } = escolhaDeModelo
+  // motor: ausente = terminal (o filho de um Maestro em chat nasce em terminal, decisão de 09/12). Só o Claude tem chat.
+  if (pedido.motor === 'chat' && preset.agente !== 'claude') {
+    return { espaco, resposta: { ok: false, erro: 'só o Claude tem chat; este cartão nasceria em terminal' } }
+  }
   const nomes = new Set(planos.flatMap((atual) => atual.nos.flatMap((no) => (no.tipo === 'terminal' ? [no.nome.toLowerCase()] : []))))
   const base = pedido.nome || funcao?.nome || preset.nome
   let nome = base
@@ -183,7 +191,7 @@ export function abrir(
 
   const tamanho = { ...TAMANHO_DO_TERMINAL }
   let caixa: Caixa
-  if (criador) {
+  if (criador && mesmoPlano) {
     // o vão livre mais perto de quem abriu, em volta dele (ver `lugarPerto`)
     caixa = { ...lugarPerto(caixaDoNo(criador), tamanho, plano.nos.filter((no) => no.id !== criador.id).map(caixaDoNo)), ...tamanho }
   } else {
@@ -212,10 +220,11 @@ export function abrir(
     sessao: preset.agente === 'claude' ? ambiente.novoId() : undefined,
     // criador vazio é o usuário (um cliente MCP, pela chave): o cartão nasce sem dono, como os que ele
     // cria pela tela — e sem dono ninguém o herda nem o fecha por engano
-    criadoPor: pedido.criador || undefined
+    criadoPor: pedido.criador || undefined,
+    ...(pedido.motor === 'chat' ? { motor: 'chat' as const } : {})
   }
-  const corda: Corda | null = criador ? { id: ambiente.novoId(), de: criador.id, para: no.id, criadoEm: ambiente.agora() } : null
-  const proximo = mudarPlano(espaco, plano, (atual) => ({ ...atual, nos: [...atual.nos, no], cordas: corda ? [...atual.cordas, corda] : atual.cordas }))
+  const corda: Corda | null = criador && mesmoPlano ? { id: ambiente.novoId(), de: criador.id, para: no.id, criadoEm: ambiente.agora() } : null
+  const proximo = mudarPlano(trabalho, plano, (atual) => ({ ...atual, nos: [...atual.nos, no], cordas: corda ? [...atual.cordas, corda] : atual.cordas }))
   // sem função, a resposta não ganha campo nenhum a mais (há provas comparando o objeto inteiro)
   const comPrompt = funcao?.prompt ? { texto: funcao.prompt } : {}
   const comModelo = modelo !== undefined || esforco !== undefined ? { agente: preset.agente, ...(modelo !== undefined ? { modelo } : {}), ...(esforco !== undefined ? { esforco } : {}) } : {}
@@ -389,7 +398,7 @@ export function passar(
   }
 
   return {
-    espaco: { ...espaco, ...transformar(espaco), andares: espaco.andares.map((andar) => ({ ...andar, ...transformar(andar) })) },
+    espaco: mapearPlanos(espaco, (plano) => transformar(plano)),
     resposta: { ok: true }
   }
 }

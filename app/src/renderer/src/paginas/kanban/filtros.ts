@@ -167,6 +167,14 @@ export function coordenadorNaEntrega<T>(maestro: T | null | undefined, arquivo: 
   return maestro && colunaDoPapel(arquivo, 'delegar') ? maestro : null
 }
 
+/** 1.9.14: o agente está numa conversa só no Chat (plano `fora`); a lista do "Entregar a…" diz isso no rótulo. */
+export const ROTULO_FORA_DO_QUADRO = 'fora do quadro'
+
+/** `fora` vem do espec do cartão (`AgenteDoKanban.fora`, preenchido por `agenteDoKanban`). */
+interface ComMarcaDeFora {
+  fora?: boolean
+}
+
 /** Uma linha da lista do "Entregar a…". */
 export interface OpcaoDeEntrega {
   id: string
@@ -186,7 +194,7 @@ const SITUACAO_NA_ENTREGA: Record<string, string> = { livre: 'livre', trabalhand
  * numa pergunta) e pelo nome. `funcaoDe`: a função de cada cartão (o Quadro sabe; a leitura não traz).
  */
 export function opcoesDeEntrega(
-  agentes: readonly AgenteDoKanban[],
+  agentes: readonly (AgenteDoKanban & ComMarcaDeFora)[],
   coordenador: Pick<MaestroDaLeitura, 'id'> | null | undefined,
   jaRecebeu: string | undefined,
   funcaoDe: (id: string) => string | undefined = () => undefined
@@ -196,10 +204,10 @@ export function opcoesDeEntrega(
   const outros = vivos
     .filter((a) => a !== coord)
     .sort((a, b) => (ORDEM_DA_SITUACAO[a.situacao ?? ''] ?? 3) - (ORDEM_DA_SITUACAO[b.situacao ?? ''] ?? 3) || a.nome.localeCompare(b.nome, 'pt-BR'))
-  const linha = (a: AgenteDoKanban): OpcaoDeEntrega => {
+  const linha = (a: AgenteDoKanban & ComMarcaDeFora): OpcaoDeEntrega => {
     const funcao = funcaoDe(a.id)?.trim()
     const situacao = SITUACAO_NA_ENTREGA[a.situacao ?? '']
-    return { id: a.id, nome: a.nome, rotulo: [a.nome, funcao, situacao].filter(Boolean).join(' · '), coordenador: false }
+    return { id: a.id, nome: a.nome, rotulo: [a.nome, funcao, a.fora ? ROTULO_FORA_DO_QUADRO : '', situacao].filter(Boolean).join(' · '), coordenador: false }
   }
   return [...(coord ? [{ id: coord.id, nome: coord.nome, rotulo: `${coord.nome} · coordenador · distribui`, coordenador: true }] : []), ...outros.map(linha)]
 }
