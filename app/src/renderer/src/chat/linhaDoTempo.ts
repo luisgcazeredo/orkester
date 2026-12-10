@@ -2,6 +2,7 @@
 // processo principal manda (`EventoDoChat`) num modelo que a tela desenha, e tem as contas de texto da tela
 // (verbos das ações, resumo do grupo, linhas do diff). Desenho: `.contexto/1913-chat-design.md`.
 import type { EventoDoChat, ItemDoRetrato, ModoDePermissao, PedidoDePermissao, ResultadoDaRodada } from '../../../shared/chat'
+import type { ItemDoTime } from '../../../shared/linhaDoTime'
 
 // ---------- o modelo ----------
 
@@ -22,6 +23,8 @@ export interface Acao {
   pai?: string
   /** TodoWrite e afins: não entram no grupo (a faixa da lista cuida). */
   oculta?: boolean
+  /** 1.9.15: a hora REAL em que a ação aconteceu (ms), quando veio do retrato com hora. `inicio` continua sendo a de abrir a tela. */
+  quando?: number
 }
 
 /** Veio de rodada feita no terminal (lida do .jsonl do Claude): a tela agrupa em "── do terminal · N mensagens ──". */
@@ -29,6 +32,8 @@ interface DoTerminal {
   doTerminal?: true
   /** Veio do retrato ao ligar a conversa: o `em` é a hora em que a tela abriu, não a da mensagem (a hora não se mostra). */
   deRetrato?: true
+  /** 1.9.15: a hora REAL do evento (ms) que o retrato trouxe; só para pôr a linha do tempo do time na ordem (o `em` não muda). Ações guardam em `acao.quando`. */
+  quando?: number
 }
 
 export type Entrada = DoTerminal &
@@ -204,17 +209,35 @@ export function aplicarTodos(eventos: EventoDoChat[], agora: number): ModeloDaCo
 export function aplicarItens(itens: ItemDoRetrato[], agora: number): ModeloDaConversa {
   let m = MODELO_VAZIO
   let n = 0
+  let ultimaHora = 0
   for (const item of itens) {
     const antes = m.entradas.length
     // `em` próprio por item: a chave React de cada rodada (e a ordem) não se repete (L1)
     m = aplicar(m, item.evento, agora + n++)
     if (m.entradas.length > antes) {
+      // 1.9.15: a hora REAL do item (a do cache ou a da linha do .jsonl), sempre crescente. Sem ela a linha do tempo do time
+      // não sabe onde cada fala aconteceu e jogava todos os eventos para depois da última fala ao reabrir a conversa (F1b)
+      const real = typeof item.em === 'number' && Number.isFinite(item.em) && item.em > 0
+      // sem hora real (pedido aberto agora): "antes de tudo", como era; dizer isso aqui evita cair na hora de abrir a tela quando a ação perde a marca de retrato
+      const hora = real ? Math.max(item.em as number, ultimaHora + 1) : -Infinity
+      if (real) ultimaHora = hora
       const entradas = m.entradas.slice()
-      for (let i = antes; i < entradas.length; i++) entradas[i] = { ...entradas[i], deRetrato: true, ...(item.doTerminal ? { doTerminal: true } : {}) } as Entrada
+      for (let i = antes; i < entradas.length; i++) {
+        const base = { ...entradas[i], deRetrato: true, ...(item.doTerminal ? { doTerminal: true } : {}) } as Entrada
+        entradas[i] = base.tipo === 'acao' ? { ...base, acao: { ...base.acao, quando: hora } } : ({ ...base, quando: hora } as Entrada)
+      }
       m = { ...m, entradas }
     }
   }
   return m
+}
+
+/** A hora (ms) em que a entrada aconteceu, para pôr a linha do tempo do time na ordem. Do retrato sem hora real: "antes de tudo" (-∞). */
+export function horaDaEntrada(e: Entrada): number {
+  const q = e.tipo === 'acao' ? e.acao.quando : e.quando
+  if (q !== undefined) return q
+  if (e.deRetrato || e.doTerminal) return -Infinity
+  return e.tipo === 'acao' ? e.acao.inicio : e.em
 }
 
 // ---------- rodadas ----------
@@ -275,14 +298,14 @@ export interface Grupo {
 export type PedacoDaRodada = Extract<Entrada, { tipo: 'texto' | 'aviso' }> | Grupo
 
 /** Junta ações e pensamentos seguidos em grupos. Ação oculta (TodoWrite) some; pedido em espera não entra no grupo. */
-export function agrupar(corpo: Entrada[], ocultarId?: string): PedacoDaRodada[] {
+export function agrupar(corpo: Entrada[], ocultar?: string | readonly string[]): PedacoDaRodada[] {
   const saida: PedacoDaRodada[] = []
   for (const e of corpo) {
     if (e.tipo === 'texto' || e.tipo === 'aviso') {
       saida.push(e)
       continue
     }
-    if (e.tipo === 'acao' && (e.acao.oculta || e.acao.estado === 'espera' || e.acao.id === ocultarId)) continue
+    if (e.tipo === 'acao' && (e.acao.oculta || e.acao.estado === 'espera' || (typeof ocultar === 'string' ? e.acao.id === ocultar : !!ocultar?.includes(e.acao.id)))) continue
     if (e.tipo !== 'acao' && e.tipo !== 'pensamento') continue
     const ultimo = saida[saida.length - 1]
     if (ultimo && 'itens' in ultimo) ultimo.itens.push(e)
@@ -730,3 +753,252 @@ export const passosDoPlano = (plano: string): number => (plano.match(/^\s*(?:\d+
 
 /** Texto curto de um instante (HH:MM) para a hora sob o seu balão. */
 export const horaCurta = (ms: number): string => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+// ---------- 1.9.15 (F1): a linha do tempo do time na conversa de quem coordena ----------
+// Desenho: .contexto/1914-chat-critica.md §2.4. Os itens vêm de `time.linha` (shared/linhaDoTime.ts); aqui só a conta da tela.
+
+/** "Falas" esconde o trabalho (ler, buscar, rodar, editar); "Falas e ações" é a conversa de sempre (1.9.14). */
+export type FiltroDaConversa = 'falas' | 'falas-e-acoes'
+
+/** Junta uma leitura nova à que já se tem: sem repetir (pelo `id`), em ordem de hora. Sem mudança, devolve o MESMO array (a tela não refaz). */
+export function mesclarLinha(atual: readonly ItemDoTime[], novos: readonly ItemDoTime[]): readonly ItemDoTime[] {
+  if (novos.length === 0) return atual
+  const vistos = new Map(atual.map((i) => [i.id, i]))
+  let mudou = false
+  for (const n of novos) {
+    const antes = vistos.get(n.id)
+    // o mesmo item pode voltar com a decisão de aprovação que antes não tinha
+    if (!antes || antes.aprovacao !== n.aprovacao || antes.pedido !== n.pedido || antes.naConversaDaRaiz !== n.naConversaDaRaiz) {
+      vistos.set(n.id, n)
+      mudou = true
+    }
+  }
+  if (!mudou) return atual
+  return [...vistos.values()].sort((a, b) => a.em.localeCompare(b.em) || a.id.localeCompare(b.id))
+}
+
+/** A fala de um agente do time (recado, entrega, comentário), já pronta para desenhar. */
+export interface FalaDoTime {
+  tipo: 'fala'
+  item: ItemDoTime
+}
+
+/** Ações seguidas do mesmo autor e do mesmo verbo, numa linha só ("Criou #365 e #366"). */
+export interface LinhaDeAcoes {
+  tipo: 'acoes'
+  /** Chave estável (a do primeiro item). */
+  id: string
+  /** O autor, para a linha dizer quem fez (vazio = a própria raiz, que não precisa de nome). */
+  quem: string
+  verbo: string
+  /** "#365 Plano técnico", "Designer UX/UI"… um por item. */
+  alvos: string[]
+  /** O usuário decidiu (todos os itens do grupo têm o mesmo estado). */
+  aprovacao?: 'aprovada' | 'recusada'
+  /** #408: o que o usuário escreveu ao recusar ("Só um filho basta…"). Linha com nota nunca se junta a outra. */
+  nota?: string
+  /** C9: o tipo do agente que o pedido abriria (shell, claude, codex); vai só no title. */
+  agente?: string
+  /** A frase inteira (sem o selo da decisão), para título e leitor de tela. */
+  frase: string
+}
+
+export type PedacoDoTime = FalaDoTime | LinhaDeAcoes
+
+const SEM_PREFIXO_DO_KANBAN = /^(?:Criou|Moveu)\s+#\d+\s*/
+
+/** O verbo e o alvo de uma ação do registro. Comando que a tela não conhece: o próprio texto, sem verbo. */
+export function verboEAlvo(i: ItemDoTime): { verbo: string; alvo: string; nota?: string; agente?: string } {
+  const para = i.paraNome ?? ''
+  switch (i.comando) {
+    case 'aprovacao-aprovada':
+    case 'aprovacao-recusada': {
+      // o registro grava `verbo · o que era · nota` (portaoDaAprovacao.ts): tira o prefixo repetido ("abrir · abrir shell…") e as aspas
+      const partes = i.texto.split(' · ')
+      if (partes.length < 2) return { verbo: 'pediu', alvo: i.texto }
+      const nota = partes.slice(2).join(' · ').trim()
+      // C9: "abrir shell Filho-B" → "abrir Filho-B"; o tipo do agente (shell, claude, codex) vai ao title
+      const oQue = partes[1].replace(/"/g, '')
+      const comTipo = /^abrir (shell|claude|codex) (\S.*)$/.exec(oQue)
+      return { verbo: 'pediu para', alvo: comTipo ? `abrir ${comTipo[2]}` : oQue, ...(comTipo ? { agente: comTipo[1] } : {}), ...(nota ? { nota } : {}) }
+    }
+    case 'abrir': return { verbo: 'abriu', alvo: para || 'um agente' }
+    case 'fechar': return { verbo: 'fechou', alvo: para || i.texto || 'um agente' }
+    case 'kanban criar': return { verbo: 'criou', alvo: `#${i.tarefa ?? '?'} ${i.texto.replace(SEM_PREFIXO_DO_KANBAN, '')}`.trim() }
+    case 'kanban mover': return { verbo: 'moveu', alvo: `#${i.tarefa ?? '?'} ${i.texto.replace(SEM_PREFIXO_DO_KANBAN, '')}`.trim() }
+    case 'passar': return { verbo: 'passou o time para', alvo: para || 'o sucessor' }
+    case 'sair': return { verbo: 'saiu', alvo: '' }
+    case 'motor': return { verbo: 'trocou o motor de', alvo: `${para}${i.texto ? ` (${i.texto})` : ''}`.trim() || 'um agente' }
+    default: return { verbo: '', alvo: i.texto }
+  }
+}
+
+/** "A", "A e B", "A, B e C". */
+export const juntarComE = (itens: readonly string[]): string => (itens.length <= 1 ? itens[0] ?? '' : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`)
+
+/**
+ * A decisão avulsa (`aprovacao-aprovada`) é o mesmo fato que o "✓ você aprovou" da ação que ela liberou: some SÓ quando essa ação está
+ * na lista, e quem diz qual é a ação é o `pedido` (o leitor do main casa 1 a 1 e põe o id da decisão na ação). Sem ação com o mesmo
+ * `pedido` (fluxo ligar, "fechar" que não valeu mais, erro) a decisão fica: é o único rastro. A recusa fica sempre.
+ */
+function decisaoRepetida(i: ItemDoTime, todos: readonly ItemDoTime[]): boolean {
+  if (i.comando !== 'aprovacao-aprovada' || !i.pedido) return false
+  return todos.some((o) => o !== i && o.tipo === 'acao' && o.aprovacao === 'aprovada' && o.comando !== 'aprovacao-aprovada' && o.pedido === i.pedido)
+}
+
+function fraseDe(l: Pick<LinhaDeAcoes, 'quem' | 'verbo' | 'alvos'>): string {
+  const corpo = l.verbo ? `${l.verbo} ${juntarComE(l.alvos.filter(Boolean))}`.trim() : juntarComE(l.alvos)
+  return l.quem ? `${l.quem} ${corpo}` : corpo.charAt(0).toUpperCase() + corpo.slice(1)
+}
+
+/**
+ * Do que veio de `time.linha` ao que a conversa da raiz desenha: tira o que já está nela como mensagem (`naConversaDaRaiz`),
+ * junta ações seguidas iguais. Ordem de hora; quem fez a ação aparece só se não é a raiz.
+ */
+export function pedacosDoTime(itens: readonly ItemDoTime[], raiz: string, cortes: readonly number[] = []): PedacoDoTime[] {
+  const saida: PedacoDoTime[] = []
+  // hora da última ação que entrou numa linha: uma fala da conversa (corte) entre ela e a próxima separa as duas, "na ordem em que aconteceu"
+  let horaDoUltimo = -Infinity
+  for (const i of itens) {
+    if (i.naConversaDaRaiz) continue
+    if (i.tipo !== 'acao') {
+      saida.push({ tipo: 'fala', item: i })
+      continue
+    }
+    if (decisaoRepetida(i, itens)) continue
+    const { verbo, alvo, nota, agente } = verboEAlvo(i)
+    const quem = i.deId === raiz ? '' : i.deNome
+    // a recusa avulsa não é "ação": o texto dela é o pedido que o usuário recusou
+    const aprovacao = i.comando === 'aprovacao-recusada' ? ('recusada' as const) : i.comando === 'aprovacao-aprovada' ? ('aprovada' as const) : i.aprovacao
+    const ultimo = saida[saida.length - 1]
+    const hora = Date.parse(i.em)
+    const falaNoMeio = cortes.some((c) => c > horaDoUltimo && c <= hora)
+    horaDoUltimo = hora
+    // um pedido que o usuário decidiu ("Pediu para …") é uma linha por pedido: cada um tem a sua decisão e a sua nota
+    if (!falaNoMeio && ultimo?.tipo === 'acoes' && verbo && verbo !== 'pediu para' && ultimo.verbo === verbo && ultimo.quem === quem && ultimo.aprovacao === aprovacao && i.comando !== 'sair') {
+      ultimo.alvos.push(alvo)
+      ultimo.frase = fraseDe(ultimo)
+      continue
+    }
+    const nova: LinhaDeAcoes = { tipo: 'acoes', id: i.id, quem, verbo, alvos: [alvo], ...(aprovacao ? { aprovacao } : {}), ...(nota ? { nota } : {}), ...(agente ? { agente } : {}), frase: '' }
+    nova.frase = fraseDe(nova)
+    saida.push(nova)
+  }
+  return saida
+}
+
+/** Onde a rodada começa (ms): a sua mensagem, ou a primeira coisa dela. Retrato e terminal não têm hora de verdade: começam "antes de tudo". */
+export function inicioDaRodada(r: Rodada): number {
+  const primeira = r.usuario ?? r.corpo[0] ?? r.fim
+  if (!primeira) return -Infinity
+  return horaDaEntrada(primeira)
+}
+
+/** As horas (ms) em que a conversa falou (você ou o agente): a linha do tempo não junta ações de um lado e do outro de uma fala. */
+export function horasDasFalas(rodadas: readonly Rodada[]): number[] {
+  const horas: number[] = []
+  for (const r of rodadas) {
+    if (r.usuario) horas.push(horaDaEntrada(r.usuario))
+    for (const e of r.corpo) if (e.tipo === 'texto') horas.push(horaDaEntrada(e))
+  }
+  return horas.filter(Number.isFinite)
+}
+
+/** Pedaços do time que aconteceram DENTRO de uma rodada: `antesDe` é o índice da entrada do corpo diante da qual eles vêm. */
+export interface TimeDentroDaRodada {
+  antesDe: number
+  pedacos: PedacoDoTime[]
+}
+
+/**
+ * Reparte os pedaços do time na ordem em que aconteceram (F1):
+ * - `antes`: antes da primeira rodada;
+ * - `dentro[i]`: dentro da rodada `i`, cada pedaço diante da primeira entrada do corpo que veio DEPOIS dele (a hora manda: o
+ *   "Pediu/Abriu" que aconteceu antes da resposta fica antes dela); `undefined` quando a rodada não tem nenhum;
+ * - `depois[i]`: depois da última entrada da rodada `i` e antes de começar a seguinte.
+ * Sem rodadas, tudo vai em `antes`.
+ */
+export function repartirPorRodada(
+  pedacos: readonly PedacoDoTime[],
+  itens: readonly ItemDoTime[],
+  rodadas: readonly Rodada[]
+): { antes: PedacoDoTime[]; dentro: Array<TimeDentroDaRodada[] | undefined>; depois: PedacoDoTime[][] } {
+  const emDe = new Map<string, number>(itens.map((i) => [i.id, Date.parse(i.em)]))
+  const inicios: number[] = []
+  let maior = -Infinity
+  for (const r of rodadas) inicios.push((maior = Math.max(maior, inicioDaRodada(r))))
+  // a hora de cada entrada do corpo, sempre crescente dentro da rodada (um texto longo chega pronto, depois da ação que veio com ele)
+  const horasDoCorpo = rodadas.map((r) => {
+    let m = -Infinity
+    return r.corpo.map((e) => (m = Math.max(m, horaDaEntrada(e))))
+  })
+  const antes: PedacoDoTime[] = []
+  const dentro: Array<TimeDentroDaRodada[] | undefined> = rodadas.map(() => undefined)
+  const depois: PedacoDoTime[][] = rodadas.map(() => [])
+  for (const p of pedacos) {
+    const t = emDe.get(p.tipo === 'fala' ? p.item.id : p.id) ?? 0
+    let k = -1
+    for (let i = 0; i < inicios.length; i++) if (inicios[i] <= t) k = i
+    if (k < 0) {
+      antes.push(p)
+      continue
+    }
+    const horas = horasDoCorpo[k]
+    const j = horas.findIndex((h) => h > t)
+    if (j < 0) {
+      depois[k].push(p)
+      continue
+    }
+    const lista = (dentro[k] ??= [])
+    const ultimo = lista[lista.length - 1]
+    if (ultimo && ultimo.antesDe === j) ultimo.pedacos.push(p)
+    else lista.push({ antesDe: j, pedacos: [p] })
+  }
+  return { antes, dentro, depois }
+}
+
+/** Quantas linhas de texto o recado/entrega mostra dobrado (o desenho: 3). */
+export const LINHAS_DO_RECADO_DOBRADO = 3
+
+/** Quem lê a linha do tempo do time: só a página Chat, em conversa em chat que não é a de um agente do time. Cartão do Quadro e terminal não pagam nada. */
+export const leLinhaDoTime = (variante: 'cartao' | 'pagina', ehAgenteDoTime: boolean, motor: string | undefined): boolean => variante === 'pagina' && !ehAgenteDoTime && motor === 'chat'
+
+/** O filtro "Falas" só vale em conversa com time; sem time o trabalho aparece como na 1.9.14. */
+export const semTrabalhoNoFiltro = (temTime: boolean, filtro: FiltroDaConversa): boolean => temTime && filtro === 'falas'
+
+/** O código sendo escrito agora (AoVivo) é trabalho (editar/rodar): com "Falas" fica fora, como os grupos de ações. */
+export const mostraAoVivo = (semTrabalho: boolean, haAoVivo: boolean): boolean => haAoVivo && !semTrabalho
+
+/** "Trabalhando…" aparece quando ocupado, sem pedido preso e sem o código ao vivo na tela (com "Falas" ele está escondido, então o indicador toma o lugar). */
+export const mostraAtividade = (ocupado: boolean, haAoVivo: boolean, semTrabalho: boolean, pendentes: number): boolean => ocupado && !mostraAoVivo(semTrabalho, haAoVivo) && pendentes === 0
+
+// ---------- 1.9.15 (#408): linha do tempo mais limpa ----------
+
+/** Quantas letras cabem num recado de uma linha só (acima disto: corta com "…" e ganha o ▸ que abre o texto inteiro). */
+export const LETRAS_DO_RECADO_EM_LINHA = 90
+
+/** U5: o recado que cabe numa linha mostra o texto todo; o que não cabe mostra a 1ª linha cortada e deixa o resto atrás do ▸. */
+export function recadoEmUmaLinha(texto: string): { primeira: string; longo: boolean } {
+  const limpo = texto.trim()
+  const primeira = limpo.split('\n')[0].trim()
+  const maisLinhas = limpo.includes('\n')
+  const cortada = primeira.length > LETRAS_DO_RECADO_EM_LINHA
+  return { primeira: cortada ? `${primeira.slice(0, LETRAS_DO_RECADO_EM_LINHA - 1).trimEnd()}…` : primeira, longo: maisLinhas || cortada }
+}
+
+/** O comando é uma chamada do `ork` (começo da linha ou depois de ; & | ( ou espaço), não um `npm test` qualquer. */
+const CHAMA_O_ORK = /(?:^|[\s;&|(])ork(?:\.(?:cmd|exe|ps1))?\s+\S/i
+
+/** E8: as ações em andamento que são o próprio agente chamando o Orkester (`ork …` no Bash/PowerShell, ou `mcp__orkester…`): é o pedido parado esperando o "aprovar". Outro comando rodando (`npm test`) continua na tela. */
+export function idsDoQueEspera(corpo: readonly Entrada[]): string[] {
+  const ids: string[] = []
+  for (const e of corpo) {
+    if (e.tipo !== 'acao' || e.acao.estado !== 'rodando') continue
+    const ork = e.acao.nome.startsWith('mcp__orkester') || (tipoDe(e.acao.nome) === 'rodou' && CHAMA_O_ORK.test(texto(e.acao.entrada.command)))
+    if (ork) ids.push(e.acao.id)
+  }
+  return ids
+}
+
+/** E8: a única linha da rodada enquanto o pedido está preso ("Esperando você aprovar: abrir Filho-A"); sem cronômetro. */
+export const textoDoQueEspera = (oque: string, mais: number): string => `Esperando você aprovar: ${oque}${mais > 0 ? ` (+${mais})` : ''}`

@@ -65,7 +65,7 @@ still the permission.
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | reads git in your own folder, through the app; nothing that writes. See [Reading git](#reading-git) |
 | `ork limpar <name>` | clears the session's context (`/clear` on Claude, `/new` on Codex). **On a chat card it is refused**: switch to terminal with `ork motor`, clear, and switch back |
 | `ork fechar <name>` | closes a session **you** opened; what it opened is handed to you |
-| `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's coordinator instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
+| `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, the code trees and the Pede aprovação key, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's coordinator instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
 | `ork sair` | closes your own card; with `--com-as-minhas`, takes the tree you opened with it |
 | `ork motor <name> [chat|terminal] [--quando terminar|interromper]` | switches a Claude card **you** opened between chat (no screen) and terminal, with the same conversation. Idle: switches at once. Busy: armed, switches when it finishes; with `--quando interromper`, stops the turn and switches. Without the engine, it says the current one. Never your own card; a card you did not open is switched only by the user (from the window or MCP) |
 
@@ -90,6 +90,22 @@ Options for `ork abrir`:
 `ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`. An agent that runs in the Auto column (see the kanban section) also takes `ork entregar --duvida "question"`, which puts the question to the user and leaves the task where it is; outside the Auto it is refused.
 
 **A conversation outside the canvas (1.9.14).** `ork abrir --fora` opens a Claude conversation with no card and no place on the canvas: it lives only on the Chat page, and only Claude has chat. Whoever is in one of them opens its children outside too, linked to it and in terminal. `ork quem` marks them `· fora do quadro`, `ork quadro` lists them under **Fora do quadro**, and the canvas verbs (move, arrange, delete, name, link, annotate, band, score, tree) refuse them and say so. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` and `ork passar` work as usual.
+
+**Ask for approval first (1.9.15).** If the approving conversation (the root) has the **Pede aprovação** key on, these verbs
+wait for the user's decision: `ork abrir` (and `ork trocar`, `ork partitura usar`); `ork fechar` (and `ork sair
+--com-as-minhas` with live agents still open, which becomes a close); `ork kanban criar` and `ork kanban mover`; `ork fluxo
+ligar` and `ork fluxo rodar` (once per version of the agent's flow). **They do not ask:** `ork pedir`, `ork entregar`,
+`ork modelo`, `ork quem`, `ork ver`, `ork kanban comentar`, `ork fluxo ver`. `ork kanban auto rodar` asks only through the
+user's key in MCP; an agent's `ork` gets the command's own refusal.
+
+- While the user has not decided, the command returns `O usuário pediu para aprovar isto antes. O pedido está com ele;
+  quando decidir, a resposta chega na sua caixa. Não repita o comando.` (the text is in Portuguese, as the app prints it).
+  The action runs **once** if he approves; if he refuses, the answer is `O usuário recusou.` (with the note, if any). The
+  `ork` waits 100 s.
+- One held request per conversation: an identical second one reuses the existing one, and a different one answers "later"
+  at once (up to 20 held). With no decision in 30 min it expires, and whoever asked gets the notice in the inbox.
+- When the approving conversation is not in chat (terminal, Codex or shell), the request shows as a window notice, with
+  Aprovar and Recusar. Only the user decides: an `ork` cannot approve.
 
 **Long waits in chat.** A chat conversation's command stops after 120 s, and an `ork` still waiting for an answer dies with it. The agent stays, and its delivery still comes to your inbox. In a chat, always use `--sem-esperar`.
 

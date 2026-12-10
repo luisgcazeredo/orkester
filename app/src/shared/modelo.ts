@@ -138,6 +138,12 @@ export interface NoTerminal extends NoBase {
    * Reabrir = tirar a marca: renasce com `--resume`. Vale em qualquer plano; a página Chat é quem usa.
    */
   fechada?: true
+  /**
+   * 1.9.15: "Como o Maestro age" no painel do time: `pede` = "Pede aprovação" (abrir/fechar agente, criar/mover tarefa
+   * esperam o usuário); ausente = "Sozinho, você vê". Vale para este cartão e os descendentes, na hora (portão no
+   * principal). Conversa nova pega o padrão de Configurações › Chat. Generalista: qualquer cartão, não só o Maestro.
+   */
+  aprovacao?: 'pede'
   /** false: o usuário fechou o cartão de código deste agente, então ele não nasce mais sozinho. */
   codigoSozinho?: boolean
   /**

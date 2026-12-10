@@ -9,15 +9,33 @@ import { PIPE } from './instalarOrk'
 import { fecharCartoesDepoisDaResposta } from './espera'
 import { desfazerConversaoDoGitBash, HANDLERS, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
 import { executarComoUsuario } from './verbosDoUsuario'
+import { portaoDaAprovacao } from './aprovacao'
+import type { ViaDoPedido } from '../shared/aprovacao'
 
-/** O main normaliza, valida pelo registro e entrega ao handler declarado. Verbo desconhecido morre na validação. */
-async function executar(eu: Sessao, pedido: Pedido, cancelado: () => boolean): Promise<ResultadoDoComando> {
+/**
+ * O main normaliza, valida pelo registro e entrega ao handler declarado. Verbo desconhecido morre na validação.
+ * 1.9.15 (E-back): antes do handler, o portão de "Pede aprovação" (main/aprovacao.ts). `via`: `mcp` quando o pedido com
+ * crachá veio do servidor MCP (ele marca `origem` = o próprio crachá; o `ork` nunca manda `origem`), que desiste em 30 s.
+ */
+async function executar(eu: Sessao, pedido: Pedido, cancelado: () => boolean, via: ViaDoPedido = 'ork'): Promise<ResultadoDoComando> {
   const comandoInformado = typeof pedido.comando === 'string' ? pedido.comando : 'ajuda'
   const posicionais = Array.isArray(pedido.posicionais) ? pedido.posicionais.filter((p): p is string => typeof p === 'string') : []
   const opcoesRecebidas = typeof pedido.opcoes === 'object' && pedido.opcoes !== null ? (pedido.opcoes as Record<string, unknown>) : {}
   const chamada = validarChamada(comandoInformado, posicionais, opcoesRecebidas)
   const texto = desfazerConversaoDoGitBash(typeof pedido.texto === 'string' ? pedido.texto : '')
-  return HANDLERS[chamada.verbo.nome as NomeDeVerbo]({ eu, pos: chamada.posicionais, opcoes: chamada.opcoes, texto, cancelado })
+  const rodar = (c: () => boolean): Promise<ResultadoDoComando> =>
+    HANDLERS[chamada.verbo.nome as NomeDeVerbo]({ eu, pos: chamada.posicionais, opcoes: chamada.opcoes, texto, cancelado: c })
+  // aprovado depois do prazo (ou da queda do `ork`): roda sem o `ork`, e o resultado vai à caixa de quem pediu
+  // `ork sair --com-as-minhas` aprovado tarde: sem o `ork` para responder, os cartões fecham daqui (como o `atender` faria)
+  const depois = async (): Promise<ResultadoDoComando> => {
+    const r = await rodar(() => false)
+    if (r.sair?.length) setTimeout(() => void fecharCartoesDepoisDaResposta(r.sair!), 120)
+    return r
+  }
+  const fim = await portaoDaAprovacao(eu, { verbo: chamada.verbo.nome, posicionais: chamada.posicionais, opcoes: chamada.opcoes, texto, via }, cancelado, depois)
+  if (fim.tipo === 'recusar') throw new Error(fim.texto)
+  if (fim.tipo === 'depois') return { saida: fim.saida }
+  return rodar(cancelado)
 }
 
 /**
@@ -36,12 +54,13 @@ export async function responderAoPedido(
     if (pedido.chave !== undefined) {
       const chave = usuarioPorChave(pedido.chave)
       if (!chave) throw new Error('chave inválida ou revogada; gere outra no Orkester, em Configurações › Conexões › Chaves')
-      const resultado = await executarComoUsuario(chave, pedido)
+      const resultado = await executarComoUsuario(chave, pedido, fechado)
       return { resposta: { ok: true, saida: resultado.saida } }
     }
     const eu = sessaoPorCracha(pedido.cracha)
     if (!eu) throw new Error('este terminal não é do Orkester (ou o app foi reaberto: feche e abra o terminal)')
-    const resultado = await executar(eu, pedido, fechado)
+    // o MCP com crachá marca `origem` = o próprio crachá (mcp/quemChama.ts): espera curta, abaixo dos 30 s dele
+    const resultado = await executar(eu, pedido, fechado, pedido.origem === pedido.cracha ? 'mcp' : 'ork')
     return { resposta: { ok: true, saida: resultado.saida }, sair: resultado.sair }
   } catch (erro) {
     return { resposta: { ok: false, erro: erro instanceof Error ? erro.message : String(erro) } }

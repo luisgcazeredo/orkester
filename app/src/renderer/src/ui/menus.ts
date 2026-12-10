@@ -46,7 +46,8 @@ import {
   Unlink,
   Repeat,
   Unlock,
-  Users
+  Users,
+  ShieldCheck
 } from 'lucide-react'
 import type { Andar, Desenho, EntradaPasta, EstadoAndar, No, NoCodigo, NoPostIt, NoTerminal, ResumoEspaco } from '../../../shared/modelo'
 import {
@@ -126,6 +127,7 @@ import { enquadrarTudo } from './Controles'
 import type { ItemMenu } from './MenuContexto'
 import { avisar, confirmar, perguntarTexto } from './Perguntas'
 import { antesDeTrocarPasta, trocarPastaDoEspaco } from '../estado/espacos'
+import { definirAprovacao } from '../estado/terminais'
 import { decidirTrocaDePasta, recusaDaTroca } from '../../../shared/trocarPasta'
 
 const NOMES_POSTIT: Record<NoPostIt['cor'], string> = {
@@ -569,6 +571,14 @@ export function itensDoNo(no: No): ItemMenu[] {
         { rotulo: 'Visor do código', icone: FileCode, submenu: itensDoCodigoDoTerminal(no) },
         itemLigarA(no),
         itemTrocarAgente(no),
+        // 1.9.15 (D1.7): a chave mora em qualquer cartão de terminal (shell, Codex, Claude em terminal ou em chat). Sem
+        // conversa em chat, o pedido aparece no aviso da janela.
+        {
+          rotulo: 'Pede aprovação',
+          icone: ShieldCheck,
+          marcado: no.aprovacao === 'pede',
+          acao: () => definirAprovacao(no.id, no.aprovacao !== 'pede')
+        },
         { rotulo: 'Rotinas…', icone: Clock, acao: () => abrirRotinas(no.id) },
         // shell não pega tarefa do kanban (só Claude e Codex são responsáveis): o item só aparece para eles
         ...(no.agente !== 'shell' ? [{ rotulo: 'Ver tarefas dele', icone: SquareKanban, acao: () => abrirKanban({ responsavel: no.id }) }] : []),

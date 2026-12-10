@@ -1,4 +1,5 @@
 import { app, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { chatDepoisDaTroca } from './trocaDoChat.puro'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
@@ -29,6 +30,7 @@ import { definirTrocadorDeMotor, registrarChat, tirarChat, type PonteDoChat } fr
 import { programaNoPath } from './andaresGit'
 import { arquivoDoClaude, confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
 import { confiancaDoCartao, type DepsDaConfianca } from './permissoesDoChat'
+import { cancelarPedidosDe } from './aprovacao'
 import { TEXTO_ESPERA_DA_REDE, avisoDePastaSumida, pastaDoTerminal, pastaQueImpedeOAgente, vagasOcupadas } from '../shared/trocarPasta'
 
 // Cada cartão de terminal é um processo de verdade (ConPTY no Windows). O processo é do app, não da janela:
@@ -517,6 +519,7 @@ function interromperChat(s: Sessao): boolean {
   const m = motorDe(s)
   if (!m || !m.interromper()) return false
   permissoes.fila.negarTodos(s.id, 'interrompeu')
+  cancelarPedidosDe(s.id, 'interrompeu') // 1.9.15: os pedidos de aprovação dele (e do time, se ele é a raiz) caem
   return true
 }
 
@@ -887,6 +890,7 @@ export function conversaFechada(nome: string): string | null {
 function encerrar(id: string, apagarCache = false): void {
   const s = sessoes.get(id)
   if (!s) return
+  cancelarPedidosDe(id, 'fechou') // 1.9.15: antes de sair do mapa (a raiz que fecha ainda é achada para re-enraizar o time)
   if (apagarCache) {
     historico.apagar(id)
     esquecerAcao(id)
@@ -1232,7 +1236,7 @@ export function registrarTerminais(): void {
     if (motorDe({ processo } as Sessao)) permissoes.fila.negarTodos(s.id, 'fechou')
     desarmarTroca(s)
     tirarChat(s.id)
-    s.chat = undefined
+    s.chat = chatDepoisDaTroca(s.chat) // #405: quem olha a conversa segue recebendo do processo novo
     historico.apagar(s.id)
     try {
       processo?.kill()

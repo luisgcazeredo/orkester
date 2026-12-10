@@ -63,7 +63,7 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork git <status\|diff\|log\|show\|ls-files\|rev-parse\|blame> …` | lê o git na sua própria pasta, pelo app; nada que grave. Veja [Ler git](#ler-git) |
 | `ork limpar <nome>` | limpa contexto da sessão (`/clear` no Claude, `/new` no Codex). **Em cartão de chat é recusado**: troque para terminal com `ork motor`, limpe e volte |
 | `ork fechar <nome>` | fecha uma sessão que **você** abriu; o que ela abriu passa para você |
-| `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao coordenador do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
+| `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, as árvores de código e a chave Pede aprovação, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao coordenador do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
 | `ork sair` | fecha o próprio cartão; com `--com-as-minhas`, leva junto a árvore que você abriu |
 | `ork motor <nome> [chat|terminal] [--quando terminar|interromper]` | troca um cartão do Claude que **você** abriu entre chat (sem tela) e terminal, com a mesma conversa. Livre: troca já. Ocupado: fica armada e troca quando ele terminar; com `--quando interromper`, para a rodada e troca. Sem o motor, diz o atual. Nunca o seu próprio cartão. Quem não abriu o cartão não troca: só o usuário, pela janela ou pelo MCP |
 
@@ -88,6 +88,21 @@ Opções do `ork abrir`:
 `ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`. Um agente que roda na coluna Auto (veja a seção do Kanban) também aceita `ork entregar --duvida "pergunta"`, que leva a pergunta a você e deixa a tarefa onde está; fora do Auto é recusado.
 
 **Uma conversa fora do quadro (1.9.14).** `ork abrir --fora` abre uma conversa de Claude sem cartão e sem lugar no quadro: ela vive só na página Chat, e só o Claude tem chat. Quem está numa delas abre os filhos também fora, ligados a ela e em terminal. `ork quem` marca `· fora do quadro`, `ork quadro` lista em **Fora do quadro**, e os verbos de quadro (mover, arrumar, apagar, nome, ligar, anotar, banda, partitura, árvore) recusam e dizem isso. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` e `ork passar` funcionam como sempre.
+
+**Pedir aprovação antes (1.9.15).** Se a conversa que aprova (a raiz) tem a chave **Pede aprovação** ligada, estes verbos
+esperam a decisão do usuário: `ork abrir` (e `ork trocar`, `ork partitura usar`); `ork fechar` (e `ork sair
+--com-as-minhas` com abertos vivos, que vira fechar); `ork kanban criar` e `ork kanban mover`; `ork fluxo ligar` e
+`ork fluxo rodar` (uma vez por versão do fluxo de agente). **Não pedem:** `ork pedir`, `ork entregar`, `ork modelo`,
+`ork quem`, `ork ver`, `ork kanban comentar`, `ork fluxo ver`. `ork kanban auto rodar` pede só pela chave do usuário no
+MCP; o `ork` de um agente recebe a recusa do próprio comando.
+
+- Enquanto o usuário não decide, o comando volta com `O usuário pediu para aprovar isto antes. O pedido está com ele;
+  quando decidir, a resposta chega na sua caixa. Não repita o comando.` A ação roda **uma vez** se ele aprovar; se
+  recusar, a resposta é `O usuário recusou.` (com a nota, se houver). A espera do `ork` é de 100 s.
+- Um pedido preso por conversa: um segundo igual reaproveita o que já existe, e um diferente responde "depois" na hora
+  (até 20 presos). Sem decisão em 30 min, expira, e quem pediu recebe o aviso na caixa.
+- Quando a conversa que aprova não está em chat (terminal, Codex ou shell), o pedido aparece num aviso da janela, com
+  Aprovar e Recusar. Só o usuário decide: um `ork` não aprova.
 
 **Esperas longas no chat.** O comando de uma conversa em chat morre aos 120 s, e um `ork` que ainda espera a resposta morre junto. O agente continua, e a entrega dele ainda chega na sua caixa. No chat, use sempre `--sem-esperar`.
 

@@ -1,16 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ListChecks, Paperclip, Send, ShieldAlert, ShieldCheck, Square, X } from 'lucide-react'
 import { MODO_INICIAL_DO_CHAT, type ModoDePermissao } from '../../../shared/chat'
-import { partesDoRotulo } from '../../../shared/modelos'
+import { rotuloDoModelo } from '../../../shared/modelos'
+import { ensinaAVersao } from './modeloDoMenu'
+import { lembrarModeloVisto, usarModelosVistos } from './preferencias'
 import type { NoTerminal } from '../../../shared/modelo'
 import { textoDosAnexos } from '../../../shared/arquivos'
-import { pastaDoPlano, lerEstado } from '../estado/loja'
+import { pastaDoPlano, lerEstado, usarLoja } from '../estado/loja'
 import { abrirMenu } from '../ui/MenuContexto'
 import { confirmar } from '../ui/Perguntas'
 
 import { enviarMensagem, interromper, mudarModoDoChat, rascunhos, tirarDaFila, type VistaDaConversa } from './usarChat'
-import { infoDoModo, modeloLegivel, MODOS_DO_CHAT } from './linhaDoTempo'
+import { infoDoModo, MODOS_DO_CHAT } from './linhaDoTempo'
 import { usarMenuComTeclado } from './menuTeclado'
+import { MenuDoModelo, MOTIVO_ESPERA, MOTIVO_SEM_ESTADO } from './MenuDoModelo'
+import { pedidoQueEspera, usarPedidosDeAprovacao } from './usarAprovacao'
+import { PedidosDeAprovacao } from './PedidoPreso'
+import { AVISO_DA_DEVOLUCAO, devolucao } from './devolucaoAoCampo'
 
 /** A confirmação de ligar "Sem perguntas": a barra e a Nova conversa passam pela mesma. */
 export async function confirmarSemPerguntas(): Promise<boolean> {
@@ -48,6 +54,23 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
   const modo: ModoDePermissao = vista.estado?.modo ?? no.modoChat ?? MODO_INICIAL_DO_CHAT
   const info = infoDoModo(modo)
   const maxLinhas = pagina ? 10 : 6
+  const espacoId = usarLoja((e) => e.espaco?.id)
+  // M1 (r2): a 1ª mensagem da Nova conversa que voltou (o chat não abriu depois do Confiar): o texto entra no campo e um aviso diz
+  // por quê; só o enviar (ou 15 s) o tira, digitar não
+  const [devolvida, setDevolvida] = useState(false)
+  useEffect(() => {
+    setDevolvida(devolucao.pegarPendente(no.id))
+    return devolucao.ouvir(no.id, (t) => {
+      setTexto(t)
+      setDevolvida(true)
+      campo.current?.focus()
+    })
+  }, [no.id])
+  useEffect(() => {
+    if (!devolvida) return
+    const t = setTimeout(() => setDevolvida(false), 15_000)
+    return () => clearTimeout(t)
+  }, [devolvida])
 
   useEffect(() => {
     rascunhos.set(no.id, texto)
@@ -70,6 +93,7 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
     const t = texto.trim()
     if (!t) return
     setTexto('')
+    setDevolvida(false)
     rascunhos.delete(no.id)
     aoEnviar()
     const r = paraTime ? await window.ork.time.escrever(paraTime.raiz, no.id, t).then((ok) => (ok ? ('enviada' as const) : ('falhou' as const)), () => 'falhou' as const) : await enviarMensagem(no.id, t)
@@ -98,14 +122,23 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
     ])
   }
 
-  // M1: a pílula mostra o modelo de verdade (o que o processo disse no init), não "padrão"; sem ele, o rótulo de sempre
-  const real = modeloLegivel(vista.estado?.modelo)
-  const partes = partesDoRotulo(no)
-  const rotuloModelo = partes.map((p, i) => (i === 0 && p.padrao && real ? real : p.texto)).join(' · ')
+  // E3 (1.9.15): o rótulo único ("Haiku 5.5 · baixo"), o mesmo do cabeçalho; a versão vem do que o processo disse no init
+  const vistos = usarModelosVistos()
+  // L4 (revisão do lote): só o cartão no apelido ("haiku", ou no padrão) ensina a versão mais nova; um fixado num id antigo não
+  const noApelido = ensinaAVersao(no)
+  useEffect(() => {
+    if (noApelido) lembrarModeloVisto(vista.estado?.modelo)
+  }, [vista.estado?.modelo, noApelido])
+  const rotuloModelo = rotuloDoModelo(no, vista.estado?.modelo, vistos)?.texto ?? ''
+  // U2: com um pedido dele preso no portão, ele está ocupado (a rodada espera a sua resposta)
+  const esperaAprovar = !!pedidoQueEspera(usarPedidosDeAprovacao(espacoId), no.id)
   // M1: nada de "@ arquivo · / comandos" enquanto a lista não existir
   const espera = (ocupado ? `Escreva para o ${no.nome}… (entra na fila até ele terminar)` : vista.estado?.dormente ? `Dormindo: escreva para acordar o ${no.nome}…` : `Escreva para o ${no.nome}…`) + (paraTime?.aviso ? ` ${paraTime.aviso}` : '')
 
   return (
+    <>
+    {/* 1.9.15: o pedido de aprovação preso desta conversa (a chave "Pede aprovação" dela), logo acima da barra */}
+    <PedidosDeAprovacao raiz={no.id} espacoId={espacoId} foraDoChat={pagina} />
     <div className="chat-caixa" data-teste="chat-caixa" data-situacao={situacao}>
       {vista.fila.map((f, i) => (
         <div key={i} className="chat-fila" data-teste="chat-fila">
@@ -120,6 +153,11 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
           Para <b>{no.nome}</b>
           {paraTime.aviso ? <span> · {paraTime.aviso.replace(/^\(|\)$/g, '')}</span> : null}
         </div>
+      )}
+      {devolvida && (
+        <p className="chat-devolvida" data-teste="chat-devolvida" role="status">
+          {AVISO_DA_DEVOLUCAO}
+        </p>
       )}
       <div className="chat-campo">
         <textarea
@@ -173,11 +211,8 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
               </>
             )}
           </div>
-          {rotuloModelo && (
-            <span className="chat-pilula quieta" data-teste="chat-modelo" title="Modelo e esforço deste agente. Para trocar: a função dele, ou o ork modelo.">
-              {rotuloModelo}
-            </span>
-          )}
+          {/* L1: sem o estado da conversa ainda, não se sabe se ele está livre: o menu fica apagado até chegar */}
+          {rotuloModelo && <MenuDoModelo no={no} rotulo={rotuloModelo} ocupado={ocupado || esperaAprovar || !vista.estado} motivo={esperaAprovar ? MOTIVO_ESPERA : vista.estado ? undefined : MOTIVO_SEM_ESTADO} real={vista.estado?.modelo} />}
           <span className="chat-espaco" />
           {ocupado ? (
             <button className="chat-enviar parar" data-teste="chat-parar" title="Parar a resposta (Esc)" onClick={() => void interromper(no.id)}>
@@ -190,6 +225,7 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
         </div>
       </div>
     </div>
+    </>
   )
 }
 

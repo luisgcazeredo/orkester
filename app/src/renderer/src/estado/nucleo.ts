@@ -6,6 +6,7 @@ import { TEMA_PADRAO } from '../../../shared/temas'
 import { chaveDoAviso, existeTerminal } from './espacos'
 import { sincronizarRotinas } from './rotinas'
 import { fechadosPorAgente, sincronizarTerminais } from './terminais'
+import { chaveDeAgora } from '../chat/usarAprovacao'
 
 export type Ferramenta = 'selecionar' | 'postit' | 'texto' | 'desenho'
 
@@ -276,8 +277,9 @@ function aplicarInstantaneo(i: Instantaneo): void {
         const agoraNo = vista.get(n.id)
         if (n.tipo === 'portal' && agoraNo?.tipo === 'portal') return { ...n, url: agoraNo.url }
         if (n.tipo === 'pasta' && agoraNo?.tipo === 'pasta') return { ...n, expandidas: agoraNo.expandidas }
-        // a conversa do agente é descoberta depois: a cópia antiga não a apaga
-        if (n.tipo === 'terminal' && agoraNo?.tipo === 'terminal') return { ...n, sessao: agoraNo.sessao ?? n.sessao }
+        // a conversa do agente é descoberta depois: a cópia antiga não a apaga. 1.9.15: a chave "Pede aprovação" também segue
+        // o cartão de agora (ligar/desligar não entra no desfazer; Ctrl+Z de um arrasto não pode mexer no portão calado)
+        if (n.tipo === 'terminal' && agoraNo?.tipo === 'terminal') return chaveDeAgora({ ...n, sessao: agoraNo.sessao ?? n.sessao }, agoraNo)
         return n
       }),
     ...doAgente

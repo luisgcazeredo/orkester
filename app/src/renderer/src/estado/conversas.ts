@@ -2,8 +2,13 @@ import { useEffect, useMemo } from 'react'
 import { PRESETS_PADRAO } from '../../../shared/modelo'
 import type { RespostaAoAgente } from '../../../shared/api'
 import { centroDaTela } from '../quadro/geometria'
-import { enviarMensagem, ligarConversa, usarTodasAsVistas, vistaDe } from '../chat/usarChat'
+import { enviarMensagem, ligarConversa, pastaConfiavelDoCartao, rascunhos, usarTodasAsVistas, vistaDe } from '../chat/usarChat'
+import { comAprovacao, pedidosAgora, pedidosDoTime, usarPedidosDeAprovacao } from '../chat/usarAprovacao'
+import { pedeAprovacaoPorPadrao } from '../chat/preferencias'
+import { devolucao } from '../chat/devolucaoAoCampo'
+import type { PedidoSegurado } from '../../../shared/aprovacao'
 import { apagar, criarNaEspaco, fechar, raizDoTime, reabrir, renomear, timeDe as timeDoEspaco, type NovaConversa } from '../paginas/chat/operacoes'
+import { depoisDeEnviar, deveLerAConfianca, passoDaConfianca, rascunhoDaDesistencia, RITMO_DA_VISTA_MS, type EntregaDaPrimeira } from '../paginas/chat/novaConversa.puro'
 import { contarSoNoChat, itensDaLista, type ItemDaLista } from '../paginas/chat/secoes'
 import { entregarPrimeiroPedido } from './espacos'
 import { agora, novoId } from './nos'
@@ -14,13 +19,18 @@ import { estado, mudarEspaco, planoAtual, usarLoja } from './nucleo'
 // principal, lendo `fechada` e `fora` na espec. A conta de verdade mora em `paginas/chat/operacoes.ts` (pura, com prova).
 
 export type { NovaConversa }
+export type { EntregaDaPrimeira }
 
 /**
  * Cria a conversa. Só no Chat (`onde: 'chat'`) vai para o plano `fora`; No Quadro vira cartão em chat, como o botão antigo.
  * Pelo MESMO `abrir` do `ork abrir --funcao`. O prompt da função + a 1ª mensagem saem como primeiro pedido quando o agente
  * ficar pronto (o principal espera). Só Claude tem chat: preset de outro motor volta com erro.
  */
-export function criarConversa(o: NovaConversa): RespostaAoAgente & { entrega?: Promise<boolean> } {
+export function criarConversa(
+  o: NovaConversa,
+  /** `pede`: a caixa "Pede minha aprovação" da Nova conversa (só nesta conversa). Ausente = o padrão de Configurações › Chat. */
+  opcoes: { pede?: boolean } = {}
+): RespostaAoAgente & { entrega?: Promise<EntregaDaPrimeira> } {
   const e = estado.espaco
   if (!e) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
   const plano = planoAtual()
@@ -34,27 +44,124 @@ export function criarConversa(o: NovaConversa): RespostaAoAgente & { entrega?: P
     ...(o.onde === 'quadro' && plano ? { centro: centroDaTela(plano.camera) } : {})
   })
   if (!r.resposta.ok) return r.resposta
+  // 1.9.15: a conversa nova (não a do "+ Agente", que já está sob a chave do time) nasce com a chave da caixa da Nova
+  // conversa (que parte do padrão de Configurações › Chat) ou, sem caixa, com o padrão. Vai no mesmo `mudarEspaco`: a espec
+  // chega ao principal com a chave antes da 1ª mensagem.
+  const idNovo = r.resposta.id
+  const comPadrao = !o.criador && idNovo && (opcoes.pede ?? pedeAprovacaoPorPadrao()) ? comAprovacao(r.espaco, new Set([idNovo]), true) : r.espaco
   // Só no Chat não entra no Ctrl+Z (o `fora` fica fora do desfazer); o cartão no Quadro entra, como todo cartão novo
-  mudarEspaco(() => r.espaco, o.onde === 'chat' ? false : undefined)
+  mudarEspaco(() => comPadrao, o.onde === 'chat' ? false : undefined)
   if (!r.primeiroPedido || !r.resposta.id) return r.resposta
   // Só no Chat: a conversa nasce guardada (dormente: tem a sessão do Claude desde o começo, mas nenhum processo), e o
   // caminho do primeiro pedido (o do cartão do Quadro) só acha conversa com processo, então dizia "sem sessão" calado.
   // O envio do chat acorda a conversa e entrega; dá para esperar e dizer se falhou.
-  if (o.onde === 'chat' && !o.criador) return { ...r.resposta, entrega: enviarComTentativas(r.resposta.id, r.primeiroPedido) }
+  if (o.onde === 'chat' && !o.criador) {
+    const id = r.resposta.id
+    const pedido = r.primeiroPedido
+    // U8: pasta sem confiança → a mensagem fica guardada aqui e segue sozinha depois do "Confiar nesta pasta"
+    const entrega = enviarComTentativas(id, pedido).then((feito) => {
+      if (feito === 'sem-confianca') enviarDepoisDeConfiar(id, pedido, o.primeiraMensagem ?? '')
+      return feito
+    })
+    return { ...r.resposta, entrega }
+  }
   entregarPrimeiroPedido(r.resposta.id, r.primeiroPedido)
   return r.resposta
 }
 
-/** O principal acabou de receber o espaço novo: a 1ª tentativa pode chegar antes de a conversa existir lá. */
-async function enviarComTentativas(id: string, texto: string): Promise<boolean> {
+/**
+ * O principal acabou de receber o espaço novo: a 1ª tentativa pode chegar antes de a conversa existir lá. Pasta sem
+ * confiança (U8): o principal não abre o chat, então a tentativa nunca dá certo; quem já conhece o cartão e diz que a pasta
+ * não é confiada encerra a espera na hora (em vez de deixar o modal em "Começando…" por 15 s).
+ */
+async function enviarComTentativas(id: string, texto: string): Promise<EntregaDaPrimeira> {
   // por tempo, não por contagem: com a máquina carregada o processo principal leva mais que 6 × 400 ms para registrar a
   // sessão (`falhou` = nada foi escrito, então repetir não duplica)
   const limite = Date.now() + 15_000
   do {
-    if ((await enviarMensagem(id, texto)) !== 'falhou') return true
+    if ((await enviarMensagem(id, texto)) !== 'falhou') return 'enviada'
+    // `pasta: null` = o principal ainda não conhece o cartão (não é falta de confiança)
+    const c = await pastaConfiavelDoCartao(id).catch(() => null)
+    if (c && c.pasta !== null && !c.confiavel) return 'sem-confianca'
     await new Promise((r) => setTimeout(r, 400))
   } while (Date.now() < limite)
-  return false
+  return 'falhou'
+}
+
+/** O cartão em qualquer plano do espaço aberto na janela: `nenhum` = apagado; `fora-do-chat` = fechado ou virou terminal. */
+const situacaoDoCartao = (id: string): 'chat' | 'fora-do-chat' | 'nenhum' => {
+  const e = estado.espaco
+  if (!e) return 'nenhum'
+  for (const p of [e, ...e.andares, ...(e.fora ? [e.fora] : [])]) {
+    for (const n of p.nos) if (n.tipo === 'terminal' && n.id === id) return n.fechada || n.motor !== 'chat' ? 'fora-do-chat' : 'chat'
+  }
+  return 'nenhum'
+}
+
+/**
+ * U8: a conversa nasceu em pasta sem confiança e a 1ª mensagem ficou guardada aqui. Quando o usuário clica em "Confiar
+ * nesta pasta" na faixa da conversa, ela segue sozinha. Nunca some calada (médio 5): se a espera acaba (30 min na janela,
+ * "Abrir em terminal", conversa fechada) ou o chat não abre depois do Confiar, o texto vai para a caixa da conversa
+ * (`rascunhos`), como o modal faz quando a mensagem não chega. Só uma conversa apagada é esquecida. Trocar de espaço na
+ * janela é esperar: o cartão não se acha daqui, e o relógio dos 30 min para até voltar (teto de 6 h).
+ *
+ * Leitura da confiança (leve 6): a vista da conversa (em memória) é olhada a cada 0,5 s; o `~/.claude.json` só é lido
+ * quando a faixa de bloqueio SAI da vista (é o que o "Confiar" faz) e, como relógio de segurança, a cada 10 s (o usuário
+ * pode ter confiado por fora). A regra de cada olhada é `passoDaConfianca` / `deveLerAConfianca` (puras, com prova).
+ */
+export function enviarDepoisDeConfiar(id: string, pedido: string, mensagem = ''): void {
+  const espacoId = estado.espaco?.id
+  const comeco = Date.now()
+  let ultimoRelogio = comeco
+  let emCasaMs = 0
+  let ultimaLeitura = comeco
+  let confiavel = false
+  let confiavelDesde = 0
+  let bloqueioAntes: boolean | undefined = vistaDe(id)?.estado ? !!vistaDe(id)?.estado?.bloqueio : undefined
+  // M1 (r2): além de guardar em `rascunhos` (a caixa que monta depois lê), entrega à caixa que JÁ está na tela e avisa
+  const devolver = (): void => {
+    const texto = rascunhoDaDesistencia(mensagem, pedido, rascunhos.get(id))
+    rascunhos.set(id, texto)
+    devolucao.devolver(id, texto)
+  }
+  const olhar = async (): Promise<void> => {
+    const agora = Date.now()
+    const noutroEspaco = estado.espaco?.id !== espacoId
+    if (!noutroEspaco) emCasaMs += agora - ultimoRelogio
+    ultimoRelogio = agora
+    const estadoDaVista = vistaDe(id)?.estado
+    const bloqueioAgora = estadoDaVista ? !!estadoDaVista.bloqueio : undefined
+    if (!noutroEspaco && deveLerAConfianca({ bloqueioAntes, bloqueioAgora, desdeALeituraMs: agora - ultimaLeitura })) {
+      ultimaLeitura = agora
+      const c = await pastaConfiavelDoCartao(id).catch(() => null)
+      confiavel = !!c && c.pasta !== null && c.confiavel
+      if (confiavel && !confiavelDesde) confiavelDesde = Date.now()
+      if (!confiavel) confiavelDesde = 0
+    }
+    bloqueioAntes = bloqueioAgora
+    const passo = passoDaConfianca({
+      noutroEspaco,
+      cartao: situacaoDoCartao(id),
+      confiavel,
+      bloqueioNaTela: !!bloqueioAgora,
+      esperouMs: emCasaMs,
+      totalMs: agora - comeco,
+      confiavelHaMs: confiavelDesde ? Date.now() - confiavelDesde : 0
+    })
+    if (passo === 'esperar') return void setTimeout(() => void olhar(), RITMO_DA_VISTA_MS)
+    if (passo === 'rascunho') return devolver()
+    if (passo === 'esquecer') return
+    // 'enviar': `falhou` = nada foi escrito (o chat não abriu em 15 s): o texto não some; `sem-confianca` = voltou a não confiar
+    const depois = depoisDeEnviar(await enviarComTentativas(id, pedido))
+    if (depois === 'rascunho') return devolver()
+    if (depois === 'esperar') {
+      confiavel = false
+      confiavelDesde = 0
+      ultimaLeitura = Date.now()
+      setTimeout(() => void olhar(), RITMO_DA_VISTA_MS)
+    }
+  }
+  setTimeout(() => void olhar(), RITMO_DA_VISTA_MS)
 }
 
 /** Troca o título da conversa. Vazio volta ao automático (a 1ª mensagem). */
@@ -124,7 +231,16 @@ export function quemEspera(item: ItemDaLista, nomes: ReadonlyMap<string, string>
   if (item.no.fechada) return null
   if (vistaDe(item.no.id)?.estado?.situacao === 'pergunta') return ''
   for (const id of item.time) if (vistaDe(id)?.estado?.situacao === 'pergunta') return nomes.get(id) ?? 'alguém do time'
+  // 1.9.15: um pedido de aprovação preso nesta conversa (ou no time dela) também espera você
+  const pedido = pedidoDeAprovacaoDe(item)
+  if (pedido) return pedido.deId === item.no.id ? '' : pedido.deNome
   return null
+}
+
+/** 1.9.15: o 1º pedido de aprovação preso nesta conversa ou no time dela (a linha da lista diz "X quer abrir o Y"). */
+export function pedidoDeAprovacaoDe(item: ItemDaLista): PedidoSegurado | undefined {
+  if (item.no.fechada) return undefined
+  return pedidosDoTime(pedidosAgora(), item.no.id, item.time)[0]
 }
 
 /** Os ids que vale ligar para saber quem espera: as conversas abertas em chat e o time delas que está em chat. */
@@ -153,6 +269,7 @@ export interface ResumoDoChat {
 export function usarResumoDoChat(): ResumoDoChat {
   const espaco = usarLoja((e) => e.espaco)
   usarTodasAsVistas()
+  usarPedidosDeAprovacao(espaco?.id) // o número do ícone conta também os pedidos de aprovação presos
   const itens = useMemo(() => (espaco ? itensDaLista(espaco) : []), [espaco])
   const ids = useMemo(() => (espaco ? idsParaLigar(espaco, itens, true) : []), [espaco, itens])
   usarLigacao(ids)

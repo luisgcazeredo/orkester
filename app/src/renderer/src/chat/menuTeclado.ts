@@ -1,4 +1,10 @@
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
+import { focoAoAbrir, focoDaSeta, type ItemDoMenu } from './menuTecladoPuro'
+
+const lerItens = (raiz: HTMLElement | null): { botoes: HTMLButtonElement[]; itens: ItemDoMenu[] } => {
+  const botoes = [...(raiz?.querySelectorAll<HTMLButtonElement>('button[role^="menuitem"]') ?? [])]
+  return { botoes, itens: botoes.map((b) => ({ marcado: b.getAttribute('aria-checked') === 'true' || b.classList.contains('marcado'), apagado: b.disabled })) }
+}
 
 /**
  * L6: teclado nos menus do chat (modo de permissão, Chat│Terminal). Ao abrir, o foco vai para o item marcado (ou o primeiro);
@@ -9,9 +15,9 @@ export function usarMenuComTeclado(aberto: boolean, fechar: () => void, quemAbri
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!aberto) return
-    const itens = ref.current?.querySelectorAll<HTMLButtonElement>('button[role^="menuitem"]')
-    const marcado = ref.current?.querySelector<HTMLButtonElement>('button[aria-checked="true"], button.marcado')
-    ;(marcado ?? itens?.[0])?.focus()
+    // L3 (r2): item apagado não recebe foco: cai no marcado habilitado ou no 1º habilitado
+    const { botoes, itens } = lerItens(ref.current)
+    botoes[focoAoAbrir(itens)]?.focus()
   }, [aberto])
   const aoTeclar = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
@@ -22,11 +28,10 @@ export function usarMenuComTeclado(aberto: boolean, fechar: () => void, quemAbri
       return
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    const itens = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button[role^="menuitem"]') ?? [])]
-    if (!itens.length) return
+    const { botoes, itens } = lerItens(ref.current)
+    if (!botoes.length) return
     e.preventDefault()
-    const i = itens.indexOf(document.activeElement as HTMLButtonElement)
-    itens[(i + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length].focus()
+    botoes[focoDaSeta(itens, botoes.indexOf(document.activeElement as HTMLButtonElement), e.key === 'ArrowDown' ? 1 : -1)]?.focus()
   }
   return { ref, aoTeclar }
 }

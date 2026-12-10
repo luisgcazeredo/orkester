@@ -24,6 +24,8 @@ import { marcaDeDormente } from './conversaDormente'
 import { join } from 'node:path'
 import { acaoDaMudanca, aoAnotarAcao, anotarAcao, gravarAcoesJa, ultimaAcaoDe, usarArquivoDeAcoes } from './ultimaAcao'
 import { criarLimitador, criarRastroDeSituacao, guardarAviso, publicarVoceParaAgente } from './avisoDoTime'
+import { aoMudarLinha, lerLinhaDoTime } from './linhaDoTime'
+import { cancelarPedidosDe } from './aprovacao'
 
 // Visão de todos os espaços para as páginas Agentes e Rotinas. SÓ LEITURA, exceto as ações de rotina. Os agentes vêm
 // das sessões que o processo principal já tem (de qualquer janela); as rotinas, do relógio (espaços com janela) ou
@@ -141,9 +143,12 @@ async function pararUm(s: Sessao): Promise<boolean> {
   if ((await situacao(s)) !== 'trabalhando') return false
   if (motorDoCartao(s.espec) === 'chat') {
     const ponte = chatDe(s.id)
-    return !!ponte?.vivo() && (await ponte.interromper())
+    const parou = !!ponte?.vivo() && (await ponte.interromper())
+    if (parou) cancelarPedidosDe(s.id, 'interrompeu')
+    return parou
   }
   escreverNoProcesso(s, '\x1b')
+  cancelarPedidosDe(s.id, 'interrompeu')
   return true
 }
 
@@ -244,6 +249,10 @@ export function registrarPanorama(): void {
     if (!dono || typeof id !== 'string' || typeof texto !== 'string') return false
     return escreverNoTime(dono, id, texto)
   })
+  ipcMain.handle(CANAIS_TIME.linha, async (evento, raiz: unknown, desde: unknown) => {
+    const id = daJanelaDona(evento, raiz)
+    return id ? lerLinhaDoTime(id, typeof desde === 'string' ? desde : undefined) : null
+  })
   // #383: a última ação sobrevive a fechar o app (arquivo pequeno em ~/.orkester; sem Electron na prova)
   usarArquivoDeAcoes(join(PASTA_DADOS, 'ultimas-acoes.json'))
   app.on('before-quit', gravarAcoesJa)
@@ -251,6 +260,11 @@ export function registrarPanorama(): void {
   aoAnotarAcao((id) => {
     const s = sessaoPorId(id)
     if (s) avisarMudou(s.espacoId)
+  })
+  aoMudarLinha((espacoId) => {
+    const dono = donoDe(espacoId)
+    const janela = dono !== undefined ? webContents.fromId(dono) : undefined
+    if (janela && !janela.isDestroyed()) janela.send(CANAIS_TIME.linhaMudou, espacoId)
   })
   setInterval(() => void conferirTimes().catch(() => {}), CONFERE_A_CADA_MS).unref()
 }

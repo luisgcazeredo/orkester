@@ -16,6 +16,7 @@ import { emitir } from './eventosDeAutomacao'
 import { comAviso, devolverAviso, ehComandoDeBarra, passarAvisos, tomarAviso } from './avisoDoTime'
 import { acaoDoComando, anotarAcao } from './ultimaAcao'
 import { chatDe, depsDaCaixaEmChat, emModoChat, lembrarOrigem, situacaoDoCartaoEmChat } from './chatDoCartao'
+import { novaLinhaNoRegistro } from './linhaDoTime'
 // ciclo de propósito (o kanban importa a caixa daqui): `maestroDo` só é chamado depois de tudo carregado
 import { maestroDo } from './kanban'
 
@@ -290,14 +291,15 @@ export async function dispararNoTerminal(id: string, texto: string, sinal?: Abor
   return resultadoDaRotina(envio)
 }
 
-export function registrar(de: Sessao, para: Sessao | null, comando: string, texto = ''): void {
+export function registrar(de: Sessao, para: Sessao | null, comando: string, texto = '', tarefa?: number): void {
   try {
     const pasta = join(PASTA_DADOS, 'registro')
     mkdirSync(pasta, { recursive: true })
     const quando = new Date()
     const dia = `${quando.getFullYear()}-${String(quando.getMonth() + 1).padStart(2, '0')}-${String(quando.getDate()).padStart(2, '0')}`
-    const linha = { quando: quando.toISOString(), espaco: de.espacoId, de: de.espec.nome, para: para?.espec.nome ?? null, comando, texto: texto.slice(0, 4000) }
+    const linha = { quando: quando.toISOString(), espaco: de.espacoId, de: de.espec.nome, para: para?.espec.nome ?? null, deId: de.id, paraId: para?.id ?? null, comando, texto: texto.slice(0, 4000), ...(tarefa !== undefined ? { tarefa } : {}) }
     appendFileSync(join(pasta, `${dia}.jsonl`), `${JSON.stringify(linha)}\n`, 'utf8')
+    novaLinhaNoRegistro(linha)
     const acao = acaoDoComando(comando, para?.espec.nome ?? null, texto) // 1.9.14 (D1): última ação do painel do time
     if (acao) anotarAcao(de.id, acao)
   } catch {
@@ -618,7 +620,7 @@ export async function transferirSessoes(antigo: Sessao, sucessor: Sessao, transf
  * assim o quadro é UMA transformação na janela do espaço, que aplica tudo ou nada, e a caixa (só memória, síncrona)
  * muda depois de ela confirmar. Falhou: nada mudou, e o antigo não deve sair.
  */
-export async function passarPapel(antigo: Sessao, sucessor: Sessao, filhos: Sessao[]): Promise<{ recados: number; pendencias: number }> {
+export async function passarPapel(antigo: Sessao, sucessor: Sessao, filhos: Sessao[]): Promise<{ recados: number; pendencias: number; arvores?: number }> {
   const fora = [sucessor, ...filhos].filter((s) => s.espacoId !== antigo.espacoId)
   if (fora.length) throw new Error(`não passei nada: ${fora.map((s) => `"${s.espec.nome}"`).join(', ')} em outro espaço`)
   const sucessorEraDoAntigo = sucessor.espec.criadoPor === antigo.id
@@ -637,5 +639,5 @@ export async function passarPapel(antigo: Sessao, sucessor: Sessao, filhos: Sess
   for (const s of filhos) s.espec = { ...s.espec, criadoPor: sucessor.id }
   if (sucessorEraDoAntigo) sucessor.espec = { ...sucessor.espec, criadoPor: undefined }
   passarAvisos(antigo.id, sucessor.id) // 1.9.14 (M2): os avisos guardados do antigo seguem para o sucessor
-  return caixa.passar(antigo.id, sucessor.id)
+  return { ...caixa.passar(antigo.id, sucessor.id), ...(r.arvores ? { arvores: r.arvores } : {}) }
 }

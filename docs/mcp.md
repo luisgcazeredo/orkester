@@ -129,6 +129,10 @@ and the nodes are in [`fluxos.md`](fluxos.md).
 Answers are plain text, the same text `ork` prints. A refusal comes back as a tool error (`isError: true`)
 whose text says why — the client sees it and can correct itself.
 
+## Ask for approval first (1.9.15)
+
+When the client key acts as you (or as an agent of a team whose approving conversation has **Pede aprovação** on), the tools that open, change or spend something wait for your decision in the window, as `ork` does: `abrir_cartao`, `subir_partitura`, `kanban_criar`, `kanban_mover`, `fluxo_ligar` and `fluxo_rodar` (the last two once per version of an agent flow). `kanban_auto_rodar` asks only through the user's key. `trocar_modelo` and `trocar_motor` do not ask. MCP waits **25 s**. With no decision by then, the tool says the request is with you and must not be repeated; the action runs **once** if you approve, and the result goes to the inbox of whoever asked. When you refuse, the tool returns `O usuário recusou.`. Details in the [manual](manual.md#ask-for-approval-first-1915).
+
 ## Errors
 
 | Message | Meaning |

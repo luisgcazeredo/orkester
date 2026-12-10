@@ -1,6 +1,7 @@
 // Parte pura do painel do time (1.9.14 · D1-front): ordem das linhas, resumo de relance e tempo no estado.
 // Sem React nem Electron, para a prova rodar direto no Node.
 import type { MembroDoTime } from '../../../shared/api'
+import type { PedidoSegurado } from '../../../shared/aprovacao'
 
 export type GrupoDoTime = 'maestro' | 'espera' | 'trabalhando' | 'livre' | 'naoAbriu'
 
@@ -87,16 +88,89 @@ export function avisoDaBarraDoTime(alvo: Pick<MembroDoTime, 'nivel'> | null | un
 }
 
 /** Leitura em voz alta da linha: "Designer, função X, espera você há 3 min, tarefa 365 Título, última ação…". */
-export function rotuloDaLinha(m: MembroDoTime, agora: number): string {
+export function rotuloDaLinha(m: MembroDoTime, agora: number, /** L5 (revisão do lote): "Espera você · …" no lugar do estado, como na tela */ espera?: string): string {
   const t = tempoNoEstado(m.desde, agora)
   const tarefa = m.tarefas[0]
   return [
     m.nome,
     m.funcao ? `função ${m.funcao}` : '',
-    `${palavraDoEstado(m)}${t ? ` há ${t}` : ''}`,
+    espera ?? `${palavraDoEstado(m)}${t ? ` há ${t}` : ''}`,
     tarefa ? `tarefa ${tarefa.numero}, ${tarefa.titulo}` : '',
     m.ultimaAcao ? `última ação: ${m.ultimaAcao.texto}` : ''
   ]
     .filter(Boolean)
     .join(', ')
+}
+
+/** 1.9.15: um agente pedido e ainda preso na aprovação (o painel mostra "Ainda não abriu", tracejado). */
+export interface AindaNaoAbriu {
+  /** o id do pedido (não há cartão ainda). */
+  id: string
+  nome: string
+  funcao?: string
+  tarefa?: { numero: number; titulo?: string }
+  /** quem pediu (o Maestro ou alguém do time dele). */
+  deNome: string
+  /** C6: o cartão de quem pediu (para o recuo do nível dele + 1). */
+  deId?: string
+}
+
+/**
+ * Os pedidos de `abrir` presos (não `trocar`, time salvo nem fila Auto, que não são "um agente novo do time"), em ordem de chegada. O nome é
+ * o `--nome`, senão a função, senão "Agente".
+ */
+export function aindaNaoAbriram(pedidos: ReadonlyArray<Pick<PedidoSegurado, 'id' | 'verbo' | 'detalhe' | 'deNome' | 'em'> & Partial<Pick<PedidoSegurado, 'deId'>>>): AindaNaoAbriu[] {
+  return pedidos
+    .filter((p) => p.verbo === 'abrir' && !p.detalhe.trocar && !p.detalhe.partitura && !p.detalhe.auto)
+    .slice()
+    .sort((a, b) => a.em.localeCompare(b.em))
+    .map((p) => {
+      const d = p.detalhe
+      const tarefa = d.tarefa?.numero !== undefined ? { numero: d.tarefa.numero, ...(d.tarefa.titulo ? { titulo: d.tarefa.titulo } : {}) } : undefined
+      const nome = d.nome || d.funcao || 'Agente'
+      return { id: p.id, nome, ...(d.funcao && d.funcao !== nome ? { funcao: d.funcao } : {}), ...(tarefa ? { tarefa } : {}), deNome: p.deNome, ...(p.deId ? { deId: p.deId } : {}) }
+    })
+}
+
+/** A frase da chave "Como o Maestro age" (D2.1: time = quem a conversa abriu, não as cordas). */
+export const FRASE_DA_CHAVE = 'Vale na hora, para quem esta conversa abriu (e quem eles abriram), não para quem só está ligado.'
+
+// ---------- 1.9.15 · lote de ajustes ----------
+
+/** E1: a ajuda sob "Como … age" em 1 linha (o texto longo vai no `title`). */
+export const NOTA_CURTA_DA_CHAVE = { pede: 'Pede: abrir, fechar e tarefas esperam você.', sozinho: 'Sozinho: faz e você vê.' } as const
+
+/** E1: o texto longo da chave, no `title`. */
+export function notaLongaDaChave(pede: boolean): string {
+  return `${pede ? 'Abrir ou fechar agente, criar ou mover tarefa e ligar ou rodar fluxo esperam você.' : 'Faz sem perguntar (ele e o time dele); você vê tudo na conversa.'} ${FRASE_DA_CHAVE}`
+}
+
+// o que o principal anota quando a situação muda ou a ferramenta começa: com ele livre, mentem
+const ACAO_EM_CURSO = new Set(['Começou a trabalhar', 'Espera sua resposta'])
+
+/**
+ * E9: livre, a linha mostra a última ação CONCLUÍDA: "Começou a trabalhar" vira "Terminou a rodada" e "Rodando X" vira
+ * "Rodou X". Trabalhando ou esperando, o que veio.
+ */
+export function acaoNoPainel(m: Pick<MembroDoTime, 'situacao' | 'ultimaAcao'>): string {
+  const t = m.ultimaAcao?.texto ?? ''
+  if (m.situacao !== 'livre' || !t) return t
+  if (ACAO_EM_CURSO.has(t)) return 'Terminou a rodada'
+  return t.startsWith('Rodando ') ? `Rodou ${t.slice('Rodando '.length)}` : t
+}
+
+/** U4: recuo de 16 px por nível; o "↳" a partir do nível 2 (quem foi aberto por um filho). */
+export function recuoDoNivel(nivel: number): { px: number; seta: boolean } {
+  const n = Math.max(0, Math.floor(nivel))
+  return { px: n * 16, seta: n >= 2 }
+}
+
+/**
+ * U7: o subtítulo da conversa na lista é sempre "<agente> · <última fala ou estado>" (duas com o mesmo título se
+ * distinguem pelo agente). Sem fala nem estado, só o agente (e a função, se for outra).
+ */
+export function subtituloDaConversa(c: { nome: string; funcao?: string; fala?: string; estado?: string }): string {
+  const quem = c.funcao && c.funcao !== c.nome ? `${c.nome} (${c.funcao})` : c.nome
+  const resto = (c.fala ?? '').trim() || (c.estado ?? '').trim()
+  return resto ? `${quem} · ${resto}` : quem
 }

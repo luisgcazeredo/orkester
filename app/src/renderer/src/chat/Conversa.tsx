@@ -1,9 +1,9 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Moon, ArrowDown, ChevronRight, CircleAlert, CirclePause, Loader, MessageSquare, TriangleAlert } from 'lucide-react'
+import { Moon, ArrowDown, ChevronRight, CircleAlert, CirclePause, Loader, MessageSquare, Pause, TriangleAlert } from 'lucide-react'
 import type { Funcao, NoTerminal } from '../../../shared/modelo'
 import { MODO_INICIAL_DO_CHAT, type MotorDoCartao } from '../../../shared/chat'
 import { partesDoRotulo } from '../../../shared/modelos'
-import { usarLoja, planoDe, enquadrarNo, pastaDoPlano } from '../estado/loja'
+import { usarLoja, planoDe, enquadrarNo, pastaDoPlano, lerEstado } from '../estado/loja'
 import { mudarTerminal } from '../estado/terminais'
 import { ICONE_AGENTE, COR_AGENTE } from '../nos/icones'
 import { usarTarefasDoCartao } from '../paginas/kanban/tarefasNoQuadro'
@@ -13,7 +13,12 @@ import { CaixaDoChat, FaixaDeTarefas } from './CaixaDoChat'
 import { PedidoPreso } from './CartaoDeDiff'
 import { ArquivosMudados, CabecalhoDoTrabalho, GrupoDeAcoes, usarAgora } from './CartaoDeFerramenta'
 import { LinhaDeRejeicao, MensagemDoUsuario, TextoMd } from './Mensagem'
-import { agrupar, arquivosMudados, atividadeAgora, linhaDaRejeicao, modeloLegivel, notaDeRejeicao, recolherRodada, rodadasDe, tituloDoPedido, ultimaFala, usarPlaca, type Entrada, type Rodada } from './linhaDoTempo'
+import { agrupar, arquivosMudados, atividadeAgora, horaDaEntrada, horasDasFalas, idsDoQueEspera, recadoDoOrkester, textoDoQueEspera, linhaDaRejeicao, modeloLegivel, notaDeRejeicao, leLinhaDoTime, mostraAoVivo, mostraAtividade, pedacosDoTime, recolherRodada, repartirPorRodada, rodadasDe, semTrabalhoNoFiltro, tituloDoPedido, ultimaFala, usarPlaca, type Entrada, type FiltroDaConversa, type PedacoDoTime, type Rodada, type TimeDentroDaRodada } from './linhaDoTempo'
+import { FiltroDaLinhaDoTime, PedacosDoTime, RecadoEmLinha } from './ItemDoTime'
+import { acaoDoPedido, pedidosDaBarra, usarPedidosDeAprovacao } from './usarAprovacao'
+import type { PedidoSegurado } from '../../../shared/aprovacao'
+import { usarLinhaDoTime } from './usarLinhaDoTime'
+import type { ItemDoTime } from '../../../shared/linhaDoTime'
 import { usarMenuComTeclado } from './menuTeclado'
 import { tituloDe } from '../paginas/chat/titulo'
 import type { ConfiancaDaPasta } from '../../../shared/permissaoDoChat'
@@ -175,7 +180,7 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
   const [ocupado, setOcupado] = useState(false)
   useEffect(() => {
     if (bloqueio === 'sem-confianca') void pastaConfiavelDoCartao(no.id).then(setInfo, () => undefined)
-  }, [no.id, bloqueio])
+  }, [no.id, bloqueio, no.pasta])
   const emTerminal = async (): Promise<void> => {
     const r = await trocarMotorDoCartao(no.id, 'terminal', 'agora')
     if (r.ok && r.quando === 'feita') mudarTerminal(no.id, (n) => ({ ...n, motor: 'terminal' }))
@@ -198,17 +203,35 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
     }
     setOcupado(false)
   }
+  // U8: escolhe outra pasta para este cartão (a janela de escolha que o app já tem), reinicia e espera o bloqueio sair, como o Confiar
+  const outraPasta = async (): Promise<void> => {
+    const nova = await window.ork.dados.escolherPasta()
+    if (!nova) return
+    setOcupado(true)
+    setErro('')
+    mudarTerminal(no.id, (n) => ({ ...n, pasta: nova }))
+    await window.ork.terminal.reiniciar(no.id).catch(() => false)
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 400))
+      const estado = await religarConversa(no.id)
+      if (!estado || estado.bloqueio !== 'sem-confianca') break
+    }
+    setOcupado(false)
+  }
+  const pastaAtual = no.pasta || info?.pasta || 'a pasta do espaço'
   const alvo = info?.raiz && info.raiz !== info.pasta ? `Confiar no repositório (${curtoDe(info.raiz)})` : `Confiar nesta pasta${info?.pasta ? ` (${curtoDe(info.pasta)})` : ''}`
   return (
     <div className="chat chat-bloqueio" data-teste="chat-bloqueio" data-bloqueio={bloqueio}>
       <TriangleAlert size={18} className="chat-ico-atencao" />
       {bloqueio === 'sem-confianca' && (
         <>
-          <p className="chat-bloqueio-titulo">O Claude ainda não confia nesta pasta.</p>
-          <p className="chat-dica">{no.pasta || info?.pasta || 'a pasta do espaço'}</p>
+          <p className="chat-bloqueio-titulo" data-teste="chat-bloqueio-titulo" title={pastaAtual}>
+            O Claude ainda não confia em {curtoDe(pastaAtual)}. Confie para a 1ª mensagem seguir.
+          </p>
           <p className="chat-dica">No chat o Claude roda o CLAUDE.md e os hooks do projeto sem perguntar; por isso só abre em pasta que você já confiou.</p>
           <div className="chat-botoes">
             <button className="chat-botao primario" data-teste="chat-confiar" disabled={ocupado} onClick={() => void confiar()}>{alvo}</button>
+            <button className="chat-botao" data-teste="chat-outra-pasta" disabled={ocupado} onClick={() => void outraPasta()}>Escolher outra pasta</button>
             <button className="chat-botao" data-teste="chat-abrir-em-terminal" onClick={() => void emTerminal()}>Abrir em terminal</button>
           </div>
         </>
@@ -285,7 +308,7 @@ interface Props {
 }
 
 /** M5: só redesenha quando a rodada muda (as fechadas voltam como o mesmo objeto de `rodadasDe`). */
-const PedacosDaRodada = memo(function PedacosDaRodada({ r, pagina, ativa, ocultarId }: { r: Rodada; pagina: boolean; ativa: boolean; ocultarId?: string }) {
+const PedacosDaRodada = memo(function PedacosDaRodada({ r, pagina, ativa, ocultarId, semTrabalho, dentro, raiz, esperando }: { r: Rodada; pagina: boolean; ativa: boolean; ocultarId?: string; /** 1.9.15: filtro "Falas" de quem tem time: o trabalho (ler, buscar, rodar, editar) fica fora. */ semTrabalho?: boolean; /** 1.9.15 (F1): o que o time fez no meio desta rodada, cada trecho diante da entrada que veio depois dele. Sem time: nada, e a rodada sai igual à 1.9.14. */ dentro?: readonly TimeDentroDaRodada[]; raiz?: string; /** #408 (E8): há um pedido do próprio agente preso esperando o seu "aprovar": o `ork …` parado some e fica esta linha só. */ esperando?: string }) {
   const interrompida = r.fim?.resultado === 'interrompida'
   const recolhida = !ativa && !!r.fim
   // uma ação "rodando" numa rodada que já não é a de agora é velha (veio do terminal sem resultado, ou foi interrompida):
@@ -296,31 +319,62 @@ const PedacosDaRodada = memo(function PedacosDaRodada({ r, pagina, ativa, oculta
   )
   const rec = useMemo(() => (recolhida ? recolherRodada({ ...r, corpo }) : null), [recolhida, r, corpo])
   const mudados = useMemo(() => (recolhida ? arquivosMudados(corpo) : []), [recolhida, corpo])
-  const pedacos = useMemo(() => (recolhida ? [] : agrupar(corpo, ocultarId)), [recolhida, corpo, ocultarId])
+  // o `ork …` que está parado esperando o aprovar não aparece como "Rodando… 14 s": a linha de espera toma o lugar dele
+  const parados = useMemo(() => (esperando ? idsDoQueEspera(corpo) : []), [esperando, corpo])
+  const ocultar = useMemo(() => (parados.length ? (ocultarId ? [...parados, ocultarId] : parados) : ocultarId), [parados, ocultarId])
+  // sem time: um trecho só, o corpo inteiro (igual à 1.9.14); com time: o corpo cortado onde o time agiu
+  const trechos = useMemo(() => {
+    if (recolhida) return []
+    const cortes = dentro?.length ? dentro : []
+    const saida: Array<{ pedacos: ReturnType<typeof agrupar>; time?: readonly PedacoDoTime[] }> = []
+    let a = 0
+    for (const c of cortes) {
+      saida.push({ pedacos: agrupar(corpo.slice(a, c.antesDe), ocultar), time: c.pedacos })
+      a = c.antesDe
+    }
+    saida.push({ pedacos: agrupar(a === 0 ? corpo : corpo.slice(a), ocultar) })
+    return saida
+  }, [recolhida, corpo, ocultar, dentro])
+  // rodada recolhida: o que veio antes da resposta final fica entre o cabeçalho do trabalho e ela; o resto, logo depois
+  const iResposta = rec?.resposta ? corpo.indexOf(rec.resposta) : -1
+  const noMeio = recolhida ? (dentro ?? []).filter((c) => iResposta < 0 || c.antesDe <= iResposta) : []
+  const aposResposta = recolhida ? (dentro ?? []).filter((c) => iResposta >= 0 && c.antesDe > iResposta) : []
   return (
     <>
       {recolhida && rec ? (
         <>
-          {rec.trabalho.length > 0 && <CabecalhoDoTrabalho trabalho={rec.trabalho} duracaoMs={r.fim?.duracaoMs} pagina={pagina} />}
+          {!semTrabalho && rec.trabalho.length > 0 && <CabecalhoDoTrabalho trabalho={rec.trabalho} duracaoMs={r.fim?.duracaoMs} pagina={pagina} />}
+          {noMeio.map((c) => <PedacosDoTime key={`t${c.antesDe}`} pedacos={c.pedacos} raiz={raiz ?? ''} />)}
           {rec.resposta && <TextoMd texto={rec.resposta.texto} classe="resposta" />}
+          {aposResposta.map((c) => <PedacosDoTime key={`t${c.antesDe}`} pedacos={c.pedacos} raiz={raiz ?? ''} />)}
           {rec.avisos.map((a, i) => (
             <div key={i} className={`chat-aviso${a.grave ? ' grave' : ''}`}>{a.texto}</div>
           ))}
-          <ArquivosMudados arquivos={mudados} pagina={pagina} />
+          {!semTrabalho && <ArquivosMudados arquivos={mudados} pagina={pagina} />}
         </>
       ) : (
-        pedacos.map((p, i) =>
-          'itens' in p ? (
-            <GrupoDeAcoes key={i} grupo={p} pagina={pagina} />
-          ) : p.tipo === 'texto' ? (
-            <TextoMd key={i} texto={p.texto} classe="resposta" />
-          ) : (
-            <div key={i} className={`chat-aviso${p.grave ? ' grave' : ''}`}>{p.texto}</div>
-          )
-        )
+        trechos.map((t, k) => (
+          <Fragment key={k}>
+            {t.pedacos.map((p, i) =>
+              'itens' in p ? (
+                semTrabalho ? null : <GrupoDeAcoes key={i} grupo={p} pagina={pagina} />
+              ) : p.tipo === 'texto' ? (
+                <TextoMd key={i} texto={p.texto} classe="resposta" />
+              ) : (
+                <div key={i} className={`chat-aviso${p.grave ? ' grave' : ''}`}>{p.texto}</div>
+              )
+            )}
+            {t.time && <PedacosDoTime pedacos={t.time} raiz={raiz ?? ''} />}
+          </Fragment>
+        ))
+      )}
+      {esperando && (
+        <div className="chat-espera-aprovar" data-teste="chat-espera-aprovar" role="status">
+          <Pause size={12} aria-hidden /> {esperando}
+        </div>
       )}
       {r.fim?.resultado === 'erro' && r.fim.erro && <ErroDaRodada texto={r.fim.erro} />}
-      {interrompida && <div className="chat-parou" data-teste="chat-parou">Parou aqui (você interrompeu)</div>}
+      {interrompida &&<div className="chat-parou" data-teste="chat-parou">Parou aqui (você interrompeu)</div>}
     </>
   )
 })
@@ -332,6 +386,9 @@ function ErroDaRodada({ texto }: { texto: string }) {
     </div>
   )
 }
+
+/** O filtro da linha do tempo vale para a tela toda e sobrevive a trocar de conversa (como o desenho: "Falas" de saída). */
+let filtroLembrado: FiltroDaConversa = 'falas'
 
 const AVISO_DE_CONFIANCA = /^O Claude ainda não confia nesta pasta|^Não consegui conferir a confiança desta pasta/
 
@@ -347,7 +404,36 @@ export const Conversa = memo(ConversaSemMemo, (a, b) => {
     && x.comando === y.comando && x.modelo === y.modelo && x.esforco === y.esforco
 })
 
-function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
+const SEM_ITENS_DO_TIME: readonly ItemDoTime[] = []
+
+/**
+ * 1.9.15 (F1): só a conversa de quem coordena, na página Chat, lê a linha do tempo do time. Fica num componente à parte para
+ * nenhuma outra conversa (cartão do Quadro, agente do time) pagar a leitura nem a assinatura da loja.
+ */
+function ConversaDoMaestro(props: Props) {
+  const espacoId = usarLoja((e) => e.espaco?.id)
+  const itens = usarLinhaDoTime(props.no.id, espacoId)
+  // #408 (E8): o pedido do PRÓPRIO agente preso esperando o "aprovar" (o time é lido na hora; a conversa não assina o espaço)
+  const todos = usarPedidosDeAprovacao(espacoId)
+  const proprios = todos.length ? pedidosDaBarra(todos, lerEstado().espaco, props.no.id).filter((p) => p.deId === props.no.id) : SEM_PEDIDOS
+  const esperando = proprios.length ? textoDoQueEspera(oQueEspera(proprios[0]), proprios.length - 1) : undefined
+  return <CorpoDaConversa {...props} itensDoTime={itens} esperando={esperando} />
+}
+
+const SEM_PEDIDOS: readonly PedidoSegurado[] = []
+
+/** "abrir Filho-A", "mover a #5 para Revisão": o que o pedido preso quer fazer, com o nome quando há. */
+function oQueEspera(p: PedidoSegurado): string {
+  const d = p.detalhe
+  if (p.verbo === 'abrir' && !d.partitura && !d.trocar && !d.auto) return `abrir ${d.nome || d.funcao || 'um agente'}`
+  return acaoDoPedido(p)
+}
+
+function ConversaSemMemo(props: Props) {
+  return leLinhaDoTime(props.variante, !!props.paraTime, props.no.motor) ? <ConversaDoMaestro {...props} /> : <CorpoDaConversa {...props} itensDoTime={SEM_ITENS_DO_TIME} />
+}
+
+function CorpoDaConversa({ no, variante, ativo, paraTime, itensDoTime, esperando }: Props & { itensDoTime: readonly ItemDoTime[]; /** #408: "Esperando você aprovar: …" quando o pedido do próprio agente está preso. */ esperando?: string }) {
   const pagina = variante === 'pagina'
   const vista = usarConversa(no.id)
   // a pasta de verdade (a do cartão, senão a do espaço): a mesma que o cabeçalho da página mostra
@@ -365,6 +451,16 @@ function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
   // abre, e ele ficava na conversa parecendo um bloqueio que não saía (G7)
   const entradas = useMemo(() => vista.modelo.entradas.filter((e) => !(e.tipo === 'aviso' && AVISO_DE_CONFIANCA.test(e.texto))), [vista.modelo.entradas])
   const rodadas = useMemo(() => (rodadasAntes.current = rodadasDe(entradas, rodadasAntes.current)), [entradas])
+  // 1.9.15 (F1): só a conversa de quem coordena, na página Chat (o agente do time e o cartão do Quadro ficam como na 1.9.14)
+  const temTime = itensDoTime.length > 0
+  const [filtro, setFiltro] = useState<FiltroDaConversa>(filtroLembrado)
+  const escolherFiltro = (v: FiltroDaConversa): void => setFiltro((filtroLembrado = v))
+  const semTrabalho = semTrabalhoNoFiltro(temTime, filtro)
+  const doTime = useMemo(() => {
+    // as falas da conversa cortam as linhas de ação: "Abriu A" antes de uma fala e "Abriu B" depois não viram "Abriu A e B"
+    const pedacos = pedacosDoTime(itensDoTime, no.id, horasDasFalas(rodadas))
+    return repartirPorRodada(pedacos, itensDoTime, rodadas)
+  }, [itensDoTime, no.id, rodadas])
 
   // "não lida": só conta como vista com a conversa na tela
   useEffect(() => {
@@ -387,7 +483,7 @@ function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
     if (el) alturaAntes.current = el.scrollHeight
     if (noFim || (!ativo && !pagina)) descer()
     else if (cresceu) setNovidades(true)
-  }, [vista.modelo, pendentes.length, vista.modelo.aoVivo?.bytes, noFim, ativo, pagina, descer])
+  }, [vista.modelo, itensDoTime, pendentes.length, vista.modelo.aoVivo?.bytes, noFim, ativo, pagina, descer])
 
   const aoRolar = (): void => {
     const el = rolagem.current
@@ -418,13 +514,14 @@ function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
   const vivo = vista.modelo.aoVivo
   const situacao = vista.estado?.situacao
   const ultimaAberta = rodadas.length > 0 && !rodadas[rodadas.length - 1].fim
-  const vazia = rodadas.length === 0 && !vista.modelo.parcial
+  const vazia = rodadas.length === 0 && !vista.modelo.parcial && !temTime
   // o número do bloco "do terminal" conta o que aparece: a sua mensagem e a resposta (a última fala) de cada rodada; o trabalho do meio fica dobrado
   const falasDoTerminal = rodadas.reduce((n, r) => (r.doTerminal ? n + (r.usuario ? 1 : 0) + (r.corpo.some((e) => e.tipo === 'texto') ? 1 : 0) : n), 0)
 
   return (
     <div className={`chat chat-${variante}${ativo || pagina ? ' ativo' : ''}`} data-teste="chat" data-no={no.id} data-situacao={situacao}>
-      <div className="chat-meio">
+      {temTime && <FiltroDaLinhaDoTime valor={filtro} aoMudar={escolherFiltro} />}
+      <div className={`chat-meio${novidades ? ' com-novidades' : ''}`}>
         <div ref={rolagem} className={`chat-rolagem${ativo || pagina ? ' rolavel' : ''}`} data-teste="chat-rolagem" data-sem-arrasto={ativo || pagina ? '' : undefined} onScroll={aoRolar}>
           <div className="chat-coluna">
             {vazia && (
@@ -435,7 +532,10 @@ function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
                 </p>
               </div>
             )}
-            {rodadas.map((r, i) => {
+            <PedacosDoTime pedacos={doTime.antes} raiz={no.id} />
+            {rodadas.map((r, i) => (
+              <Fragment key={r.usuario ? `${r.usuario.em}` : `r${i}`}>
+                {((): React.ReactNode => {
               const ativa = i === rodadas.length - 1 && ultimaAberta
               const primeiraDoTerminal = !!r.doTerminal && !rodadas[i - 1]?.doTerminal
               // M7: o trecho do terminal fica recolhido numa linha; aberto, as rodadas dele aparecem como as outras
@@ -457,17 +557,25 @@ function ConversaSemMemo({ no, variante, ativo, paraTime }: Props) {
                   {r.usuario &&
                     (rejeicao ? (
                       <LinhaDeRejeicao texto={linhaDaRejeicao(rejeicao, anterioresDe(rodadas, i))} />
+                    ) : temTime && r.usuario.de && !r.usuario.para && !r.usuario.aviso && !recadoDoOrkester(r.usuario.texto) ? (
+                      // #408 (E13): o recado que chega à raiz tem a mesma cara do recado entre agentes
+                      <RecadoEmLinha de={r.usuario.de} para={no.nome} hora={horaDaEntrada(r.usuario)} texto={r.usuario.texto} />
                     ) : (
                       <MensagemDoUsuario texto={r.usuario.texto} de={r.usuario.de} para={r.usuario.para} aviso={r.usuario.aviso} hora={r.usuario.doTerminal || r.usuario.deRetrato ? undefined : r.usuario.em} />
                     ))}
-                  <PedacosDaRodada r={r} pagina={pagina} ativa={ativa} ocultarId={ativa ? vista.modelo.aoVivo?.id : undefined} />
+                  <PedacosDaRodada r={r} pagina={pagina} ativa={ativa} ocultarId={ativa ? vista.modelo.aoVivo?.id : undefined} semTrabalho={semTrabalho} dentro={doTime.dentro[i]} raiz={no.id} esperando={ativa ? esperando : undefined} />
                 </div>
               )
-            })}
+                })()}
+                {/* rodada do terminal recolhida: o que o time fez no meio dela não some, vem logo depois da linha dobrada */}
+                {r.doTerminal && !terminalAberto && doTime.dentro[i] && <PedacosDoTime pedacos={doTime.dentro[i]!.flatMap((c) => c.pedacos)} raiz={no.id} />}
+                <PedacosDoTime pedacos={doTime.depois[i]} raiz={no.id} />
+              </Fragment>
+            ))}
             {vista.modelo.parcial?.texto && <TextoMd texto={vista.modelo.parcial.texto} classe="resposta parcial" parcial />}
-            {vivo && <AoVivo vivo={vivo} linhasDaJanela={pagina ? 14 : 8} />}
+            {vivo && mostraAoVivo(semTrabalho, true) && <AoVivo vivo={vivo} linhasDaJanela={pagina ? 14 : 8} />}
             {/* com pedido preso o aviso já está logo abaixo (o "Espera você" aparece uma vez só); o tempo corre fora da região viva (M3) */}
-            {ocupado && !vivo && pendentes.length === 0 && (
+            {mostraAtividade(ocupado, !!vivo, semTrabalho, pendentes.length + (esperando ? 1 : 0)) && (
               <div className="chat-atividade" data-teste="chat-atividade">
                 <Loader size={12} className="chat-giro" /> <span aria-live="polite">{atividadeAgora(vista.modelo, 0, agora)}</span>
                 {vista.modelo.rodandoDesde && !/·\s*\d+\s*(s|min)\b/.test(atividadeAgora(vista.modelo, 0, agora)) ? <span className="chat-dica" aria-hidden="true"> · {Math.max(0, Math.round((agora - vista.modelo.rodandoDesde) / 1000))} s</span> : null}

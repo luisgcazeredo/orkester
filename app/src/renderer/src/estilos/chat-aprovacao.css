@@ -1,0 +1,389 @@
+/* 1.9.15 (F2): "Pede aprovação" (pedido preso, chave do painel, aviso da janela) e o menu de modelo da barra.
+   Só tokens de tokens.css; o desenho é o da tela C (.contexto/tela/1914-desenho/c-maestro-time.html). */
+
+/* ---------- o pedido preso acima da barra (estende .chat-preso do chat.css) ---------- */
+
+.chat-preso.aprov-preso {
+  border-color: var(--destaque);
+  background: color-mix(in srgb, var(--destaque) 7%, var(--terminal-corpo));
+}
+
+.aprov-ico {
+  flex-shrink: 0;
+  color: var(--destaque-claro);
+}
+
+.aprov-nota-topo {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--texto-suave);
+  font-size: 0.88em;
+  font-weight: 400;
+}
+
+.aprov-linha {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aprov-sep {
+  color: var(--texto-suave);
+}
+
+.aprov-tarefa {
+  display: inline;
+  padding: 0;
+}
+
+.aprov-citacao {
+  margin: 0;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.aprov-sem-perguntar {
+  margin-left: auto;
+}
+
+/* E7: abaixo de 1100 px a nota sai do título (que quebrava em 2 linhas) e vai para a linha dos botões, à direita; o
+   "Aprovar sem perguntar…" desce para a linha de baixo */
+.aprov-nota-baixo {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .aprov-preso .aprov-nota-topo {
+    display: none;
+  }
+  .aprov-preso .aprov-nota-baixo {
+    display: inline;
+    margin-left: auto;
+    color: var(--texto-suave);
+    font-size: 0.88em;
+  }
+  .aprov-preso .aprov-sem-perguntar {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+.aprov-erro {
+  margin: 0;
+  color: var(--perigo);
+  font-size: 0.9em;
+}
+
+/* ---------- "Como o Maestro age" no painel do time ---------- */
+
+.aprov-chave {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--borda-suave);
+}
+
+.aprov-chave-rotulo {
+  color: var(--texto-suave);
+  font-size: 0.86em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.aprov-segmentos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  overflow: hidden;
+}
+
+.aprov-segmentos button {
+  padding: 5px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  cursor: pointer;
+}
+
+.aprov-segmentos button + button {
+  border-left: 1px solid var(--borda);
+}
+
+.aprov-segmentos button:hover:not(.marcado) {
+  background: var(--hover);
+  color: var(--texto);
+}
+
+.aprov-segmentos button.marcado {
+  background: var(--destaque);
+  color: var(--texto-sobre-destaque);
+  font-weight: 600;
+}
+
+.aprov-segmentos button:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: -2px;
+}
+
+/* E1: uma linha (o texto inteiro no title) */
+.aprov-chave-nota {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 0.88em;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "Ainda não abriu": tracejado, sem clique (não há conversa ainda). C6: o recuo do nível vai na margem (a caixa anda inteira)
+   e a largura é automática: com width 100% + margens a borda direita saía do painel. */
+.time-painel .time-linha.aprov-pendente > .time-abrir {
+  box-sizing: border-box;
+  width: auto;
+  margin: 4px 8px 4px calc(6px + var(--recuo, 0px));
+  padding-left: 9px;
+  border: 1px dashed var(--borda);
+  border-radius: var(--raio-pequeno);
+  cursor: default;
+}
+
+.time-linha.aprov-pendente .time-abrir:hover {
+  background: transparent;
+}
+
+/* U4: recuo de 16 px por nível (--recuo vem da linha) e o "↳" a partir do nível 2 */
+.time-painel .time-linha > .time-abrir {
+  padding-left: calc(9px + var(--recuo, 0px));
+}
+.aprov-recuo-seta {
+  flex: none;
+  align-self: flex-start;
+  margin: 5px -4px 0 -14px;
+  color: var(--texto-suave);
+  font-size: 0.9em;
+}
+
+/* U1: Aprovar / Recusar / Ver pedido › na linha de quem espera você (abaixo do texto, alinhado a ele) */
+.aprov-linha-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 2px 12px 8px calc(9px + 26px + 8px + var(--recuo, 0px));
+}
+.time-linha.aprov-pendente .aprov-linha-botoes {
+  margin: -2px 8px 4px 6px;
+}
+.aprov-linha-botoes .chat-link {
+  padding: 0;
+}
+
+/* ---------- menu de modelo · esforço na pílula da barra ---------- */
+
+/* U11: o menu tem largura para o esforço caber numa linha só */
+.aprov-menu-modelo {
+  min-width: 248px;
+}
+
+/* o âmbar vai no fio; o texto fica em --texto (regra de contraste do chat.css) */
+.aprov-menu-motivo {
+  margin: 2px 6px 6px;
+  padding-left: 6px;
+  border-left: 2px solid var(--atencao);
+  color: var(--texto);
+  font-size: 11px;
+}
+
+/* U11: esforço em seletor segmentado de uma linha (como "Falas | Falas e ações") */
+.aprov-esforcos {
+  display: flex;
+  margin: 0 6px 4px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  overflow: hidden;
+}
+
+.aprov-esforco {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aprov-esforco + .aprov-esforco {
+  border-left: 1px solid var(--borda);
+}
+
+.aprov-esforco:hover:not(:disabled):not(.marcado) {
+  background: var(--hover);
+  color: var(--texto);
+}
+
+.aprov-esforco.marcado {
+  background: var(--destaque);
+  color: var(--texto-sobre-destaque);
+  font-weight: 600;
+}
+
+.aprov-menu-modelo button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.aprov-modelo-aviso {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 41;
+  width: max-content;
+  max-width: 320px;
+  padding: 4px 8px;
+  border: 1px solid var(--atencao);
+  border-radius: var(--raio-pequeno);
+  background: var(--painel);
+  color: var(--texto);
+  font-size: 11.5px;
+  box-shadow: var(--sombra);
+}
+
+/* ---------- aviso da janela (raiz fora do chat) ---------- */
+
+/* Revisão do lote (M2): embaixo, à esquerda da área de conteúdo (depois da barra de páginas, 52 px), 64 px acima da borda
+   para não cobrir a fileira de controles do Quadro. Ali não há controle fixo: o enviar e o painel do time ficam à direita, os filtros do Kanban e as ferramentas do Quadro em cima. Na página
+   Chat com conversa aberta o aviso nem flutua (entra acima da barra). Cresce para cima; no máximo 2 (o "+N" mostra o próximo). */
+.aprov-aviso {
+  position: fixed;
+  left: 64px;
+  bottom: 64px; /* acima da fileira de baixo do Quadro (pílula "só no Chat", Andares, mapa, zoom) */
+  top: auto;
+  right: auto;
+  z-index: 90; /* abaixo dos diálogos (100) e do menu de contexto (200) */
+  width: min(440px, calc(100vw - 80px));
+  max-height: calc(100vh - 128px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+/* L5: o contorno de foco dos chips não some no overflow do seletor */
+.aprov-esforco:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: -2px;
+}
+
+.aprov-aviso .chat-preso.aprov-preso {
+  background: color-mix(in srgb, var(--destaque) 7%, var(--painel));
+  box-shadow: var(--sombra);
+}
+
+/* o título leva a cadeia ("Arquiteto (time do Maestro 4) quer…"): quebra a linha em vez de cortar (o aviso é estreito) */
+.chat-preso.aprov-preso .chat-preso-titulo {
+  align-items: flex-start;
+}
+
+.chat-preso.aprov-preso .chat-preso-titulo span:nth-child(2) {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* ---------- U2: "espera você" no cabeçalho (pílula âmbar: o âmbar na borda e na marca, o texto em --texto) ---------- */
+
+.chat-topo-estado.aprov-espera-pilula {
+  gap: 5px;
+  padding: 1px 9px;
+  border: 1px solid var(--atencao);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--atencao) 10%, transparent);
+  color: var(--texto);
+  font-size: 0.92em;
+}
+
+.aprov-espera-marca {
+  color: var(--atencao);
+}
+
+/* C3 (rodada 2): esforço no padrão do motor: nenhum segmento aceso, e a linha cinza diz por quê */
+.aprov-esforco-padrao {
+  margin: 0 8px 6px;
+  color: var(--texto-suave);
+  font-size: 0.85em;
+}
+
+/* C4 (rodada 2): na lista de conversas, quem espera você aprovar tem o ponto âmbar parado (igual ao do cabeçalho), não o ✲ girando */
+.chat-estado.aprov-parada {
+  color: var(--atencao);
+}
+
+.chat-estado.aprov-parada .chat-bolinha {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--atencao);
+}
+
+/* C6: o "↳" dentro da caixa tracejada (a regra geral puxa para fora dela) */
+.time-linha.aprov-pendente .aprov-recuo-seta {
+  margin: 5px 0 0 -2px;
+}
+
+/* C2 (rodada 2): no tema claro o âmbar do TEXTO ("Espera você · …", "… quer abrir o …" na lista) é o do estado escurecido
+   (contraste ≥ 4,5:1 no branco); o fio, o ponto e a borda ficam no âmbar de sempre. */
+.tema-claro .time-estado.pergunta,
+.tema-claro .chat-item-fala.atencao,
+.tema-claro .aprov-espera-marca {
+  color: color-mix(in srgb, var(--atencao) 50%, #000);
+}
+
+/* M2b: o contador da fila do aviso ("1 de 3 ‹ ›"): nada some sem aviso */
+.aprov-aviso-contador {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--painel);
+  color: var(--texto);
+  font-size: 0.9em;
+  box-shadow: var(--sombra);
+}
+.aprov-aviso-contador span {
+  padding: 0 6px;
+}
+.aprov-aviso-contador button {
+  margin: 0;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+.aprov-aviso-contador button:hover {
+  background: var(--hover);
+}
+
+/* M1 (r2): a 1ª mensagem da Nova conversa não foi e voltou para a caixa: aviso curto, em âmbar, logo acima do campo */
+.chat-devolvida {
+  margin: 0 0 4px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--atencao);
+  border-radius: var(--raio-pequeno);
+  background: color-mix(in srgb, var(--atencao) 10%, transparent);
+  color: var(--texto);
+  font-size: 0.9em;
+}

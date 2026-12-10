@@ -12,6 +12,7 @@ import { registrarCredenciais } from './fluxos/credenciais'
 import { importadorMcpFora, registroMcpFora } from './mcpFora'
 import { registrarMcpFora } from './mcpFora/registro'
 import { registrarPanorama } from './panorama'
+import { esquecerAprovacoesDoEspaco, registrarAprovacao } from './aprovacao'
 import { registrarArea, registrarEsquemas, servirImagens } from './area'
 import { instalarIpcSeguro } from './ipcSeguro'
 import { anexarPagina, ehParticaoDePagina, guardarPagina, paginaAnexada, paginasQueUsamCredencial, registrarPaginas } from './paginas'
@@ -430,8 +431,12 @@ if (!autoteste && !medindo && !app.requestSingleInstanceLock()) {
     acrescentarUsoDeCredencial((id) => registroMcpFora.usandoCredencial(id))
     acrescentarUsoDeCredencial(paginasQueUsamCredencial)
     registrarPanorama()
+    registrarAprovacao()
     registrarPaginas()
-    quandoApagarEspaco(encerrarDoEspaco)
+    quandoApagarEspaco((id) => {
+      encerrarDoEspaco(id)
+      esquecerAprovacoesDoEspaco(id)
+    })
     if (medindo) void rodarMedicao()
     else {
       abrirAsJanelasDaSessao()

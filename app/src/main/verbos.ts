@@ -196,7 +196,7 @@ export const VERBOS = [
   {
     nome: 'passar', aliases: [], posicionais: [obrigatorio('nome')], opcoes: [],
     descricao: 'passa o seu papel ao sucessor vivo: sessões que você abriu, cordas e caixa de entrada',
-    ajuda: '  ork passar <nome>                  passa o seu papel ao sucessor vivo (aberto por você ou ligado): as sessões que\n                                      abriu, todas as suas cordas, os recados parados na sua caixa e as entregas que\n                                      esperava (sem --para, elas chegam a ele). Vale mesmo sem filhos; falhou, nada muda.\n                                      Só dentro do seu espaço: sucessor ou sessão sua em outro espaço é recusado'
+    ajuda: '  ork passar <nome>                  passa o seu papel ao sucessor vivo (aberto por você ou ligado): as sessões que\n                                      abriu, todas as suas cordas, os recados parados na sua caixa e as entregas que\n                                      esperava (sem --para, elas chegam a ele); também as suas árvores de código e a\n                                      chave "Pede aprovação". Vale mesmo sem filhos; falhou, nada muda.\n                                      Só dentro do seu espaço: sucessor ou sessão sua em outro espaço é recusado'
   },
   {
     nome: 'sair', aliases: [], posicionais: [], opcoes: [texto('motivo'), bandeira('com-as-minhas')],

@@ -23,9 +23,11 @@ import {
   type ApiRotinas,
   type ApiPanorama,
   type ApiTime,
+  type ApiAprovacao,
   type AvisoDePausa,
   CANAIS_PANORAMA,
   CANAIS_TIME,
+  CANAIS_APROVACAO,
   type AvisoRotina,
   type AvisoPortal,
   type AvisoJanelas,
@@ -69,6 +71,24 @@ const time: ApiTime = {
     const f = (_evento: unknown, espacoId: string): void => ouvinte(espacoId)
     ipcRenderer.on(CANAIS_TIME.mudou, f)
     return () => ipcRenderer.removeListener(CANAIS_TIME.mudou, f)
+  },
+  // 1.9.15 (D2): handlers em main/panorama.ts, lendo main/linhaDoTime.ts
+  linha: (raiz, desde) => ipcRenderer.invoke(CANAIS_TIME.linha, raiz, desde),
+  aoLinha: (ouvinte) => {
+    const f = (_evento: unknown, espacoId: string): void => ouvinte(espacoId)
+    ipcRenderer.on(CANAIS_TIME.linhaMudou, f)
+    return () => ipcRenderer.removeListener(CANAIS_TIME.linhaMudou, f)
+  }
+}
+
+// 1.9.15 (E): "Pedir minha aprovação antes". Handlers em main/aprovacao.ts (frente E-back).
+const aprovacao: ApiAprovacao = {
+  pendentes: (raiz) => ipcRenderer.invoke(CANAIS_APROVACAO.pendentes, raiz),
+  decidir: (decisao) => ipcRenderer.invoke(CANAIS_APROVACAO.decidir, decisao),
+  aoMudar: (ouvinte) => {
+    const f = (_evento: unknown, espacoId: string): void => ouvinte(espacoId)
+    ipcRenderer.on(CANAIS_APROVACAO.mudou, f)
+    return () => ipcRenderer.removeListener(CANAIS_APROVACAO.mudou, f)
   }
 }
 
@@ -325,6 +345,7 @@ const api: ApiOrkester = {
   rotinas,
   panorama,
   time,
+  aprovacao,
   portal,
   aoPedirFechar: (salvar) => {
     ipcRenderer.on(CANAIS_APP.vaiFechar, async () => {

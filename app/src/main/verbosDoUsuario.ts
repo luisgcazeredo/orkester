@@ -7,7 +7,8 @@ import { servicoDeFluxos } from './fluxos'
 import { rodarFluxo } from './fluxos/verbos'
 import { conferirTarefa, porNaTarefa, rodarKanban } from './kanban'
 import { validarChamada, type NomeDeVerbo } from './verbos'
-import { esperarSessao, sessoesDoEspaco, telaDe } from './terminais'
+import { esperarSessao, sessaoPorCracha, sessoesDoEspaco, telaDe } from './terminais'
+import { portaoDaAprovacao } from './aprovacao'
 import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosModelos } from './modelos'
 import { janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre } from './espera'
@@ -198,7 +199,13 @@ async function digitarPrimeiroPedidoDoUsuario(id: string, texto: string): Promis
   registrar(s, null, comando, alerta ?? texto)
 }
 
-export async function executarComoUsuario(chave: ChaveGuardada, pedido: Pedido): Promise<ResultadoDoComando> {
+/**
+ * 1.9.15 (E-back): `pedido.origem` = o crachá do terminal em que o cliente MCP roda (mcp/orkester.ts). Quem age continua
+ * sendo o usuário da chave, mas o que pede aprovação (abrir, `partitura usar`, kanban criar/mover, fluxo de agente) passa
+ * pelo portão com a sessão da origem: um agente sob "Pede aprovação" não abre agente pelo MCP sem o usuário ver.
+ * `cancelado`: o cliente desistiu (o MCP desiste em 30 s; o portão devolve `depois` antes, aos 25 s).
+ */
+export async function executarComoUsuario(chave: ChaveGuardada, pedido: Pedido, cancelado: () => boolean = () => false): Promise<ResultadoDoComando> {
   const comandoInformado = typeof pedido.comando === 'string' ? pedido.comando : 'ajuda'
   const posicionais = Array.isArray(pedido.posicionais) ? pedido.posicionais.filter((p): p is string => typeof p === 'string') : []
   const opcoesRecebidas = typeof pedido.opcoes === 'object' && pedido.opcoes !== null ? (pedido.opcoes as Record<string, unknown>) : {}
@@ -214,5 +221,11 @@ export async function executarComoUsuario(chave: ChaveGuardada, pedido: Pedido):
     throw new Error(`"${chamada.verbo.nome}" é de agente, não de chave. Pela chave dá para: ${quais}`)
   }
   const texto = typeof pedido.texto === 'string' ? pedido.texto : ''
-  return handler({ chave, pos: chamada.posicionais, opcoes: chamada.opcoes, texto })
+  const rodar = (): Promise<ResultadoDoComando> => handler({ chave, pos: chamada.posicionais, opcoes: chamada.opcoes, texto })
+  const origem = sessaoPorCracha(pedido.origem)
+  if (!origem) return rodar()
+  const fim = await portaoDaAprovacao(origem, { verbo: chamada.verbo.nome, posicionais: chamada.posicionais, opcoes: chamada.opcoes, texto, via: 'mcp', comoUsuario: true }, cancelado, rodar)
+  if (fim.tipo === 'recusar') throw new Error(fim.texto)
+  if (fim.tipo === 'depois') return { saida: fim.saida }
+  return rodar()
 }

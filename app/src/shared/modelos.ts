@@ -331,6 +331,90 @@ export function rotuloModelo(no: { agente?: Agente; comando?: string; modelo?: s
   return partesDoRotulo(no).map((p) => p.texto).join(' · ')
 }
 
+// ---------- rótulo único do modelo (1.9.15, E3 do Designer) ----------
+// Um nome só para o modelo em todo lugar: "Haiku 5.5 · baixo" (pílula, cabeçalho), "Haiku 5.5 (o mais novo)" (menu, Nova
+// conversa) e o esforço em português. A versão (5.5) só o processo sabe: vem do modelo que ele disse ao abrir (`real`) ou de
+// um que já se viu rodando (`conhecidos`); sem nenhum dos dois, fica só a família ("Haiku").
+
+export const ESFORCO_LEGIVEL: Record<Esforco, string> = { low: 'baixo', medium: 'médio', high: 'alto', xhigh: 'extra', max: 'máx', ultra: 'ultra' }
+
+/** `low` → `baixo`. Fora da lista, o texto como veio. */
+export function esforcoLegivel(e: string | undefined): string {
+  return e ? (esforcoValido(e) ? ESFORCO_LEGIVEL[e] : e) : ''
+}
+
+const MODELO_DO_CLAUDE = /^(?:claude-)?(opus|sonnet|haiku|fable)(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?:-\d{8})?(\[1m\])?$/i
+
+/** `claude-haiku-5-5` → família `haiku`, versão `5.5`; `sonnet` → só a família. Fora do Claude: null. */
+export function lerModeloDoClaude(id: string | undefined): { familia: string; versao?: string; contexto1m?: true } | null {
+  const m = id ? MODELO_DO_CLAUDE.exec(id.trim()) : null
+  if (!m) return null
+  return { familia: m[1].toLowerCase(), ...(m[2] ? { versao: m[3] ? `${m[2]}.${m[3]}` : m[2] } : {}), ...(m[4] ? { contexto1m: true as const } : {}) }
+}
+
+/**
+ * O nome do modelo para gente: `claude-haiku-5-5` e `haiku` (com `claude-haiku-5-5` entre os conhecidos) → `Haiku 5.5`;
+ * `haiku` sem versão conhecida → `Haiku`. Um id que não é do Claude (Codex, apelido do usuário) sai como veio.
+ */
+export function nomeDoModelo(id: string | undefined, conhecidos: readonly (string | undefined)[] = []): string {
+  if (!id) return ''
+  const lido = lerModeloDoClaude(id)
+  if (!lido) return id
+  const versao = lido.versao ?? conhecidos.map(lerModeloDoClaude).find((c) => c?.familia === lido.familia && c.versao)?.versao
+  const familia = lido.familia[0].toUpperCase() + lido.familia.slice(1)
+  return [familia, versao, lido.contexto1m ? '(1M)' : ''].filter(Boolean).join(' ')
+}
+
+/** O nome no menu e na Nova conversa: `Haiku 5.5 (o mais novo)` para os apelidos do Claude; os outros, o nome da lista. */
+export function nomeNoMenu(m: ModeloDisponivel, conhecidos: readonly (string | undefined)[] = []): string {
+  const lido = lerModeloDoClaude(m.id)
+  if (lido && !lido.versao) return `${nomeDoModelo(m.id, conhecidos)} (o mais novo)`
+  return m.nome ?? (lido ? nomeDoModelo(m.id) : m.id)
+}
+
+export interface RotuloDoModelo {
+  /** `Haiku 5.5`, `padrão (Opus 5.5)` ou `padrão`. */
+  modelo: ParteDoRotulo
+  /** `baixo`, `padrão (alto)` ou `padrão`; ausente quando nada é dito sobre modelo nem esforço (aí o rótulo é um `padrão` só). */
+  esforco?: ParteDoRotulo
+  /** `Haiku 5.5 · baixo`. */
+  texto: string
+}
+
+/**
+ * O rótulo único do cartão (pílula do chat, cabeçalho da conversa, Nova conversa). Mesma regra de `partesDoRotulo` (o que o
+ * processo roda; o que não está dito é `padrão`), com o nome legível e o esforço em português. `real` é o modelo que o
+ * processo disse ao abrir: dá a versão e, com o modelo no padrão, diz qual é. Shell: null.
+ */
+export function rotuloDoModelo(
+  no: { agente?: Agente; comando?: string; modelo?: string; esforco?: Esforco; padraoDoMotor?: PadraoDoMotor },
+  real?: string,
+  conhecidos: readonly (string | undefined)[] = []
+): RotuloDoModelo | null {
+  if (no.agente === 'shell') return null
+  const vistos = [real, ...conhecidos]
+  const { modelo, esforco } = no.agente === undefined ? { modelo: modeloValido(no.modelo) ? no.modelo : undefined, esforco: esforcoValido(no.esforco) ? no.esforco : undefined } : modeloEfetivo(no.agente, no.comando, no.modelo, no.esforco)
+  const dele = no.agente === undefined ? {} : padraoValido(no.agente, no.padraoDoMotor?.modelo, no.padraoDoMotor?.esforco)
+  const padraoDe = (x?: string): string => (x ? `${TEXTO_PADRAO} (${x})` : TEXTO_PADRAO)
+  const junto = (m: ParteDoRotulo, e: ParteDoRotulo): RotuloDoModelo => ({ modelo: m, esforco: e, texto: `${m.texto} · ${e.texto}` })
+  const esforcoDoPadrao: ParteDoRotulo = { texto: padraoDe(esforcoLegivel(dele.esforco) || undefined), padrao: true }
+  const doProcesso = real && lerModeloDoClaude(real) ? nomeDoModelo(real) : ''
+  if (!modelo && !esforco) {
+    // nada escolhido: o processo diz qual roda ("Haiku 5.5 · padrão"); sem ele, um `padrão` só, com o que o config diz
+    if (doProcesso) return junto({ texto: doProcesso, padrao: true }, esforcoDoPadrao)
+    const lido = [dele.modelo ? nomeDoModelo(dele.modelo, vistos) : '', esforcoLegivel(dele.esforco)].filter(Boolean).join(' · ')
+    if (no.agente === undefined) return null // função ou partitura sem modelo: sem rótulo, como antes
+    const so = { texto: padraoDe(lido || undefined), padrao: true }
+    return { modelo: so, texto: so.texto }
+  }
+  const parteModelo: ParteDoRotulo = modelo
+    ? { texto: nomeDoModelo(modelo, vistos), padrao: false }
+    : doProcesso
+      ? { texto: doProcesso, padrao: true }
+      : { texto: padraoDe(dele.modelo ? nomeDoModelo(dele.modelo, vistos) : undefined), padrao: true }
+  return junto(parteModelo, esforco ? { texto: esforcoLegivel(esforco), padrao: false } : esforcoDoPadrao)
+}
+
 // ---------- modos de permissão do chat (1.9.13, frente B; desenho do §6 do plano) ----------
 
 export interface InfoDoModo {

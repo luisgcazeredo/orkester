@@ -1,0 +1,58 @@
+/* 1.9.15 (F3, #403): a caixa "Como age" da Nova conversa. O visual do checkbox de Configurações › Chat (accent do app). */
+
+.nova-chave {
+  gap: 5px;
+}
+
+.nova-chave-caixa {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  line-height: 1.35;
+}
+
+.nova-chave-caixa input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--destaque);
+  cursor: inherit;
+}
+
+.nova-chave-caixa.apagada {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.nova-chave-nota,
+.nova-chave-segue {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 11.5px;
+}
+
+/* alinhado com o texto da caixa (16 px de caixa + 8 px de vão) */
+.nova-chave-nota {
+  padding-left: 24px;
+}
+
+.nova-chave-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--destaque);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nova-chave-link:hover {
+  text-decoration: underline;
+}
+
+/* C8: com "+ Agente" a linha "Entra no time de…" ocupa o lugar de "Onde fica". Sem as margens do <p> (que somavam ~40 px
+   ao vão de 12 px do formulário), ela fica a um vão da linha de cima e "Como age" cola nela. */
+.nova-no-time {
+  margin: 0;
+}

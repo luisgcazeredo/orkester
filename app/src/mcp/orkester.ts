@@ -66,7 +66,7 @@ function pedir(
     let conexao: ReturnType<typeof connect>
     let linha: string
     try {
-      linha = `${JSON.stringify(corpoDoPedido(quem, chave, comando, posicionais, opcoes, texto))}\n`
+      linha = `${JSON.stringify(corpoDoPedido(quem, chave, comando, posicionais, opcoes, texto, process.env.ORK_CRACHA))}\n`
       conexao = connect(quem.tipo === 'agente' && quem.pipe ? quem.pipe : enderecoDoCano())
     } catch (erro) {
       return recusar(erro instanceof Error ? erro : new Error(String(erro)))

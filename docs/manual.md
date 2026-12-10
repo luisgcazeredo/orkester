@@ -2,7 +2,7 @@
 
 English · [Português](manual.pt-BR.md)
 
-[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026, and with 1.9.9 (changing a space's folder and the first-opening question, flows by role, Connections in two groups, the 1.9.8 leftovers) on 01/12/2026, checked against the code by search. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
+[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026, and with 1.9.9 (changing a space's folder and the first-opening question, flows by role, Connections in two groups, the 1.9.8 leftovers) on 01/12/2026, and with 1.9.15 (team timeline, "Pede aprovação", model menu, coordena badge) on 10/12/2026, checked against the code by search. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
 
 This manual is for someone who has never seen Orkester. It explains every page, button, menu and shortcut, in the
 order you will run into them. The technical references live in other files: the agents' command in
@@ -507,6 +507,21 @@ The title is the first message you sent (the role's prompt does not count) until
 
 New conversations start in **Auto**. **No questions** asks for the same confirmation as in the conversation bar.
 
+A **coordena** badge marks the role that coordinates the space (the one that receives the demands of the
+delegate column).
+
+**How it acts (1.9.15).** The box **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
+rodar fluxos** (Ask my approval before opening or closing agents, creating or moving tasks and turning on or running
+flows) sits between **Onde fica** and the first message. It starts checked or not from the default in Settings › Chat, and
+holds only for this conversation (the **Configurações › Chat** link goes to the default and keeps what you typed). With
+**+ Agent**, the box is replaced by `Segue a chave de <root> (Pede aprovação)`, or `(Sozinho, você vê)`: the new agent
+follows the team's key. With Codex and shell the box is greyed out. The key changes later in the team panel or the **⋯**.
+
+**Folder without trust.** If Claude does not trust the folder yet, the dialog closes and the conversation opens with the
+**Confiar nesta pasta** (or **Confiar no repositório**) strip in focus, next to **Escolher outra pasta**. The first
+message is kept and **goes by itself after you trust**. If it does not go, it returns to the writing box with the notice
+`A 1ª mensagem não foi; ela voltou para a caixa.` After you pick a folder, the field shows the end of the path.
+
 ### A conversation outside the Canvas
 
 A conversation created as **Only in chat** has no card and takes no room on the Canvas. It lives only on the Chat page.
@@ -537,6 +552,12 @@ under 1100 px of window).
 - **A line per agent**: the avatar with a state dot, the name, the role badge, the state in words and how long it has
   been in that state, `#task` with its title, and the last action. Click the **#N** of the task (on the agent's line in the team panel, or in the header when you open a team agent) to open the Kanban with that task's detail already open. The order is: the Maestro, waiting for you, working, free, not opened yet. An agent that waits for
   you has an amber bar on its left.
+- **The agent's initials** show on the line and in the timeline's messages (1.9.15): `C2` for "Claude Code 2", `FA` for
+  "Filho-A", `N3` for "Neto3". A child of a child comes indented with `↳`, one level at a time.
+- **Deciding on the line (1.9.15).** When the pinned request changes an agent's line, the line shows **Aprovar**,
+  **Recusar** and **Ver pedido ›**, and the state becomes `Espera você · pediu abrir Designer` (or `fechar`). An agent not
+  opened yet shows dashed, indented under whoever asked. If the same request is already in the bar in view, the line keeps
+  only **Ver pedido ›**.
 - **Click a line** to open that agent's conversation in the same place, with a breadcrumb `← Maestro 4 › Designer UX/UI`. An
   agent in terminal opens its terminal.
 - The last action of each agent is kept between openings of the app, in `~/.orkester/ultimas-acoes.json`.
@@ -546,6 +567,83 @@ under 1100 px of window).
   always starts in **terminal**, as it did before.
 - **Write straight to an agent**: the bar says "(the Maestro sees what you send)". Your message is shown in the Maestro's
   conversation as **You → Designer**. The Maestro gets the notice together with its next message or request.
+
+### Team timeline (1.9.15)
+
+[//]: # "chat/linhaDoTempo.ts, shared/linhaDoTime.ts, main/linhaDoTime.ts (1.9.15, frentes F1 and D2)"
+
+In the conversation of whoever coordinates the team (the Maestro, in chat), the timeline shows what the team does, in
+the order it happened: your messages, its replies, messages and deliveries between agents (even those that do not go
+through it), questions, Kanban comments and actions. A Maestro action becomes a short line, such as `Criou #365 e #366`,
+`Abriu Designer e Arquiteto` or `Moveu #365 para Revisão`. Each action line has its icon: `＋` opened, `×` closed, `＃`
+created or moved. A request you approved becomes **one line**, the action's (`✓ você aprovou`), with no repeated "abrir ·
+abrir"; one you refused is also one line, with your note in quotes and the `✗` icon. While a request waits for you, the
+round shows one line, `⏸ Esperando você aprovar: …`, with no timer.
+
+- **Short messages** fit on one line (`C2 → FA ✉ 10:42 text`). Long ones get a `▸` to expand. A message that reaches the
+  root looks the same.
+
+- **Falas | Falas e ações filter.** **Falas** hides the work (reading, searching, running, editing and the live code) and
+  keeps only what was said. **Falas e ações** shows everything. The filter is remembered and applies to the whole page.
+- The list has no horizontal bar (what does not fit ends in an ellipsis). If new things arrive while you read above,
+  **↓ Novidades** shows in a strip of its own, without covering the last line.
+- The line updates while the team works, and the **Trabalhando…** indicator also shows under **Falas**.
+- It appears only on the Chat page and only in a conversation that has a team. An agent's conversation in the team, and
+  the Canvas card, stay as before.
+
+### Ask for approval first (1.9.15)
+
+[//]: # "main/portaoDaAprovacao.ts, shared/aprovacao.ts, chat/PedidoPreso.tsx, chat/PainelDoTime.tsx, ui/AvisoDeAprovacao.tsx (1.9.15, frentes E and F2)"
+
+The team panel has the key **Sozinho, você vê | Pede aprovação** (Alone, you see | Ask for approval). The default for new
+conversations comes from Settings › Chat. The card menu and the **⋯** of the conversation also change the key. With
+**Pede aprovação** on, whatever spends or changes something waits for you before it happens:
+
+- **Open** an agent (`ork abrir`, `ork trocar`, bringing up a saved team with `ork partitura usar`).
+- **Close** an agent (`ork fechar`). `ork sair --com-as-minhas` with live agents still open becomes a close, and waits too.
+- **Create** and **move** a Kanban task (`ork kanban criar`, `ork kanban mover`).
+- **Turn on** and **run** an agent-made flow (`ork fluxo ligar`, `ork fluxo rodar`). Asked **once per version** of the
+  flow: if someone edits the flow, it asks again. A flow you made never asks.
+- The **Auto** queue of a task (`ork kanban auto rodar`) asks only when the request comes through the user's key in MCP.
+  An agent's `ork` gets the command's own refusal.
+
+**Does not ask:** messages and deliveries (`ork pedir`, `ork entregar`, which you see in the timeline), reading the
+screen, commenting on the Kanban, viewing a flow and changing the model (`ork modelo`), even though the change costs.
+
+How it works:
+
+- The request applies to the **approving conversation** (the root: the conversation that opened the others) and its
+  team: whoever that conversation opened and whoever they opened. Being only linked by a string does not count.
+- The request stays pinned above the bar, with **Aprovar** (Approve), **Recusar** (Refuse), **Recusar com nota…** (Refuse
+  with a note…) and **Aprovar sem perguntar nesta conversa** (Approve without asking in this conversation). The last one
+  turns off the key in the conversation and its team and approves what is pinned.
+- **Recusar com nota…** swaps the buttons for a field, "O que ele deve fazer em vez disso?" (What should it do
+  instead?), and the **Recusar e mandar a nota** button: **Enter** sends, **Esc** goes back to the buttons.
+- A request to **close** says what is lost (for example, `Shell · livre há 9 min · aberto por Filho-A`).
+- A request from an agent that is **outside this conversation**, on a Canvas card, says `(no Quadro)` in the title and
+  `de fora desta conversa` in the note, and has **Ver ›** to show the card.
+- **Espera você** (waits for you) holds only while the agent is stopped waiting: in the conversation header (amber pill),
+  in the panel and in the model menu, which is greyed out with `Ocupado: espera você aprovar.` When free, the panel shows
+  the last finished action. If the conversation did not open because Claude does not trust the folder, the header says
+  **espera confiar**.
+- While it waits, the agent that was about to open shows in the panel as **Ainda não abriu** (not opened yet, dashed),
+  and the conversation enters the **Esperam você** (Waiting for you) section of the Chat page.
+- A conversation with the key on holds **one request at a time**: a second identical request reuses the one that exists,
+  and a different one answers "later" at once. Up to 20 held requests per conversation.
+- It **expires after 30 min** without a decision. Whoever asked gets a notice in the inbox that the request expired.
+- When the decision takes longer than the command's wait (100 s through `ork`, 25 s through MCP), the command returns
+  `O usuário pediu para aprovar isto antes…` and **must not be repeated**. If you approve, the action runs **once**, and
+  the result goes to the inbox of whoever asked. If you refuse, whoever asked gets `O usuário recusou.` with your note.
+- If the approving conversation closes or is interrupted, the requests of its team are cancelled. Requests from whoever
+  was interrupted or closed also drop; you are the one who stopped them.
+- When the approving conversation is **not in chat** (terminal, Codex or shell), the request shows as a notice in the
+  corner of the window, with **Aprovar** and **Recusar**. The notice sits at the **bottom left** (it does not cover the
+  Canvas, the Kanban filters or the Chat's send button; inside Chat the request enters above the bar), has **Ver ›** and,
+  with more than one, the counter `‹ 1 de 3 ›`.
+- Only you decide. An `ork` or MCP cannot approve, and no keyboard shortcut approves.
+
+**Not an absolute guarantee.** The key holds the commands an agent sends through `ork` or MCP. It does not hold an agent
+that deliberately goes after the user's key (`ORK_CHAVE`).
 
 ### What changed in the conversation
 
@@ -559,6 +657,11 @@ under 1100 px of window).
 - The **card on the Canvas** (when it is small) shows the name in large type, the state in words and the last line, and
   **Respond** when it waits for you.
 - The terminal history of a chat conversation folds into one line, `2 messages in the terminal`, which opens on a click.
+- **Model and effort on the bar (1.9.15).** The model pill on the conversation bar opens a menu with **Modelo** (Model)
+  and **Esforço** (Effort). With the conversation free, the switch is immediate and the conversation goes on. With it
+  busy, the menu opens greyed out and says why. The model shows with one name (`Haiku 5.5 · baixo`, on the pill and in
+  the header), the effort in Portuguese (baixo, médio, alto, extra, máx), a **✓** marks the model in use and **padrão**
+  (default) lights up when no effort was chosen.
 
 ### History when you reopen
 
@@ -1332,7 +1435,7 @@ ork partitura usar "Nome"        raises a saved team
 ork kanban …                     reads and works on the space's Kanban
 ork fluxo …                      views, creates, edits, turns on and runs the space's flows
 ork pagina responder "…" "…"     answers a "+" page linked to it
-ork passar <name>                hands your whole role to a living successor (only inside one space)
+ork passar <name>                hands your whole role to a living successor, with the code trees and the Pede aprovação key (only inside one space)
 ```
 
 How a team usually works:

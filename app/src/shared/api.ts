@@ -19,6 +19,8 @@ import type { Esforco, PadraoDoMotor } from './modelos'
 import type { TarefaDoAgente } from './kanban'
 import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto } from './kanbanAuto'
 import type { ApiChat, ModoDePermissao, MotorDoCartao } from './chat'
+import type { DecisaoDeAprovacao, PedidoSegurado } from './aprovacao'
+import type { LinhaDoTempoDoTime } from './linhaDoTime'
 
 /** O que o processo principal precisa para manter o processo de um cartão de terminal. */
 
@@ -104,6 +106,11 @@ export interface EspecTerminal {
    * cria nenhum; tirar a marca = cria com `--resume`. Ausente = como sempre.
    */
   fechada?: true
+  /**
+   * 1.9.15: "Pede aprovação" (`NoTerminal.aprovacao`). Lido pelo portão do principal (main/aprovacao.ts) a cada `ork`:
+   * vale na hora, sem reabrir o processo. Vale para este cartão e para os descendentes dele. Ausente = "Sozinho, você vê".
+   */
+  aprovacao?: 'pede'
   /** 1.9.14: o cartão está no plano `fora` (só no Chat). Informativo para o principal (panorama, `ork quem`, MCP). */
   fora?: true
 }
@@ -306,6 +313,8 @@ export type RespostaAoAgente =
       andarId?: string
       pasta?: string
       ramo?: string
+      /** Visores de código que `ork passar` transferiu ao sucessor. */
+      arvores?: number
       /** (1.9.11) O decisor ligado ao cartão; `aberto`: a janela o abriu agora (o Auto o fecha depois). */
       decisor?: { id: string; nome: string; aberto: boolean }
     }
@@ -415,14 +424,51 @@ export interface ApiTime {
   escrever(raiz: string, id: string, texto: string): Promise<boolean>
   /** Algo mudou no time de algum cartão deste espaço (estado, tarefa, última ação, entrou/saiu): a janela relê. ≤ 1 aviso por 2 s por espaço. */
   aoMudar(ouvinte: (espacoId: string) => void): () => void
+  /**
+   * 1.9.15 (D2): a linha do tempo do time da `raiz` (registro + comentários das tarefas do time), em ordem de hora.
+   * Time = a raiz + quem ela e os dela abriram (pelo registro `abrir`, inclusive os já fechados) + os descendentes vivos.
+   * `desde` (ISO, exclusivo): só o que veio depois (a janela pede incremental com o `ate` da leitura anterior).
+   * null = a raiz não é conhecida (nem viva nem no registro).
+   */
+  linha(raiz: string, desde?: string): Promise<LinhaDoTempoDoTime | null>
+  /** 1.9.15 (D2): entrou algo no registro ou num comentário do kanban deste espaço: a janela relê com `desde`. ≤ 1 aviso por segundo por espaço. */
+  aoLinha(ouvinte: (espacoId: string) => void): () => void
 }
+
+/**
+ * 1.9.15 (E): "Pedir minha aprovação antes". Só a janela dona do espaço; `decidir` é só da janela (o `ork` e o MCP nunca
+ * decidem, como a fila de permissões da 1.9.13). Ligar/desligar a chave NÃO é daqui: é `NoTerminal.aprovacao` no estado
+ * do espaço + `sincronizar` (a janela é dona do espaço).
+ */
+export interface ApiAprovacao {
+  /**
+   * Os pedidos presos que aparecem na conversa `raiz` (dela e do time dela), em ordem de chegada. A1: sem `raiz` = todos
+   * do espaço da janela (o aviso da janela quando a raiz não é conversa em chat: Claude em terminal, Codex, shell — D1.7).
+   */
+  pendentes(raiz?: string): Promise<PedidoSegurado[]>
+  /** Aprovar executa (ou libera o `ork` que espera); recusar devolve a nota a quem pediu. */
+  decidir(decisao: DecisaoDeAprovacao): Promise<{ ok: true } | { ok: false; motivo: string }>
+  /** Um pedido entrou ou saiu neste espaço: a janela relê `pendentes`. */
+  aoMudar(ouvinte: (espacoId: string) => void): () => void
+}
+
+export const CANAIS_APROVACAO = {
+  pendentes: 'aprovacao:pendentes',
+  decidir: 'aprovacao:decidir',
+  /** principal → janela */
+  mudou: 'aprovacao:mudou'
+} as const
 
 export const CANAIS_TIME = {
   ler: 'time:ler',
   parar: 'time:parar',
   escrever: 'time:escrever',
   /** principal → janela */
-  mudou: 'time:mudou'
+  mudou: 'time:mudou',
+  /** 1.9.15 (D2) */
+  linha: 'time:linha',
+  /** 1.9.15 (D2), principal → janela */
+  linhaMudou: 'time:linha-mudou'
 } as const
 
 /** Uma rotina de qualquer espaço, com o estado que o relógio do processo principal conhece. */
@@ -1169,6 +1215,8 @@ export interface ApiOrkester {
   panorama: ApiPanorama
   /** 1.9.14 (D1): o painel do time na página Chat. */
   time: ApiTime
+  /** 1.9.15 (E): "Pedir minha aprovação antes". */
+  aprovacao: ApiAprovacao
   portal: ApiPortal
   agentes: ApiAgentes
   chaves: ApiChaves

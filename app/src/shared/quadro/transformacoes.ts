@@ -2,12 +2,12 @@ import type { PedidoDoAgente, RespostaAoAgente } from '../api'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste único import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { ESFORCOS, esforcoValido, modeloValido, resolverModelo, type Esforco } from '../modelos.ts'
-import type { Corda, Espaco, Funcao, No, NoCodigo, NoTerminal, Plano, PresetAgente } from '../modelo'
+import type { ArvoreDeCodigo, Corda, Espaco, Funcao, No, NoCodigo, NoTerminal, Plano, PresetAgente } from '../modelo'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste único import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { caixaDoNo, lugarPerto, proximoZ, TAMANHO_DO_TERMINAL, tocam, type Caixa } from './geometria.ts'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { ehVisor, juntarNoVisor, tirarDoVisor } from './visor.ts'
+import { ARVORE_PRINCIPAL, ehVisor, juntarNoVisor, tirarDoVisor } from './visor.ts'
 // 1.9.14: térreo, andares e o plano `fora` (conversas só no Chat) passam todos pelo helper único.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { comFora, mapearPlanos, mudarPlano, planosComTerminais } from '../planos.ts'
@@ -365,8 +365,48 @@ export function passar(
   ambiente: Pick<AmbienteTransformacoesDoQuadro, 'novoId' | 'agora'>
 ): ResultadoTransformacaoDoQuadro {
   const ids = new Set(pedido.ids)
+  const todosOsNos = planosDe(espaco).flatMap((plano) => plano.nos)
+  const antigo = todosOsNos.find((no): no is NoTerminal => no.tipo === 'terminal' && no.id === pedido.antigo)
+  const sucessor = todosOsNos.find((no): no is NoTerminal => no.tipo === 'terminal' && no.id === pedido.sucessor)
+  const nomeDoAntigo = antigo?.nome ?? pedido.antigo
+  const aprovacaoDoAntigo = antigo?.aprovacao
+  const idsDeArvore = new Set((sucessor?.arvores ?? []).map((arvore) => arvore.id))
+  const nomesDeArvore = new Set((sucessor?.arvores ?? []).map((arvore) => arvore.nome.toLowerCase()))
+  const arvoresNovas: ArvoreDeCodigo[] = []
+  const idNovoDaArvore = new Map<string, string>()
+  const nomeLivre = (base: string): string => {
+    let nome = base
+    for (let indice = 2; nomesDeArvore.has(nome.toLowerCase()); indice++) nome = `${base} ${indice}`
+    nomesDeArvore.add(nome.toLowerCase())
+    return nome
+  }
+  const idNovo = (): string => {
+    for (let tentativa = 0; tentativa < 100; tentativa++) {
+      const id = ambiente.novoId()
+      if (idsDeArvore.has(id)) continue
+      idsDeArvore.add(id)
+      return id
+    }
+    throw new Error('não foi possível criar um id de árvore livre')
+  }
+  if (pedido.papel) {
+    const temPrincipal = todosOsNos.some((no) => no.tipo === 'codigo' && no.terminal === pedido.antigo && (no.arvore ?? ARVORE_PRINCIPAL) === ARVORE_PRINCIPAL)
+    if (temPrincipal) {
+      const id = idNovo()
+      const nomeDaPrincipal = antigo?.arvores?.find((arvore) => arvore.id === ARVORE_PRINCIPAL)?.nome || nomeDoAntigo
+      idNovoDaArvore.set(ARVORE_PRINCIPAL, id)
+      arvoresNovas.push({ id, nome: nomeLivre(nomeDaPrincipal), ...(antigo?.codigoDesloc ? { desloc: antigo.codigoDesloc } : {}) })
+    }
+    for (const arvore of antigo?.arvores ?? []) {
+      if (arvore.id === ARVORE_PRINCIPAL) continue
+      const id = idsDeArvore.has(arvore.id) ? idNovo() : (idsDeArvore.add(arvore.id), arvore.id)
+      const nome = nomesDeArvore.has(arvore.nome.toLowerCase()) ? nomeLivre(`${arvore.nome} (${nomeDoAntigo})`) : nomeLivre(arvore.nome)
+      idNovoDaArvore.set(arvore.id, id)
+      arvoresNovas.push({ ...arvore, id, nome })
+    }
+  }
   const temDonoDoSucessor = Object.prototype.hasOwnProperty.call(pedido, 'donoDoSucessor')
-  const procurados = new Set([...ids, ...(temDonoDoSucessor ? [pedido.sucessor] : [])])
+  const procurados = new Set([...ids, ...(pedido.papel || temDonoDoSucessor ? [pedido.sucessor] : [])])
   const encontrados = planosDe(espaco).flatMap((plano) => plano.nos).filter((no) => no.tipo === 'terminal' && procurados.has(no.id)).length
   if (encontrados !== procurados.size) return { espaco, resposta: { ok: false, erro: 'um cartão a passar não está mais no quadro' } }
   if (pedido.papel && !planosDe(espaco).some((plano) => plano.nos.some((no) => no.tipo === 'terminal' && no.id === pedido.antigo))) {
@@ -390,8 +430,18 @@ export function passar(
       ...plano,
       cordas: pedido.papel && aqui.has(pedido.antigo) && aqui.has(pedido.sucessor) ? cordasDoPapel(cordas, pedido.antigo, pedido.sucessor) : cordas,
       nos: plano.nos.map((no) => {
+        if (pedido.papel && no.tipo === 'codigo' && no.terminal === pedido.antigo) {
+          const arvore = idNovoDaArvore.get(no.arvore ?? ARVORE_PRINCIPAL) ?? no.arvore
+          return { ...no, terminal: pedido.sucessor, ...(arvore === ARVORE_PRINCIPAL ? { arvore: undefined } : { arvore }) }
+        }
         if (no.tipo !== 'terminal') return no
-        if (temDonoDoSucessor && no.id === pedido.sucessor) return { ...no, criadoPor: pedido.donoDoSucessor ?? undefined }
+        if (pedido.papel && no.id === pedido.antigo) return { ...no, arvores: [], arvoreAtiva: undefined, codigoDesloc: undefined }
+        if (no.id === pedido.sucessor) return {
+          ...no,
+          ...(temDonoDoSucessor ? { criadoPor: pedido.donoDoSucessor ?? undefined } : {}),
+          ...(pedido.papel && aprovacaoDoAntigo === 'pede' ? { aprovacao: 'pede' } : {}),
+          ...(arvoresNovas.length ? { arvores: [...(no.arvores ?? []), ...arvoresNovas] } : {})
+        }
         return ids.has(no.id) ? { ...no, criadoPor: pedido.novoCriador } : no
       })
     }
@@ -399,6 +449,6 @@ export function passar(
 
   return {
     espaco: mapearPlanos(espaco, (plano) => transformar(plano)),
-    resposta: { ok: true }
+    resposta: { ok: true, ...(arvoresNovas.length ? { arvores: arvoresNovas.length } : {}) }
   }
 }

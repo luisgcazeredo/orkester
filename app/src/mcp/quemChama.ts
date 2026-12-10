@@ -62,6 +62,13 @@ export function opcoesDoCano(opcoes: Readonly<Record<string, OpcaoDeFerramenta>>
  * A linha que vai pelo cano. Agente: só o crachá — **nunca** a chave junto, porque o app olha a chave primeiro e
  * o pedido viraria do usuário. Usuário: só a chave (`chave()` é chamada só aqui, para a falta dela só pesar em quem usa).
  * `texto` vazio não vai (o app lê ausente como vazio), e assim o pedido das ferramentas antigas fica como era.
+ *
+ * 1.9.15 (E-back, "Pede aprovação"): `origem` = o crachá do terminal em que este servidor roda (`ORK_CRACHA`).
+ * - Usuário (chave) dentro de um terminal do Orkester: vai `origem` junto. Não dá poder de agente (quem age continua
+ *   sendo o usuário da chave); só faz o portão do app segurar `abrir_cartao`/`subir_partitura` pedidos de dentro de um
+ *   time com a chave ligada. Fora do Orkester (sem crachá) não vai: o pedido fica como era.
+ * - Agente (crachá): `origem` = o próprio crachá, a marca de que veio do MCP (o `ork` nunca manda `origem`): o portão
+ *   espera só 25 s, abaixo dos 30 s em que este servidor desiste.
  */
 export function corpoDoPedido(
   quem: QuemChama,
@@ -69,10 +76,13 @@ export function corpoDoPedido(
   comando: string,
   posicionais: string[],
   opcoes: Readonly<Record<string, OpcaoDeFerramenta>>,
-  texto = ''
+  texto = '',
+  origem?: string
 ): Record<string, unknown> {
   const resto = { comando, posicionais, opcoes: opcoesDoCano(opcoes),...(texto ? { texto } : {}) }
-  return quem.tipo === 'agente' ? { cracha: quem.cracha, ...resto } : { chave: chave(), ...resto }
+  if (quem.tipo === 'agente') return { cracha: quem.cracha, origem: quem.cracha, ...resto }
+  const daOrigem = origem?.trim()
+  return { chave: chave(), ...(daOrigem ? { origem: daOrigem } : {}), ...resto }
 }
 
 /** Opções do kanban: o que não veio (`undefined`) ou veio vazio sai, e o `espaco` só vai quando foi dito. */

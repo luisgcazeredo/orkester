@@ -506,12 +506,17 @@
   padding: 3px 10px;
   border: 1px solid var(--borda);
   border-radius: 999px;
-  background: var(--painel);
+  background: var(--painel-alto);
   color: var(--texto);
-  box-shadow: var(--sombra-leve);
+  box-shadow: var(--sombra-leve), 0 0 0 1px var(--borda);
   font: inherit;
   font-size: 0.9em;
   cursor: pointer;
+}
+
+/* #408 (U9): com a pílula "Novidades" na tela a conversa perde uma faixa embaixo, onde a pílula fica: ela não cobre mais a última linha */
+.chat-meio.com-novidades {
+  padding-bottom: 36px;
 }
 
 /* ---------- a parte de baixo: pedido preso, faixas e barra ---------- */
@@ -1765,6 +1770,13 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* #408 (U9): nada rola para o lado; o que não cabe é cortado com reticências */
+  overflow-x: hidden;
+}
+.time-lista > li,
+.time-linha {
+  min-width: 0;
+  max-width: 100%;
 }
 .time-linha {
   border-left: 3px solid transparent;
@@ -1994,4 +2006,325 @@
 .time-parar:not(:disabled) {
   border-color: color-mix(in srgb, var(--perigo) 55%, var(--borda));
   color: var(--perigo);
+}
+
+/* ------------------------------------------------------------------ 1.9.15 · linha do tempo do time na conversa (F1)
+ * Só tokens. Desenho: .contexto/tela/1914-desenho/c-maestro-time.html (.fala, .balao.recado/.entrega, .evento, .filtro-tl).
+ * Só existe na conversa de quem coordena, na página Chat; sem time nada disto aparece.
+ */
+
+.linha-time-filtro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--borda-suave);
+  background: var(--terminal-corpo);
+  font-size: 0.92em;
+  color: var(--texto-suave);
+}
+
+.linha-time-seg {
+  display: inline-flex;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  overflow: hidden;
+}
+
+.linha-time-seg button {
+  padding: 2px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  cursor: pointer;
+}
+
+.linha-time-seg button + button {
+  border-left: 1px solid var(--borda);
+}
+
+.linha-time-seg button.ativo {
+  background: color-mix(in srgb, var(--destaque) 20%, var(--painel-alto));
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.linha-time-seg button:not(.ativo):hover {
+  background: var(--hover);
+}
+
+.linha-time {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.linha-time-fala {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+}
+
+.linha-time-av {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--borda);
+  background: var(--painel-alto);
+  color: var(--texto);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
+.linha-time-av.maestro {
+  border-color: color-mix(in srgb, var(--destaque) 55%, var(--borda));
+  background: color-mix(in srgb, var(--destaque) 22%, var(--painel-alto));
+  color: var(--destaque-claro);
+}
+
+.linha-time-quem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 3px;
+  font-size: 0.92em;
+}
+
+.linha-time-quem b {
+  font-weight: 650;
+}
+
+.linha-time-para,
+.linha-time-hora {
+  color: var(--texto-suave);
+}
+
+.linha-time-hora {
+  font-size: 0.88em;
+}
+
+.linha-time-tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+}
+
+.linha-time-balao {
+  padding: 8px 12px;
+  border: 1px solid var(--borda-suave);
+  border-radius: 4px 12px 12px 12px;
+  background: var(--painel-alto);
+  user-select: text;
+}
+
+.linha-time-balao.recado {
+  border: 1px dashed var(--borda);
+  background: transparent;
+}
+
+.linha-time-balao.entrega {
+  border-color: color-mix(in srgb, var(--vivo) 45%, var(--borda));
+  background: color-mix(in srgb, var(--vivo) 6%, var(--terminal-corpo));
+}
+
+.linha-time-texto {
+  overflow-wrap: anywhere;
+}
+
+.linha-time-balao.recado .linha-time-texto {
+  white-space: pre-wrap;
+}
+
+.linha-time-texto.dobrada {
+  overflow: hidden;
+}
+
+.linha-time-md.md-corpo {
+  font-weight: 400;
+  font-size: 1em;
+}
+
+.linha-time-balao .chat-ver-tudo {
+  margin-top: 4px;
+}
+
+/* o que o time fez sozinho: linha curta, sem balão */
+.linha-time-acao {
+  display: flex;
+  flex-wrap: wrap; /* #408: em janela estreita o selo e a nota descem para a 2ª fileira em vez de espremer o texto */
+  align-items: center;
+  gap: 2px 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--borda-suave);
+  border-radius: var(--raio-pequeno);
+  background: var(--painel);
+  font-size: 0.92em;
+  color: var(--texto-suave);
+}
+
+.linha-time-acao svg {
+  flex: none;
+}
+
+.linha-time-acao b {
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.linha-time-acao-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.linha-time-ok {
+  flex: none;
+  color: var(--vivo);
+}
+
+.linha-time-ok.recusou {
+  color: var(--perigo, var(--texto-suave));
+}
+
+/* ---------- 1.9.15 · #408: a linha do tempo mais limpa ---------- */
+
+/* U5/E13: o recado numa linha só: (F) Filho-A → Neto ✉ 10:14  texto */
+.linha-time-recado-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.linha-time-recado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.92em;
+}
+
+.linha-time-recado .linha-time-av {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-size: 0.78em;
+}
+
+.linha-time-recado-quem {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linha-time-recado-quem b {
+  font-weight: 650;
+}
+
+.linha-time-recado-hora {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--texto-suave);
+  font-size: 0.88em;
+}
+
+.linha-time-recado-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto);
+}
+
+.linha-time-recado-mais {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio-micro);
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+
+.linha-time-recado-mais:hover {
+  background: var(--hover);
+  color: var(--texto);
+}
+
+.linha-time-recado-mais svg {
+  transition: transform 0.12s ease;
+}
+
+.linha-time-recado-mais.aberto svg {
+  transform: rotate(90deg);
+}
+
+.linha-time-balao.recado.aberto {
+  margin-left: 28px;
+}
+
+/* U6: a nota de quem recusou, discreta, cortada em 60 letras (o texto inteiro no title) */
+.linha-time-nota {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto-suave);
+  font-style: italic;
+}
+
+.linha-time-acao[data-aprovacao='recusada'] > svg {
+  color: var(--perigo, var(--texto-suave));
+}
+
+/* E8: o pedido do próprio agente preso: uma linha só, sem cronômetro */
+.chat-espera-aprovar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--atencao) 50%, var(--borda));
+  border-radius: var(--raio-pequeno);
+  background: color-mix(in srgb, var(--atencao) 10%, transparent);
+  color: var(--atencao);
+  font-size: 0.92em;
+}
+
+/* ---------- 1.9.15 · #408 rodada 2 (Designer §7) ---------- */
+
+/* C2: no tema claro o verde do "✓ você aprovou" é o do estado, escurecido só no texto (contraste); ponto e fio ficam como estão */
+.tema-claro .linha-time-ok:not(.recusou) {
+  color: color-mix(in srgb, var(--vivo) 55%, #000);
+}
+
+/* C5: o balão sem hora (conversa reaberta, o histórico não traz a hora) fecha com os 4 cantos redondos e o respiro de baixo igual ao de cima */
+.chat-usuario:not(.recado):not(:has(.chat-hora)) {
+  padding-bottom: 6px;
+  border-radius: 12px;
+}
+
+/* C11: as aspas da nota ficam fora do itálico, as duas iguais (o itálico torcia o ” e parecia ‟) */
+.linha-time-aspa {
+  font-style: normal;
 }

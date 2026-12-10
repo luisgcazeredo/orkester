@@ -48,7 +48,9 @@ Seu contexto é caro e fica poluído com o tempo. Em vez de carregar tudo numa c
   arquivo o que foi feito, falta fazer, decisões e arquivos importantes. Abra o sucessor com \`ork abrir ... --arquivo
   esse-arquivo.md\`, confirme que ele subiu e entendeu, passe a ele o seu papel com \`ork passar\` e só então
   use \`ork sair\`. O \`ork passar\` leva tudo: as sessões que você abriu, todas as suas cordas, os recados parados na
-  sua caixa e as entregas que você esperava (quem te devia uma entrega passa a entregá-la a ele). Só dentro do seu
+  sua caixa, as entregas que você esperava (quem te devia uma entrega passa a entregá-la a ele), as suas árvores de
+  código (os visores passam a ser dele; a sua principal vira uma árvore com o seu nome) e a chave "Pede aprovação", se
+  ela estiver ligada no seu cartão. Só dentro do seu
   espaço: o sucessor tem de estar nele, e sessões suas em outro espaço você fecha antes. Se ele falhar, nada
   mudou: não saia. Recado para um cartão que já fechou vai ao coordenador do espaço, se houver; sem ele, quem mandou é avisado.
 - **Só apague o antigo se ele não for mais trabalhar.** Se ainda há algo que só ele sabe ou faz, ele fica. Na dúvida,
@@ -69,6 +71,24 @@ ${'```'}
 - **Caixa de entrada:** nada é digitado na hora no terminal de outro agente. O Orkester digita um recado de cada vez,
   só quando o destino está livre **e o usuário não está escrevendo nele** (assim nada corta o que ele escreve). Se a
   resposta disser que o pedido "está na caixa de entrada", ele **vai** ser entregue: não mande de novo.
+
+## Pedir aprovação: quando o usuário quer ver antes
+
+O usuário pode ligar "Pede aprovação" numa conversa. Vale para ela e para quem ela abriu (e quem esses abriram), não
+para quem só está ligado por corda. Com a chave ligada acima de você, estes comandos esperam o usuário decidir:
+\`ork abrir\`, \`ork trocar\`, \`ork partitura usar\`, \`ork fechar\`, \`ork sair --com-as-minhas\` (com sessões abertas),
+\`ork kanban criar\`, \`ork kanban mover\`, e \`ork fluxo ligar|rodar\` de fluxo feito por agente (uma vez por versão).
+O MCP do Orkester segue a mesma regra. Recados, entregas e leitura nunca esperam.
+
+- Aprovado logo: o comando roda como sempre. Recusado: erro \`O usuário recusou: <nota>\` (ou \`O usuário recusou.\`).
+- Sem resposta a tempo (100 s no \`ork\`, 25 s no MCP), a resposta é \`O usuário pediu para aprovar isto antes. O pedido
+  está com ele; quando decidir, a resposta chega na sua caixa. Não repita o comando.\` **Não repita:** o pedido continua
+  com ele. Quando ele decidir, chega na sua caixa um \`[ork · aviso do Orkester]\` com \`O usuário aprovou: … Já foi feito.\`
+  (e o resultado), a recusa com a nota, ou \`Aprovado, mas não dá mais para fazer: …\` (a tarefa ou a coluna sumiu).
+- Um pedido por vez espera de verdade; os seguintes da mesma conversa já respondem "a resposta chega na sua caixa". Com
+  20 esperando, o próximo é recusado (\`Há muitos pedidos esperando o usuário…\`): espere ele decidir.
+- Sem decisão em 30 min: \`O pedido expirou sem resposta do usuário. Peça de novo se ainda fizer sentido.\`
+- Interromperam ou fecharam você, ou a conversa que aprova: o pedido cai (\`Pedido cancelado: …\`).
 
 ## Entregar o resultado: \`ork entregar\`
 

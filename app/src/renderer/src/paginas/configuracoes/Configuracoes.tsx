@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AppWindow, ArrowRight, FolderOpen, HardDrive, Info, Keyboard, LayoutGrid, MessagesSquare, Palette, Plug, Settings, SlidersHorizontal } from 'lucide-react'
 import { alternarLinhasDoCodigo, usarLoja } from '../../estado/loja'
-import { definirCodigoAoVivo, usarCodigoAoVivo } from '../../chat/preferencias'
+import { definirAprovacaoPadrao, definirCodigoAoVivo, usarAprovacaoPadrao, usarCodigoAoVivo, ACOES_QUE_PEDEM } from '../../chat/preferencias'
 import { SECOES as ATALHOS_DO_QUADRO } from '../../ui/Atalhos'
 import { Conexoes } from '../conexoes/Conexoes'
 import { apiPaginas, usarPaginas } from '../extra/estado'
@@ -97,6 +97,7 @@ function PastasDoApp() {
 function Geral() {
   const linhas = usarLoja((e) => e.preferencias.linhasDoCodigo !== false)
   const codigoAoVivo = usarCodigoAoVivo()
+  const aprovacaoPadrao = usarAprovacaoPadrao()
   const tema = usarLoja((e) => e.preferencias.tema)
   const temPaginas = !!apiPaginas()
   const { lista } = usarPaginas()
@@ -131,6 +132,11 @@ function Geral() {
               <span>Mostrar o código sendo escrito</span>
             </label>
             <p className="suave">Ligado: uma janela de 8 linhas mostra o arquivo enquanto o agente escreve. Desligado: só a linha “Escrevendo x.ts…”.</p>
+            <label className="config-chave" data-config-pede-aprovacao>
+              <input type="checkbox" role="switch" checked={aprovacaoPadrao} onChange={(e) => definirAprovacaoPadrao(e.target.checked)} />
+              <span>Conversa nova pede minha aprovação antes</span>
+            </label>
+            <p className="suave">Antes de {ACOES_QUE_PEDEM}, o pedido do agente espera você na conversa. Vale para quem ela abrir (e quem eles abrirem). Dá para trocar em cada conversa, no painel do time ou no menu do cartão.</p>
           </Cartao>
           <Cartao titulo="Aparência" icone={<Palette size={15} />} dado="aparencia">
             <p>

@@ -3,6 +3,7 @@ import { type EspecTerminal } from '../../../shared/api'
 import { cordasEfetivas } from '../../../shared/quadro/bandas'
 import { mapearPlanos, ondeDoPlano, planosComTerminais } from '../../../shared/planos'
 import { estado, mudarEspaco } from './nucleo'
+import { comAprovacao, idsComChave, semAprovacaoNoTime } from '../chat/usarAprovacao'
 
 // ---------- terminais: os processos moram no processo principal ----------
 
@@ -12,11 +13,12 @@ let firmaTerminais = ''
 /** O pedaço de assinatura de cada cartão, guardado pela identidade do objeto (ver sincronizarTerminais). */
 const assinaturas = new WeakMap<object, { pasta: string; fora: boolean; texto: string }>()
 
-function firmaDoCartao(n: { id: string; nome: string; agente: string; comando?: string; sessao?: string; criadoPor?: string; modelo?: string; esforco?: string; motor?: string; modoChat?: string; fechada?: true }, pasta: string, fora: boolean): string {
+function firmaDoCartao(n: { id: string; nome: string; agente: string; comando?: string; sessao?: string; criadoPor?: string; modelo?: string; esforco?: string; motor?: string; modoChat?: string; fechada?: true; aprovacao?: 'pede' }, pasta: string, fora: boolean): string {
   const guardado = assinaturas.get(n)
   if (guardado && guardado.pasta === pasta && guardado.fora === fora) return guardado.texto
-  // `fechada` e `fora` entram na firma: fechar/reabrir uma conversa tem que chegar ao principal (para o processo / retoma)
-  const texto = [n.id, n.nome, n.agente, n.comando ?? '', pasta, n.sessao ?? '', n.criadoPor ?? '', n.modelo ?? '', n.esforco ?? '', n.motor ?? '', n.modoChat ?? '', n.fechada ? 'f' : '', fora ? 'o' : ''].join('\u0001')
+  // `fechada` e `fora` entram na firma: fechar/reabrir uma conversa tem que chegar ao principal (para o processo / retoma).
+  // 1.9.15: `aprovacao` também: ligar "Pede aprovação" pela tela tem que chegar ao portão do principal na hora.
+  const texto = [n.id, n.nome, n.agente, n.comando ?? '', pasta, n.sessao ?? '', n.criadoPor ?? '', n.modelo ?? '', n.esforco ?? '', n.motor ?? '', n.modoChat ?? '', n.fechada ? 'f' : '', fora ? 'o' : '', n.aprovacao === 'pede' ? 'a' : ''].join('\u0001')
   assinaturas.set(n, { pasta, fora, texto })
   return texto
 }
@@ -64,8 +66,8 @@ export function sincronizarTerminais(): void {
     const fora = ondeDoPlano(e, plano)?.tipo === 'fora'
     for (const n of plano.nos) {
       if (n.tipo !== 'terminal') continue
-      const { id, nome, agente, comando, sessao, criadoPor, funcao, modelo, esforco, motor, modoChat, fechada } = n
-      especs.push({ id, nome, agente, comando, pasta: n.pasta || pastaDe(e, plano), sessao, criadoPor, funcao, modelo, esforco, motor, modoChat, ...(fechada ? { fechada: true as const } : {}), ...(fora ? { fora: true as const } : {}) })
+      const { id, nome, agente, comando, sessao, criadoPor, funcao, modelo, esforco, motor, modoChat, fechada, aprovacao } = n
+      especs.push({ id, nome, agente, comando, pasta: n.pasta || pastaDe(e, plano), sessao, criadoPor, funcao, modelo, esforco, motor, modoChat, ...(fechada ? { fechada: true as const } : {}), ...(fora ? { fora: true as const } : {}), ...(aprovacao === 'pede' ? { aprovacao } : {}) })
     }
     for (const par of efetivas.get(plano) ?? []) cordas.push(par)
   }
@@ -76,6 +78,31 @@ export function mudarTerminal(id: string, mudar: (n: NoTerminal) => NoTerminal):
   const trocar = (p: Plano): Plano =>
     p.nos.some((n) => n.id === id) ? { ...p, nos: p.nos.map((n) => (n.id === id && n.tipo === 'terminal' ? mudar(n) : n)) } : p
   mudarEspaco((e) => mapearPlanos(e, (p) => trocar(p)), false)
+}
+
+/**
+ * 1.9.15: liga/desliga "Pede aprovação" de um cartão (painel do time, menu do cartão, ⋯ da conversa). Vale na hora: o
+ * `sincronizar` leva a chave ao principal e o portão a lê a cada `ork`. Desligar não aprova os pedidos já presos.
+ */
+export function definirAprovacao(id: string, pede: boolean): void {
+  mudarEspaco((e) => comAprovacao(e, new Set([id]), pede), false)
+}
+
+/**
+ * "Aprovar sem perguntar nesta conversa" (D2.3) e "Sozinho, você vê" do painel (revisão F2, M1): a chave sai da raiz e de
+ * todo o time dela (descendentes por `criadoPor`). Devolve quem tinha a chave, para `religarAprovacao` (M2).
+ */
+export function desligarAprovacaoDoTime(raiz: string): string[] {
+  const e = estado.espaco
+  if (!e) return []
+  const tinham = idsComChave(e, raiz)
+  if (tinham.length) mudarEspaco((x) => semAprovacaoNoTime(x, raiz), false)
+  return tinham
+}
+
+/** Revisão F2 (M2): a decisão "sem perguntar" falhou: volta a chave exatamente em quem a tinha. */
+export function religarAprovacao(ids: readonly string[]): void {
+  if (ids.length) mudarEspaco((e) => comAprovacao(e, new Set(ids), true), false)
 }
 
 /** O processo principal descobriu a conversa (Codex) de cartões: fica salva para retomar. */

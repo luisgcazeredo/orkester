@@ -7,6 +7,7 @@ import { BarraPaginas } from './casca/BarraPaginas'
 import { despacharAtalho, haSaidaPendente, nomeDaSaidaPendente, irParaPagina, paginaAtiva, paginasRegistradas, registrarPagina, trocarPaginasExtras } from './casca/paginas'
 import { ehAtalhoDaPaleta } from './casca/atalhoDaPaleta'
 import { pedirEIr } from './paginas/leitor/pedido'
+import { AvisoDeAprovacao } from './ui/AvisoDeAprovacao'
 import { BarraExplorador } from './ui/BarraExplorador'
 import { menuAberto } from './ui/MenuContexto'
 import { abrirPaleta } from './ui/Paleta'
@@ -64,6 +65,7 @@ export function App() {
       {lateralAberta && pagina === 'quadro' && <ListaDeEspacos />}
       <Casca />
       {temEspaco && <BarraExplorador />}
+      {temEspaco && <AvisoDeAprovacao />}
       {/* antes de <Dialogos />: um aviso (Perguntas) que nasça daqui fica por cima; a pergunta não depende da lateral nem da página */}
       <DialogoPasta />
       <Dialogos />

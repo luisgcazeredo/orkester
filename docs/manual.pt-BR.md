@@ -2,7 +2,7 @@
 
 [English](manual.md) · Português
 
-[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026, e com a 1.9.9 (Trocar a pasta do espaço e a pergunta da 1ª abertura, fluxos por função, Conexões em dois grupos, as sobras da 1.9.8) em 01/12/2026, conferido contra o código por busca. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
+[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026, e com a 1.9.9 (Trocar a pasta do espaço e a pergunta da 1ª abertura, fluxos por função, Conexões em dois grupos, as sobras da 1.9.8) em 01/12/2026, e com a 1.9.15 (linha do tempo do time, "Pede aprovação", menu de modelo, selo coordena) em 10/12/2026, conferido contra o código por busca. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
 
 Este manual é para quem nunca viu o Orkester. Ele explica cada página, botão, menu e atalho, na ordem em que você
 vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando dos agentes em
@@ -492,6 +492,19 @@ O título é a sua primeira mensagem (o prompt da função não conta) até voc�
 
 Conversas novas começam em **Auto**. **Sem perguntas** pede a mesma confirmação da barra da conversa.
 
+Um selo **coordena** marca a função que coordena o espaço (a que recebe as demandas da coluna de delegar).
+
+**Como age (1.9.15).** A caixa **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
+rodar fluxos** vem entre **Onde fica** e a primeira mensagem. Ela já nasce marcada ou não pelo padrão de Configurações ›
+Chat, e vale só para esta conversa (o link **Configurações › Chat** leva ao padrão e guarda o que você digitou). Com
+**+ Agente**, no lugar da caixa aparece `Segue a chave de <raiz> (Pede aprovação)`, ou `(Sozinho, você vê)`: o agente
+novo segue a chave do time. Com Codex e shell a caixa fica apagada. A chave muda depois no painel do time ou no **⋯**.
+
+**Pasta sem confiança.** Se o Claude ainda não confia na pasta, o diálogo fecha e a conversa abre com a faixa **Confiar
+nesta pasta** (ou **Confiar no repositório**) em foco, com **Escolher outra pasta** ao lado. A primeira mensagem fica
+guardada e **vai sozinha depois do Confiar**. Se não for, ela volta para a caixa de escrever, com o aviso `A 1ª mensagem não
+foi; ela voltou para a caixa.` Depois de escolher a pasta, o campo mostra o fim do caminho.
+
 ### Uma conversa fora do Quadro
 
 Uma conversa criada como **Só no Chat** não tem cartão e não ocupa lugar no Quadro. Ela vive só na página Chat.
@@ -522,6 +535,11 @@ Uma conversa em chat cujo agente abriu outros agentes mostra um **painel do time
 - **Uma linha por agente**: o avatar com a bolinha do estado, o nome, o selo da função, o estado em palavra e há quanto
   tempo ele está nesse estado, o `#tarefa` com o título e a última ação. Clicar no **#N** da tarefa (na linha do agente no painel do time, ou no cabeçalho ao abrir um agente do time) abre o Kanban já com o detalhe dessa tarefa aberto. A ordem: o Maestro, quem espera você, trabalhando, livre, ainda não abriu. Quem espera você tem uma barra
   âmbar à esquerda.
+- **A sigla do agente** aparece na linha e nos recados da linha do tempo (1.9.15): as iniciais do nome, como `C2` para
+  "Claude Code 2", `FA` para "Filho-A" e `N3` para "Neto3". Um filho de um filho entra com recuo e `↳`, um nível por vez.
+- **Decidir na linha (1.9.15).** Quando o pedido preso muda a linha de um agente, a linha mostra **Aprovar**, **Recusar** e
+  **Ver pedido ›**, e o estado vira `Espera você · pediu abrir Designer` (ou `fechar`). Quem ainda não abriu aparece
+  tracejado, com o recuo de quem o pediu. Se o mesmo pedido já está na barra à vista, a linha fica só com **Ver pedido ›**.
 - **Clicar numa linha** abre a conversa daquele agente no mesmo lugar, com a migalha `← Maestro 4 › Designer UX/UI`. Um agente
   em terminal abre o terminal dele.
 - A última ação de cada agente fica guardada entre as aberturas do app, em `~/.orkester/ultimas-acoes.json`.
@@ -531,6 +549,80 @@ Uma conversa em chat cujo agente abriu outros agentes mostra um **painel do time
   **terminal**, como antes.
 - **Escrever direto a um agente**: a barra diz "(o Maestro vê o que você mandar)". Sua mensagem aparece na conversa do
   Maestro como **Você → Designer**. O Maestro recebe o aviso junto com a próxima mensagem ou pedido dele.
+
+### Linha do tempo do time (1.9.15)
+
+[//]: # "chat/linhaDoTempo.ts, shared/linhaDoTime.ts, main/linhaDoTime.ts (1.9.15, frente F1/D2)"
+
+Na conversa de quem coordena o time (o Maestro, em chat), a linha do tempo mostra o que o time faz, na ordem em que
+aconteceu: as suas mensagens, as respostas dele, os recados e entregas entre agentes (mesmo os que não passam por ele),
+as perguntas, os comentários do Kanban e as ações. Uma ação do Maestro vira uma linha curta, como `Criou #365 e #366`,
+`Abriu Designer e Arquiteto` ou `Moveu #365 para Revisão`. Cada linha de ação tem o seu ícone: `＋` abriu, `×` fechou,
+`＃` criou ou moveu. Um pedido que você aprovou vira **uma linha só**, a da ação (`✓ você aprovou`), sem repetir "abrir ·
+abrir"; um que você recusou também é uma linha, com a sua nota entre aspas e o ícone `✗`. Enquanto um pedido espera você, a
+rodada mostra uma linha, `⏸ Esperando você aprovar: …`, sem cronômetro.
+
+- **Recados curtos** cabem numa linha (`C2 → FA ✉ 10:42 texto`). Os longos ganham `▸` para abrir. O recado que chega à raiz
+  tem a mesma cara.
+
+- **Filtro Falas | Falas e ações.** **Falas** esconde o trabalho (ler, buscar, rodar, editar e o código ao vivo) e deixa
+  só o que foi dito. **Falas e ações** mostra tudo. O filtro fica guardado e vale para a página inteira.
+- A lista não tem barra horizontal (o que não cabe termina em reticências). Se chega coisa nova enquanto você lê o que está
+  acima, **↓ Novidades** aparece numa faixa própria, sem cobrir a última linha.
+- A linha se atualiza enquanto o time trabalha, e o indicador **Trabalhando…** aparece também em **Falas**.
+- Aparece só na página Chat e só na conversa que tem time. A conversa de um agente do time, e o cartão do Quadro, seguem
+  como antes.
+
+### Pedir aprovação antes (1.9.15)
+
+[//]: # "main/portaoDaAprovacao.ts, shared/aprovacao.ts, chat/PedidoPreso.tsx, chat/PainelDoTime.tsx, ui/AvisoDeAprovacao.tsx (1.9.15, frentes E e F2)"
+
+O painel do time tem a chave **Sozinho, você vê | Pede aprovação**. O padrão para as conversas novas vem de
+Configurações › Chat. O menu do cartão e o **⋯** da conversa também mudam a chave. Com **Pede aprovação** ligado, o que
+gasta ou muda espera você antes de acontecer:
+
+- **Abrir** um agente (`ork abrir`, `ork trocar`, subir um time salvo com `ork partitura usar`).
+- **Fechar** um agente (`ork fechar`). `ork sair --com-as-minhas` com agentes abertos vivos vira um fechar, e também espera.
+- **Criar** e **mover** tarefa no Kanban (`ork kanban criar`, `ork kanban mover`).
+- **Ligar** e **rodar** um fluxo feito por agente (`ork fluxo ligar`, `ork fluxo rodar`). Pede **uma vez por versão** do
+  fluxo: se alguém editar o fluxo, pede de novo. Fluxo que você fez nunca pede.
+- A fila **Auto** de uma tarefa (`ork kanban auto rodar`) pede só quando o pedido vem pela chave do usuário no MCP. O `ork`
+  de um agente recebe a recusa do próprio comando.
+
+**Não pede:** recados e entregas (`ork pedir`, `ork entregar`, que você vê na linha do tempo), ler a tela, comentar no
+Kanban, ver um fluxo e trocar o modelo (`ork modelo`), mesmo que a troca custe.
+
+Como funciona:
+
+- O pedido vale para a **conversa que aprova** (a raiz: a conversa que abriu os outros) e para o time dela: quem essa
+  conversa abriu e quem eles abriram. Estar só ligado por corda não conta.
+- O pedido aparece preso acima da barra, com **Aprovar**, **Recusar**, **Recusar com nota…** e **Aprovar sem perguntar
+  nesta conversa**. Esta última desliga a chave da conversa e do time e aprova o que está preso.
+- **Recusar com nota…** troca os botões por um campo, "O que ele deve fazer em vez disso?", e o botão **Recusar e mandar a
+  nota**: **Enter** envia, **Esc** volta aos botões.
+- O pedido de **fechar** diz o que se perde (por exemplo, `Shell · livre há 9 min · aberto por Filho-A`).
+- Um pedido de um agente que está **fora desta conversa**, num cartão do Quadro, diz `(no Quadro)` no título e
+  `de fora desta conversa` na nota, e tem **Ver ›** para mostrar o cartão.
+- **Espera você** vale só enquanto o agente está parado esperando: no cabeçalho da conversa (pílula âmbar), no painel e no
+  menu do modelo, que fica apagado com `Ocupado: espera você aprovar.` Livre, o painel mostra a última ação concluída. Se a
+  conversa não abriu porque o Claude não confia na pasta, o cabeçalho diz **espera confiar**.
+- Enquanto espera, o agente que ia abrir aparece no painel como **Ainda não abriu** (tracejado), e a conversa entra na
+  seção **Esperam você** da página Chat.
+- Uma conversa com a chave ligada segura **um pedido por vez**: um segundo pedido igual reaproveita o que já existe, e
+  um diferente responde "depois" na hora. Até 20 pedidos presos por conversa.
+- **Expira em 30 min** sem decisão. Quem pediu recebe na caixa que o pedido expirou.
+- Quando a decisão demora além do prazo do comando (100 s pelo `ork`, 25 s pelo MCP), o comando volta com
+  `O usuário pediu para aprovar isto antes…` e **não deve ser repetido**. A ação roda **uma vez** se você aprovar, e o
+  resultado vai à caixa de quem pediu. Se você recusar, quem pediu recebe `O usuário recusou.`, com a sua nota.
+- Se a conversa que aprova fecha ou é interrompida, os pedidos do time dela são cancelados. Os de quem foi
+  interrompido ou fechado também caem; o usuário é quem os parou.
+- Quando a conversa que aprova **não está em chat** (terminal, Codex ou shell), o pedido aparece num aviso no canto da
+  janela, com **Aprovar** e **Recusar**. O aviso fica **embaixo, à esquerda** (não cobre o Quadro, os filtros do Kanban nem o
+  enviar do Chat; dentro do Chat o pedido entra acima da barra), tem **Ver ›** e, com mais de um, o contador `‹ 1 de 3 ›`.
+- Só você decide. Um `ork` ou o MCP não aprovam, e nenhum atalho de teclado aprova.
+
+**Não é garantia absoluta.** A chave segura os comandos que o agente manda pelo `ork` ou pelo MCP. Ela não segura um agente
+que vá atrás da chave do usuário (`ORK_CHAVE`) de propósito.
 
 ### O que mudou na conversa
 
@@ -544,6 +636,10 @@ Uma conversa em chat cujo agente abriu outros agentes mostra um **painel do time
 - O **cartão no Quadro**, quando está pequeno, mostra o nome em letra grande, o estado em palavra e a última fala, e
   **Responder** quando espera você.
 - O histórico do terminal numa conversa em chat vira uma linha, `2 mensagens no terminal`, que abre com um clique.
+- **Modelo e esforço na barra (1.9.15).** A pílula do modelo da barra da conversa abre um menu com **Modelo** e
+  **Esforço**. Com a conversa livre, a troca é na hora e a conversa continua. Com ela ocupada, o menu abre apagado e diz
+  por quê. O modelo aparece com um nome só (`Haiku 5.5 · baixo`, na pílula e no cabeçalho), o esforço em português (baixo,
+  médio, alto, extra, máx), um **✓** marca o modelo em uso e **padrão** fica aceso quando nenhum esforço foi escolhido.
 
 ### Histórico ao reabrir
 
@@ -1287,7 +1383,7 @@ ork partitura usar "Nome"        sobe um time salvo
 ork kanban …                     lê e mexe no Kanban do espaço
 ork fluxo …                      vê, cria, edita, liga e roda os fluxos do espaço
 ork pagina responder "…" "…"     responde a uma página "+" ligada a ele
-ork passar <nome>                passa o seu papel inteiro a um sucessor vivo (só dentro de um espaço)
+ork passar <nome>                passa o seu papel inteiro a um sucessor vivo, com as árvores de código e a chave Pede aprovação (só dentro de um espaço)
 ```
 
 Como um time costuma trabalhar:

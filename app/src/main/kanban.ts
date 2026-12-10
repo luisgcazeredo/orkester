@@ -53,6 +53,9 @@ import { emitir } from './eventosDeAutomacao'
 import { caixa, situacaoNaTela } from './espera'
 import { avisarTodas, exigirDono } from './janelas'
 import { sessaoPorId, sessoesDoEspaco, telaDe } from './terminais'
+import { novoComentarioNoKanban } from './linhaDoTime'
+import { mudancasDoKanban } from '../shared/linhaDoTime'
+import { registrar } from './espera'
 
 /**
  * As permissões que o Luís ainda está decidindo (desenho 1.9.4, seção 12), num lugar só. Trocar aqui muda o
@@ -265,6 +268,15 @@ export function aplicarNoKanban(
   // Auto: a tarefa apagada que só estava na fila sai da fila junto
   if (!mudanca) depoisDeApagar(filaDoAuto(), espacoId, operacao)
   emitirMudancasDeColuna(espacoId, lido.arquivo, r.arquivo, por)
+  if (por.id) {
+    const autor = sessaoPorId(por.id)
+    if (autor) for (const mudancaDoKanban of mudancasDoKanban(lido.arquivo, r.arquivo)) {
+      const texto = mudancaDoKanban.comando === 'kanban mover' ? `para ${mudancaDoKanban.coluna ?? ''}`.trim() : mudancaDoKanban.titulo
+      registrar(autor, null, mudancaDoKanban.comando, texto, mudancaDoKanban.numero)
+    }
+  }
+  const comentariosAntes = new Set(lido.arquivo.tarefas.flatMap((t) => t.comentarios.map((c) => `${t.numero}:${c.em}`)))
+  if (r.arquivo.tarefas.some((t) => t.comentarios.some((c) => !comentariosAntes.has(`${t.numero}:${c.em}`)))) novoComentarioNoKanban(espacoId)
   const usadas = avisoDeColunasQueSairam(espacoId, lido.arquivo, r.arquivo)
   if (usadas) r.texto = `${r.texto} ${usadas}`
   if (!r.avisos?.length) return r

@@ -130,6 +130,12 @@ export interface Pedido {
   cracha?: unknown
   /** Chave de usuário: um cliente MCP falando pelo cano (ver shared/chaves.ts). */
   chave?: unknown
+  /**
+   * 1.9.15 (A0 → E-back): o crachá do terminal em que o cliente MCP roda (`ORK_CRACHA`), mandado JUNTO com a `chave`
+   * pelo `rodar` de mcp/orkester.ts. Não dá poder de agente (quem age continua sendo o usuário da chave): só serve para o
+   * portão de "Pede aprovação" (main/aprovacao.ts) segurar `abrir_cartao`/`subir_partitura` pedidos de dentro de um time.
+   */
+  origem?: unknown
   comando?: unknown
   posicionais?: unknown
   opcoes?: unknown
@@ -894,6 +900,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
         .filter((id) => id !== eu.id && id !== sucessor.id && !filhos.has(id))
     ).size
     const caixaPassada = await passarPapel(eu, sucessor, transferidas)
+    const arvores = caixaPassada.arvores ? ` e ${caixaPassada.arvores} ${caixaPassada.arvores === 1 ? 'árvore de código' : 'árvores de código'}` : ''
     const extras = [
       cordas ? `${cordas} ${cordas === 1 ? 'corda' : 'cordas'} com quem não era seu filho` : '',
       caixaPassada?.recados ? `${caixaPassada.recados} ${caixaPassada.recados === 1 ? 'recado parado' : 'recados parados'} na sua caixa` : '',
@@ -902,7 +909,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const principal = transferidas.length ? `Passei ${contaSessoes(transferidas.length)} para "${sucessor.espec.nome}"` : `Passei o papel a "${sucessor.espec.nome}"`
     registrar(eu, sucessor, 'passar', [transferidas.length ? contaSessoes(transferidas.length) : '', ...extras].filter(Boolean).join(', ') || 'só o papel')
     return {
-      saida: `${principal}${extras.length ? `, com ${extras.join(', ')}` : ''}. Quem te devia uma entrega agora entrega a "${sucessor.espec.nome}".`
+      saida: `${principal}${arvores}${extras.length ? `, com ${extras.join(', ')}` : ''}. Quem te devia uma entrega agora entrega a "${sucessor.espec.nome}".`
     }
   },
 

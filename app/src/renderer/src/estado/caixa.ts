@@ -1,4 +1,4 @@
-import { type Andar, type ArvoreDeCodigo, type No, type NoTerminal, PRESETS_PADRAO } from '../../../shared/modelo'
+import { type Andar, type ArvoreDeCodigo, type No, type NoTerminal, type Plano, PRESETS_PADRAO } from '../../../shared/modelo'
 import { type PedidoDoAgente, type RespostaAoAgente } from '../../../shared/api'
 import { modeloEfetivo, rotuloModelo, TEXTO_PADRAO } from '../../../shared/modelos'
 import { juntarCatalogo, textoDoRelatorio } from '../../../shared/catalogo'
@@ -6,7 +6,7 @@ import { abrir, fechar, mudarModelo, passar } from '../../../shared/quadro/trans
 import { acharAlvos, mexerNoQuadro, nomesDosOutrosPlanos } from '../../../shared/quadro/agente'
 import { resumoDaPartitura } from '../../../shared/quadro/partituras'
 import { alcanca, alcancaveisPor, bandasDoPlano, cordasDaBanda, membrosDaBanda } from '../../../shared/quadro/bandas'
-import { ehFora } from '../../../shared/planos'
+import { ehFora, mapearPlanos, mudarPlano as mudarPlanoDoEspaco } from '../../../shared/planos'
 import { abrirNoPlano, acharDecisorNoPlano, comPermissao, ligarPorCorda, planoDoAndar } from '../../../shared/abrirNoAndar'
 import { PAPEL_DO_DECISOR } from '../../../shared/kanbanAuto'
 import { centroDaTela } from '../quadro/geometria'
@@ -112,11 +112,19 @@ function atenderTroca(pedido: Extract<PedidoDoAgente, { tipo: 'trocar' }>): Resp
  * Que o agente está livre quem confere é o processo principal, antes de o pedido chegar aqui.
  */
 function atenderModelo(pedido: { alvo: string; modelo?: string; esforco?: string; dono?: string }): RespostaAoAgente {
-  const plano = planoAtual()
+  return trocarModeloDoCartao(pedido, planoAtual())
+}
+
+/**
+ * 1.9.15 (D-11): a troca do `ork modelo`, exportada para o menu da pílula do chat. `plano`: onde o cartão está (o `ork`
+ * passa o plano à mostra; a pílula, o plano do cartão, que pode ser o `fora`). Mesma regra e mesmo texto do `ork modelo`.
+ */
+export function trocarModeloDoCartao(pedido: { alvo: string; modelo?: string; esforco?: string; dono?: string }, plano: Plano | null | undefined): RespostaAoAgente {
   if (!plano) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
   const feito = mudarModelo(plano, { id: pedido.alvo, modelo: pedido.modelo, esforco: pedido.esforco, dono: pedido.dono, porAgente: pedido.dono !== undefined })
   if ('erro' in feito) return { ok: false, erro: feito.erro }
-  mudarPlano(() => feito.plano, false)
+  if (plano === planoAtual()) mudarPlano(() => feito.plano, false)
+  else mudarEspaco((e) => mudarPlanoDoEspaco(e, plano, () => feito.plano), false)
   // o `sincronizar` sai no mesmo instante, então o main já tem a espec nova quando o pedido de reabrir chega
   window.ork.terminal.trocar(feito.id)
   return { ok: true, texto: textoDaTroca(feito.plano.nos.find((n) => n.id === feito.id), feito.nome, pedido, feito.texto) }
@@ -480,7 +488,10 @@ export function atenderAgente(pedido: PedidoDoAgente): RespostaAoAgente | Promis
   if (!resultado.resposta.ok) return resultado.resposta
   // Pedidos de agentes são estado operacional: não entram no histórico de desfazer.
   if (pedido.tipo === 'fechar') fechadosPorAgente.add(pedido.id)
-  mudarEspaco(() => resultado.espaco, false)
+  // 1.9.15 (#388): o `passar` dá ao sucessor os visores de código do antigo; a coluna dele é refeita (empilhados abaixo do
+  // sucessor), senão os visores ficam onde o antigo estava
+  const novo = pedido.tipo === 'passar' ? mapearPlanos(resultado.espaco, (pl) => (pl.nos.some((n) => n.id === pedido.sucessor) ? arrumarArvores(pl, pedido.sucessor) : pl)) : resultado.espaco
+  mudarEspaco(() => novo, false)
   if (pedido.tipo === 'fechar') {
     definir({ selecao: { ...estado.selecao, nos: estado.selecao.nos.filter((id) => id !== pedido.id) } })
   }

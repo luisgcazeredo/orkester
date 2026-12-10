@@ -129,6 +129,10 @@ os nós estão em [`fluxos.pt-BR.md`](fluxos.pt-BR.md).
 As respostas são texto puro, o mesmo que o `ork` imprime. Uma recusa volta como erro da ferramenta
 (`isError: true`), com o texto dizendo por quê — o cliente vê e pode se corrigir.
 
+## Pede aprovação (1.9.15)
+
+Quando a chave do cliente age como você (ou um agente de um time cuja conversa que aprova tem **Pede aprovação** ligada), as ferramentas que abrem, mudam ou gastam algo esperam a sua decisão na janela, como o `ork`: `abrir_cartao`, `subir_partitura`, `kanban_criar`, `kanban_mover`, `fluxo_ligar` e `fluxo_rodar` (estes uma vez por versão do fluxo de agente). `kanban_auto_rodar` pede só pela chave do usuário. `trocar_modelo` e `trocar_motor` não pedem. O MCP espera **25 s**. Sem decisão até lá, a ferramenta volta dizendo que o pedido está com você e não deve ser repetido; a ação roda **uma vez** se você aprovar, e o resultado vai para a caixa de quem pediu. Recusado, a ferramenta devolve `O usuário recusou.`. Detalhes no [manual](manual.pt-BR.md#pedir-aprovação-antes-1915).
+
 ## Erros
 
 | Mensagem | Quer dizer |
