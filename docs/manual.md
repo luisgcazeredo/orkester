@@ -2,7 +2,7 @@
 
 English · [Português](manual.pt-BR.md)
 
-[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026, and with 1.9.9 (changing a space's folder and the first-opening question, flows by role, Connections in two groups, the 1.9.8 leftovers) on 01/12/2026, and with 1.9.15 (team timeline, "Pede aprovação", model menu, coordena badge) on 10/12/2026, checked against the code by search. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
+[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026, and with 1.9.9 (changing a space's folder and the first-opening question, flows by role, Connections in two groups, the 1.9.8 leftovers) on 01/12/2026, and with 1.9.15 (team timeline, "Pede aprovação", model menu, coordena badge) on 10/12/2026, and with 1.9.16 (Codex in chat, account usage, function photo, team waits for you and the tree panel) on 14/12/2026, checked against the code by search. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
 
 This manual is for someone who has never seen Orkester. It explains every page, button, menu and shortcut, in the
 order you will run into them. The technical references live in other files: the agents' command in
@@ -380,9 +380,9 @@ Details in [The Agentes page](#the-agentes-page).
 
 ## Chat
 
-Only Claude has a chat. A Claude card is either **in chat** (the conversation as messages, with no terminal screen) or
+Claude and Codex have a chat; shell does not. A Claude or Codex card is either **in chat** (the conversation as messages, with no terminal screen) or
 **in terminal** (the usual one). It is the same agent and the same conversation: switching closes one way and opens the
-other, resuming the conversation in the same folder. Codex and shell stay in terminal only. A card opened by the Auto
+other, resuming the conversation in the same folder. Shell stays in terminal only. A card opened by the Auto
 column also opens in terminal, for now.
 
 ### What it needs
@@ -409,6 +409,37 @@ In the card header, on the right, is the **Chat│Terminal** switch (the active 
 
 `ork` and MCP switch the engine under the same rules: see `ork motor` in the [`ork` guide](ork.md) and `trocar_motor`
 in the [MCP guide](mcp.md).
+
+## Codex in chat (1.9.16)
+
+Codex has a chat too, like Claude. A Codex card **starts in chat** (one `codex app-server` process per card), and the
+**Chat│Terminal** switch works for it. It is the same conversation (the Codex thread), and it comes back when you reopen the app.
+
+- **Replies** carry the label `● Codex:`. Sending while a turn is open **steers** that turn (it does not queue).
+- **Stop** interrupts the round, which stays as `Parou aqui (você interrompeu)` (Stopped here, you interrupted).
+- **Model and effort** change without reopening the process: they apply from the next message, and the conversation goes on.
+  The pill's menu lists the models of Codex itself.
+- **Chat to terminal** reopens with `codex resume`, with the card's model and effort. **Terminal to chat** first needs the
+  first reply (the message says "espere a 1ª resposta", wait for the first reply).
+- **A Codex conversation that lives only in chat does not go dormant**: it opens straight away, without the Claude-style "Parou aqui (o app fechou)".
+- Codex's terminal history is **not** read for the chat, and Claude's history does not apply to a Codex card.
+
+**Approval requests.** A command or an edit shows on the card as it does for Claude. Codex offers several options, but
+Orkester only uses **Accept** and **Refuse**. "Accept for the session" and "accept and allow the command for good" never
+appear. **Accept and do not ask again in this conversation** with Codex switches the conversation to accept-edits mode. The
+mode and the model apply from the next message. On Windows the request shows the command (PowerShell), not the diff.
+
+**Folder not on Codex's trusted list.** Codex opens the chat in **any** folder: it runs there anyway. The first time, the card shows the note **Esta pasta não está na lista de confiáveis do Codex; ele roda aqui assim mesmo.** (This folder is not on Codex's trusted list; it runs here anyway.) There is no blocked card, no **Abrir em terminal** / **Escolher outra pasta** buttons and no hint for Codex. **Trust and the Confiar (Trust) button apply to Claude only**, and Orkester never writes `config.toml`. If Codex is not found, the card says "Reinstale o Codex
+CLI, ou abra o cartão em terminal." (Reinstall the Codex CLI, or open the card in terminal.)
+
+**Limits.** Tested version: Codex 0.177.4. Another version shows a warning but does not block. **workspace-write** lets Codex
+write to the user's TEMP folder. The permission flags of a Codex command do not apply in chat: the card's mode applies
+(`auto` by default). **Auto** with Codex still opens in terminal.
+
+**Models.** The pill's menu and New conversation read the model list of Codex itself, once per window (an internal app channel, not an `ork` or MCP command). If the read fails, the fallback list applies. A new model that appears in Codex only shows in the list when the window is reopened.
+
+**Not verified on screen:** the real Codex inside the app (the test uses a fake Codex; the real one was tested separately, by
+script). The look of the buttons and of the block.
 
 ### Permission mode
 
@@ -465,6 +496,11 @@ waits, an agent that asks about it sees `question` in `ork quem`.
 - **Errors:** a command that failed shows inside the group, with `✗`. A turn error (usage limit, the process exited) becomes
   a red card that says what happened and what to do.
 
+**Returned message.** If you write in a Claude conversation in a folder without trust and the chat cannot open, your first message
+goes back to the text box. The block card shows the notice **A 1ª mensagem não foi; ela voltou para a caixa.** (The 1st message
+did not go; it went back to the box.), which disappears after 15 s, the draft text while it exists, and a **Copiar** (Copy). With Codex there is no return: the message simply goes
+button. There is no send field on the card. One draft per conversation.
+
 ### Folder Claude does not trust yet
 
 Chat only runs in a folder Claude already trusts, because Claude in chat does not show the trust question. If the card's
@@ -515,7 +551,7 @@ rodar fluxos** (Ask my approval before opening or closing agents, creating or mo
 flows) sits between **Onde fica** and the first message. It starts checked or not from the default in Settings › Chat, and
 holds only for this conversation (the **Configurações › Chat** link goes to the default and keeps what you typed). With
 **+ Agent**, the box is replaced by `Segue a chave de <root> (Pede aprovação)`, or `(Sozinho, você vê)`: the new agent
-follows the team's key. With Codex and shell the box is greyed out. The key changes later in the team panel or the **⋯**.
+follows the team's key. With shell the box is greyed out, and with Codex it is greyed out too in this version ("The key does not work with Codex yet"). The key changes later in the team panel or the **⋯**.
 
 **Folder without trust.** If Claude does not trust the folder yet, the dialog closes and the conversation opens with the
 **Confiar nesta pasta** (or **Confiar no repositório**) strip in focus, next to **Escolher outra pasta**. The first
@@ -567,6 +603,18 @@ under 1100 px of window).
   always starts in **terminal**, as it did before.
 - **Write straight to an agent**: the bar says "(the Maestro sees what you send)". Your message is shown in the Maestro's
   conversation as **You → Designer**. The Maestro gets the notice together with its next message or request.
+
+### Team waits for you and tree panel (1.9.16)
+
+- **Root header**: when an agent further down (the child, the grandchild) waits for your decision, the Maestro's pill says
+  **time espera você** (the team is waiting for you), with ◐. The tooltip lists the requests, one per line.
+- **Tree panel**: the root at the top, and under it the agents it opened, each with its own. Between siblings the order is:
+  waiting for you, working, free, not opened yet. Closed ones go to the end.
+- **Warning queue counter**: with one request, `1 de 3`; with two in view, `1–2 de 3`. The queue does not wrap: ‹ and › are
+  greyed out when there is nothing further that way. The buttons are 24 × 24 px.
+- **Team request.** A request from someone on the team of the **same** conversation appears in that conversation's bar, with **Aprovar** (Approve) and **Recusar** (Refuse); in the panel line only **Ver pedido ›** (See request ›, which takes you to the Canvas with the requester's card in view) shows, so the buttons never appear twice. A request whose root is another team in the panel does not enter the bar. The counter `1 de 3 ‹ ›` on the bar counts the **outside** requests (root outside the chat, for example an agent in a terminal with the key).
+- **Conversation waiting for trust.** On the Chat page, a conversation whose folder is not trusted yet shows a still amber dot and the reason "espera confiar" (waiting for trust). The tooltip says which agent it is (Claude or Codex).
+- **Decision line.** When you decide a request, the line in the conversation says what was asked, for example "Pediu fechar Revisor" (asked to close Revisor).
 
 ### Team timeline (1.9.15)
 
@@ -670,6 +718,25 @@ When you reopen Orkester, the conversation is as you left it. Turns done in the 
 `12 messages in the terminal — open in terminal to see them` appears, with an **Open in terminal** button.
 
 Deleting the card, or the conversation, also deletes the copy Orkester keeps. The conversation itself stays with Claude, as before.
+
+## Account usage (1.9.16)
+
+Shows how much of the Claude and Codex account has been used. It is information only: it blocks nothing.
+
+- **The badge** sits in the page bar, just above the gear: `CL 4%` (Claude) and `CX ?` (Codex, no data yet). It turns amber
+  from 80% and red from 95%. Clicking opens a panel with **reseta em…** (resets in) and **atualizado há…** (updated ago).
+  Claude shows as "conta compartilhada" (shared account).
+- **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o uso da conta na barra** (show
+  account usage on the bar), on by default.
+- **Claude**: only the **week** window. There is no 5-hour line for Claude. The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
+- **Codex**: the **5-hour** window and the **week** window.
+- **"Not known"**: a value outside 0 to 100, negative or missing shows as "?", never as 0%. A window whose reset time has
+  passed disappears.
+- **How it is read**: Claude reports through its own process; Codex through the cards in chat and the latest sessions on disk
+  (only the last 512 KB of up to 6 newest files from the last 7 days, at most 300 files, never the conversation text). **Older sessions are not read.** It is read when
+  the app opens and when the panel opens, at most once a minute. There is no background process.
+
+**Not verified on screen:** how the badge and the panel look in the real window, and the reading time on disk with many sessions.
 
 ## Links, bands and scores
 
@@ -922,6 +989,14 @@ the Kanban tasks (clicking opens the task, switching the window to its space). U
 é, o que se espera dele, o que não fazer…"). **Nova função**, **Desfazer alterações**, **Salvar** (off while there
 is an error: no name, repeated name, empty prompt, invalid model, effort the engine does not accept). An agent
 opens a role with `ork abrir claude --funcao "Nome"`. A role can be chosen as the space's optional **coordinator** (see [The Kanban page](#the-kanban-page)); "Maestro" is just a common name for it.
+
+**Function photo (1.9.16).** On the Functions page, each function can have a photo instead of initials. Click **Foto**
+(or **Trocar foto**, change photo) and pick a PNG, JPG or WebP of up to 5 MB. The image is cropped square at the centre and
+saved at 128 × 128. **Tirar** (remove) returns to the initials. Refused: a file over 5 MB, a side over 4096 px, the wrong format,
+or a file that does not open. Without a photo (or if the file is gone), the circle shows the function's initials and colour.
+The photo shows in the team panel and in the chat's messages and deliveries. In the wide list (1100 px or more, or with no
+team) it does not show yet. Deleted functions and leftover photos are cleaned when the app opens. **Not verified on screen:**
+the Windows picker and how the photo looks.
 
 **Presets**: Nome, Motor (Claude Code, Codex, Só o PowerShell), Comando digitado no PowerShell, Modelo, Esforço.
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. From 1 to 50 presets; one-line command.

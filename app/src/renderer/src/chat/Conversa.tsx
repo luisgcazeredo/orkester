@@ -13,7 +13,8 @@ import { CaixaDoChat, FaixaDeTarefas } from './CaixaDoChat'
 import { PedidoPreso } from './CartaoDeDiff'
 import { ArquivosMudados, CabecalhoDoTrabalho, GrupoDeAcoes, usarAgora } from './CartaoDeFerramenta'
 import { LinhaDeRejeicao, MensagemDoUsuario, TextoMd } from './Mensagem'
-import { agrupar, arquivosMudados, atividadeAgora, horaDaEntrada, horasDasFalas, idsDoQueEspera, recadoDoOrkester, textoDoQueEspera, linhaDaRejeicao, modeloLegivel, notaDeRejeicao, leLinhaDoTime, mostraAoVivo, mostraAtividade, pedacosDoTime, recolherRodada, repartirPorRodada, rodadasDe, semTrabalhoNoFiltro, tituloDoPedido, ultimaFala, usarPlaca, type Entrada, type FiltroDaConversa, type PedacoDoTime, type Rodada, type TimeDentroDaRodada } from './linhaDoTempo'
+import { primeiraEmEspera } from './primeiraEmEspera'
+import { frasePedidoQueEspera, agrupar, arquivosMudados, atividadeAgora, horaDaEntrada, horasDasFalas, idsDoQueEspera, recadoDoOrkester, textoDoQueEspera, linhaDaRejeicao, modeloLegivel, notaDeRejeicao, leLinhaDoTime, mostraAoVivo, mostraAtividade, pedacosDoTime, recolherRodada, repartirPorRodada, rodadasDe, semTrabalhoNoFiltro, tituloDoPedido, ultimaFala, usarPlaca, type Entrada, type FiltroDaConversa, type PedacoDoTime, type Rodada, type TimeDentroDaRodada } from './linhaDoTempo'
 import { FiltroDaLinhaDoTime, PedacosDoTime, RecadoEmLinha } from './ItemDoTime'
 import { acaoDoPedido, pedidosDaBarra, usarPedidosDeAprovacao } from './usarAprovacao'
 import type { PedidoSegurado } from '../../../shared/aprovacao'
@@ -22,7 +23,8 @@ import type { ItemDoTime } from '../../../shared/linhaDoTime'
 import { usarMenuComTeclado } from './menuTeclado'
 import { tituloDe } from '../paginas/chat/titulo'
 import type { ConfiancaDaPasta } from '../../../shared/permissaoDoChat'
-import { confiarNaPastaDoCartao, desarmarTroca, estouVendo, ligarConversa, pastaConfiavelDoCartao, religarConversa, responderPermissao, trocarMotorDoCartao, usarVista, type VistaDaConversa } from './usarChat'
+import { AVISO_DA_DEVOLUCAO, VALIDADE_DO_AVISO_MS, devolucao } from './devolucaoAoCampo'
+import { rascunhos, confiarNaPastaDoCartao, desarmarTroca, estouVendo, ligarConversa, pastaConfiavelDoCartao, religarConversa, responderPermissao, trocarMotorDoCartao, usarVista, type VistaDaConversa } from './usarChat'
 
 // ---------- ligação ----------
 
@@ -70,7 +72,7 @@ export function SeloDoModeloNoChat({ no }: { no: NoTerminal }) {
 
 // ---------- Chat│Terminal ----------
 
-/** O seletor de 2 partes do cabeçalho. Só Claude; Codex fica apagado. Ocupado: "quando terminar" ou "interromper". */
+/** O seletor de 2 partes do cabeçalho. Claude e Codex; o shell fica apagado. Ocupado: "quando terminar" ou "interromper". */
 export function SeletorDeMotor({ no, vista }: { no: NoTerminal; vista: VistaDaConversa | null }) {
   const motor: MotorDoCartao = no.motor ?? 'terminal'
   const [menu, setMenu] = useState<{ alvo: MotorDoCartao; motivo?: string } | null>(null)
@@ -81,7 +83,8 @@ export function SeletorDeMotor({ no, vista }: { no: NoTerminal; vista: VistaDaCo
   const armada = vista?.estado?.trocaArmada
   const botaoAtivo = useRef<HTMLButtonElement>(null)
   const menuMotor = usarMenuComTeclado(!!menu, () => setMenu(null), botaoAtivo)
-  const claude = no.agente === 'claude'
+  // 1.9.16: Claude e Codex têm chat; o shell não
+  const claude = no.agente === 'claude' || no.agente === 'codex'
 
   // o aviso de rascunho some sozinho (o campo do terminal não avisa quando é apagado)
   useEffect(() => {
@@ -124,7 +127,7 @@ export function SeletorDeMotor({ no, vista }: { no: NoTerminal; vista: VistaDaCo
   }
   return (
     <span className="chat-motor-caixa" onPointerDown={(e) => e.stopPropagation()}>
-      <span className={`chat-motor${claude ? '' : ' apagado'}`} data-teste="chat-motor" data-motor={motor} role="group" aria-label="Como este agente abre" title={claude ? 'Chat ou terminal: a mesma conversa' : 'Chat: só Claude por enquanto'}>
+      <span className={`chat-motor${claude ? '' : ' apagado'}`} data-teste="chat-motor" data-motor={motor} role="group" aria-label="Como este agente abre" title={claude ? 'Chat ou terminal: a mesma conversa' : 'Chat: só Claude e Codex'}>
         <button ref={motor === 'chat' ? botaoAtivo : undefined} className={motor === 'chat' ? 'ativo' : ''} disabled={!claude} aria-pressed={motor === 'chat'} data-teste="chat-motor-chat" onClick={() => clicar('chat')}>Chat</button>
         <button ref={motor === 'terminal' ? botaoAtivo : undefined} className={motor === 'terminal' ? 'ativo' : ''} disabled={!claude} aria-pressed={motor === 'terminal'} data-teste="chat-motor-terminal" onClick={() => clicar('terminal')}>Terminal</button>
       </span>
@@ -178,9 +181,37 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
   const [info, setInfo] = useState<ConfiancaDaPasta | null>(null)
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const codex = no.agente === 'codex'
+  // 1.9.16: a 1ª mensagem que voltou (o chat não abriu) mora aqui enquanto o chat está bloqueado: o aviso vale 15 s (regra do D12, via
+  // `devolucao`) e o TEXTO fica enquanto o rascunho existir; copiável, sem campo de enviar. Quando o bloqueio sai e a caixa monta, ela lê o rascunho.
+  const [devolvidaEm, setDevolvidaEm] = useState<number | null>(() => devolucao.quando(no.id))
+  const [, atualizarTexto] = useState(0)
+  const [copiado, setCopiado] = useState(false)
   useEffect(() => {
-    if (bloqueio === 'sem-confianca') void pastaConfiavelDoCartao(no.id).then(setInfo, () => undefined)
-  }, [no.id, bloqueio, no.pasta])
+    setDevolvidaEm(devolucao.quando(no.id))
+    const desouvir = devolucao.ouvir(no.id, () => {
+      setDevolvidaEm(devolucao.quando(no.id))
+      atualizarTexto((n) => n + 1)
+    })
+    const desassinar = devolucao.assinar(no.id, () => setDevolvidaEm(devolucao.quando(no.id)))
+    return () => {
+      desouvir()
+      desassinar()
+    }
+  }, [no.id])
+  useEffect(() => {
+    if (devolvidaEm === null) return
+    const t = setTimeout(() => setDevolvidaEm(devolucao.quando(no.id)), Math.max(0, devolvidaEm + VALIDADE_DO_AVISO_MS - Date.now()) + 1)
+    return () => clearTimeout(t)
+  }, [devolvidaEm, no.id])
+  // D3 (1.9.16): a devolvida (rascunho) ou a 1ª mensagem ainda guardada à espera do Confiar
+  const [, atualizarEspera] = useState(0)
+  useEffect(() => primeiraEmEspera.assinar(no.id, () => atualizarEspera((n) => n + 1)), [no.id])
+  const guardada = primeiraEmEspera.ler(no.id)
+  const textoDevolvido = rascunhos.get(no.id) || guardada
+  useEffect(() => {
+    if (bloqueio === 'sem-confianca' && !codex) void pastaConfiavelDoCartao(no.id).then(setInfo, () => undefined)
+  }, [no.id, bloqueio, no.pasta, codex])
   const emTerminal = async (): Promise<void> => {
     const r = await trocarMotorDoCartao(no.id, 'terminal', 'agora')
     if (r.ok && r.quando === 'feita') mudarTerminal(no.id, (n) => ({ ...n, motor: 'terminal' }))
@@ -223,7 +254,7 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
   return (
     <div className="chat chat-bloqueio" data-teste="chat-bloqueio" data-bloqueio={bloqueio}>
       <TriangleAlert size={18} className="chat-ico-atencao" />
-      {bloqueio === 'sem-confianca' && (
+      {bloqueio === 'sem-confianca' && !codex && (
         <>
           <p className="chat-bloqueio-titulo" data-teste="chat-bloqueio-titulo" title={pastaAtual}>
             O Claude ainda não confia em {curtoDe(pastaAtual)}. Confie para a 1ª mensagem seguir.
@@ -243,12 +274,35 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
           <div className="chat-botoes"><button className="chat-botao" data-teste="chat-abrir-em-terminal" onClick={() => void emTerminal()}>Abrir em terminal</button></div>
         </>
       )}
-      {bloqueio === 'sem-suporte' && (
+      {bloqueio === 'sem-codex' && (
         <>
-          <p className="chat-bloqueio-titulo">Este Claude não fala o modo chat.</p>
-          <p className="chat-dica">Use o instalador nativo do Claude Code (versão recente), ou abra o cartão em terminal.</p>
+          <p className="chat-bloqueio-titulo">O Codex não foi achado neste computador.</p>
+          <p className="chat-dica">Reinstale o Codex CLI, ou abra o cartão em terminal.</p>
           <div className="chat-botoes"><button className="chat-botao" data-teste="chat-abrir-em-terminal" onClick={() => void emTerminal()}>Abrir em terminal</button></div>
         </>
+      )}
+      {bloqueio === 'sem-suporte' && (
+        <>
+          <p className="chat-bloqueio-titulo">{codex ? 'O Codex não abriu no modo chat.' : 'Este Claude não fala o modo chat.'}</p>
+          <p className="chat-dica">{codex ? 'Abra em terminal ou reinstale o Codex CLI.' : 'Use o instalador nativo do Claude Code (versão recente), ou abra o cartão em terminal.'}</p>
+          <div className="chat-botoes"><button className="chat-botao" data-teste="chat-abrir-em-terminal" onClick={() => void emTerminal()}>Abrir em terminal</button></div>
+        </>
+      )}
+      {devolvidaEm !== null && (
+        <p className="chat-devolvida" data-teste="chat-bloqueio-devolvida" role="status">{AVISO_DA_DEVOLUCAO}</p>
+      )}
+      {textoDevolvido && !devolvidaEm && guardada && <p className="chat-dica" data-teste="chat-bloqueio-guardada">{codex ? 'Sua 1ª mensagem está guardada. Abra em terminal ou escolha outra pasta; ela volta para a caixa.' : 'Sua 1ª mensagem está guardada e segue sozinha quando o chat abrir.'}</p>}
+      {textoDevolvido && (
+        <div className="chat-bloqueio-texto-caixa">
+          <pre className="chat-bloqueio-texto" data-teste="chat-bloqueio-texto" style={{ userSelect: 'text', whiteSpace: 'pre-wrap', margin: 0 }}>{textoDevolvido}</pre>
+          <button
+            className="chat-botao"
+            data-teste="chat-bloqueio-copiar"
+            onClick={() => void navigator.clipboard.writeText(textoDevolvido).then(() => (setCopiado(true), setTimeout(() => setCopiado(false), 2000)), () => undefined)}
+          >
+            {copiado ? 'Copiado' : 'Copiar'}
+          </button>
+        </div>
       )}
       {erro && <p className="chat-dica" role="alert">{erro}</p>}
     </div>
@@ -591,7 +645,7 @@ function CorpoDaConversa({ no, variante, ativo, paraTime, itensDoTime, esperando
       </div>
 
       {/* M3: o pedido novo é anunciado uma vez, sem depender do foco */}
-      <div className="chat-so-leitor" role="status" aria-live="polite">{pendentes[0] ? `O Claude espera você: ${tituloDoPedido(pendentes[0])}` : ''}</div>
+      <div className="chat-so-leitor" role="status" aria-live="polite">{pendentes[0] ? frasePedidoQueEspera(no.agente, tituloDoPedido(pendentes[0])) : ''}</div>
 
       <div className="chat-baixo">
         <FaixaDeTarefas tarefas={vista.modelo.tarefas} />

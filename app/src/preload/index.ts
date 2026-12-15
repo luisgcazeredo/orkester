@@ -33,8 +33,9 @@ import {
   type AvisoJanelas,
   type MudancaArquivo,
   type ApiOrkester,
-  type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_KANBAN_AUTO, type ApiKanbanAuto, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora, type SaidaDoTerminal } from '../shared/api'
+  type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_FUNCOES, type ApiFuncoes, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_KANBAN_AUTO, type ApiKanbanAuto, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora, type SaidaDoTerminal, CANAIS_MODELOS, type ApiModelos } from '../shared/api'
 import { CANAIS_CONFIANCA_DO_CHAT } from '../shared/permissaoDoChat'
+import { CANAIS_USO, type ApiUso, type EstadoDoUso } from '../shared/usoDaConta'
 import type { ApiChat, EventoDoChat, ModoDePermissao, MotorDoCartao } from '../shared/chat'
 
 /** Cada canal vira uma função que chama o processo principal e devolve a resposta. */
@@ -274,6 +275,7 @@ const mcpFora: ApiMcpFora = {
 // 1.9.13: chat. Os eventos chegam por cartão (mesmo distribuidor dos terminais); a mudança de motor/modo vai para quem ouve.
 const eventosDoChat = distribuidor<EventoDoChat>(CANAIS_CHAT.evento)
 const chat: ApiChat = {
+  disponivel: (agente) => ipcRenderer.invoke(CANAIS_CHAT.disponivel, agente),
   ligar: (id) => ipcRenderer.invoke(CANAIS_CHAT.ligar, id),
   desligar: (id) => ipcRenderer.send(CANAIS_CHAT.desligar, id),
   enviar: (id, texto) => ipcRenderer.invoke(CANAIS_CHAT.enviar, id, texto),
@@ -290,9 +292,26 @@ const chat: ApiChat = {
   }
 }
 
+// 1.9.16: foto das funções e uso da conta.
+const funcoes = chamadas<ApiFuncoes>(CANAIS_FUNCOES)
+const ouvintesDoUso = new Set<(uso: EstadoDoUso) => void>()
+ipcRenderer.on(CANAIS_USO.mudou, (_evento, uso: EstadoDoUso) => ouvintesDoUso.forEach((o) => o(uso)))
+const uso: ApiUso = {
+  ler: (atualizar) => ipcRenderer.invoke(CANAIS_USO.ler, atualizar === true),
+  aoMudar: (ouvinte) => {
+    ouvintesDoUso.add(ouvinte)
+    return () => void ouvintesDoUso.delete(ouvinte)
+  }
+}
+
 // A janela não tem acesso ao Node: só a estas funções, nesta forma.
+const modelos: ApiModelos = { ler: () => ipcRenderer.invoke(CANAIS_MODELOS.ler) }
+
 const api: ApiOrkester = {
+  modelos,
   chat,
+  funcoes,
+  uso,
   terminal: {
     sincronizar: (espacoId, terminais, cordas) => ipcRenderer.invoke(CANAIS.sincronizar, espacoId, terminais, cordas),
     ligar: (id) => ipcRenderer.invoke(CANAIS.ligar, id),
@@ -312,7 +331,7 @@ const api: ApiOrkester = {
     liberarCaixa: (id) => ipcRenderer.send(CANAIS.liberarCaixa, id),
     contextos: (espacoId) => ipcRenderer.invoke(CANAIS.contextos, espacoId),
     primeiroPedido: (id, texto) => ipcRenderer.invoke(CANAIS.primeiroPedido, id, texto),
-    trocar: (id) => ipcRenderer.send(CANAIS.trocar, id)
+    trocar: (id, antes) => ipcRenderer.send(CANAIS.trocar, id, antes)
   },
   agentes: {
     aoPedir: (atender) => {

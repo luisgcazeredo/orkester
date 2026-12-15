@@ -174,3 +174,79 @@ export function subtituloDaConversa(c: { nome: string; funcao?: string; fala?: s
   const resto = (c.fala ?? '').trim() || (c.estado ?? '').trim()
   return resto ? `${quem} · ${resto}` : quem
 }
+
+// ---------- 1.9.16 · frente D ----------
+
+/** D7: uma linha do painel em árvore: um membro, ou um "ainda não abriu" (pedido preso). */
+export type LinhaDoPainel<M, P> = { tipo: 'membro'; m: M } | { tipo: 'pendente'; p: P }
+
+/**
+ * D7: o painel em árvore. A raiz em cima; abaixo de cada um, os filhos dele (`criadoPor`), entre irmãos na ordem de `ordenarTime`
+ * (espera você, trabalhando, livre, ainda não abriu; empate = a ordem que veio). O "ainda não abriu" entra entre os filhos de quem
+ * pediu (`deId`), no fim deles; o pedido de quem não está no painel vai para o fim da lista. Quem tem `criadoPor` fora do time
+ * é filho da raiz. Não altera a entrada; ninguém some nem aparece duas vezes (ciclo de `criadoPor` cai no fim, na ordem).
+ */
+export function linhasDoPainel<M extends Pick<MembroDoTime, 'id' | 'nivel' | 'situacao'> & { criadoPor?: string }, P extends { deId?: string }>(membros: readonly M[], pendentes: readonly P[]): Array<LinhaDoPainel<M, P>> {
+  const ordem = ordenarTime(membros)
+  const ids = new Set(ordem.map((m) => m.id))
+  const raiz = ordem.find((m) => m.nivel === 0)
+  const filhosDe = new Map<string, M[]>()
+  for (const m of ordem) {
+    if (m === raiz) continue
+    const pai = m.criadoPor && m.criadoPor !== m.id && ids.has(m.criadoPor) ? m.criadoPor : raiz?.id
+    if (pai === undefined) continue
+    const l = filhosDe.get(pai) ?? []
+    l.push(m)
+    filhosDe.set(pai, l)
+  }
+  const pendentesDe = new Map<string, P[]>()
+  const soltos: P[] = []
+  for (const p of pendentes) {
+    if (p.deId && ids.has(p.deId)) pendentesDe.set(p.deId, [...(pendentesDe.get(p.deId) ?? []), p])
+    else soltos.push(p)
+  }
+  const saida: Array<LinhaDoPainel<M, P>> = []
+  const vistos = new Set<string>()
+  const descer = (m: M): void => {
+    if (vistos.has(m.id)) return
+    vistos.add(m.id)
+    saida.push({ tipo: 'membro', m })
+    for (const f of filhosDe.get(m.id) ?? []) descer(f)
+    for (const p of pendentesDe.get(m.id) ?? []) saida.push({ tipo: 'pendente', p })
+  }
+  if (raiz) descer(raiz)
+  // sem raiz, ou preso num ciclo de criadoPor: no fim, na ordem de ordenarTime
+  for (const m of ordem) descer(m)
+  for (const p of soltos) saida.push({ tipo: 'pendente', p })
+  return saida
+}
+
+/** D14: o arquivo de foto de cada cartão (pelo id e pelo nome, sem diferenciar maiúscula), via a função dele. `acharFoto` = `fotoDaFuncao(funcoes, nomeDaFuncao)`. */
+export interface MapaDeFotos {
+  porId: ReadonlyMap<string, string>
+  porNome: ReadonlyMap<string, string>
+}
+
+export function mapaDeFotos(nos: Iterable<{ id: string; nome: string; funcao?: string }>, acharFoto: (funcao: string) => string | undefined): MapaDeFotos {
+  const porId = new Map<string, string>()
+  const porNome = new Map<string, string>()
+  for (const n of nos) {
+    const foto = n.funcao ? acharFoto(n.funcao) : undefined
+    if (!foto) continue
+    porId.set(n.id, foto)
+    const chave = n.nome.trim().toLowerCase()
+    if (!porNome.has(chave)) porNome.set(chave, foto)
+  }
+  return { porId, porNome }
+}
+
+/** D14: a foto de quem tem `id` (preferido) ou, sem id, o nome (o recado que chega à raiz só traz o nome). Sem foto: undefined. */
+export function fotoDoAgente(mapa: MapaDeFotos, id?: string | null, nome?: string): string | undefined {
+  if (id) return mapa.porId.get(id)
+  return nome ? mapa.porNome.get(nome.trim().toLowerCase()) : undefined
+}
+
+/** D4: quais pedidos da fila estão à vista: com 1, "k de n"; com 2, "k–k+1 de n" (traço U+2013). `inicio` é de 0. */
+export function textoDaFila(inicio: number, aVista: number, total: number): string {
+  return aVista <= 1 ? `${inicio + 1} de ${total}` : `${inicio + 1}–${inicio + aVista} de ${total}`
+}

@@ -10,6 +10,7 @@ import { fecharCartoesDepoisDaResposta } from './espera'
 import { desfazerConversaoDoGitBash, HANDLERS, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
 import { executarComoUsuario } from './verbosDoUsuario'
 import { portaoDaAprovacao } from './aprovacao'
+import { comPedidoEmCurso } from './portaoDaAprovacao'
 import type { ViaDoPedido } from '../shared/aprovacao'
 
 /**
@@ -32,10 +33,20 @@ async function executar(eu: Sessao, pedido: Pedido, cancelado: () => boolean, vi
     if (r.sair?.length) setTimeout(() => void fecharCartoesDepoisDaResposta(r.sair!), 120)
     return r
   }
-  const fim = await portaoDaAprovacao(eu, { verbo: chamada.verbo.nome, posicionais: chamada.posicionais, opcoes: chamada.opcoes, texto, via }, cancelado, depois)
+  // aprovado a tempo: o portão avisa o id do pedido e o handler roda COM ele (como na aprovação tardia), sem fila por autor
+  let aprovado: { pedido: string; comando: string } | undefined
+  const fim = await portaoDaAprovacao(
+    eu,
+    { verbo: chamada.verbo.nome, posicionais: chamada.posicionais, opcoes: chamada.opcoes, texto, via },
+    cancelado,
+    depois,
+    (pedido, comando) => {
+      aprovado = { pedido, comando }
+    }
+  )
   if (fim.tipo === 'recusar') throw new Error(fim.texto)
   if (fim.tipo === 'depois') return { saida: fim.saida }
-  return rodar(cancelado)
+  return aprovado ? comPedidoEmCurso(eu.id, aprovado.comando, aprovado.pedido, () => rodar(cancelado)) : rodar(cancelado)
 }
 
 /**

@@ -155,6 +155,9 @@ function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
 type Estado = Parameters<Parameters<InstanceType<typeof MarkdownIt>['core']['ruler']['push']>[1]>[0]
 type Ficha = Estado['tokens'][number]
 
+/** `[rótulo](C:\\caminho (com parênteses))` ou `[rótulo](<C:\\caminho>)`: disco + barra no destino. */
+const LINK_COM_DISCO = /\[([^\]\n]+)\]\((?:<([A-Za-z]:[\\/][^>\n]*)>|([A-Za-z]:[\\/](?:[^()\n]|\([^()\n]*\))*))\)/g
+
 type PedacoLink = { tipo: string; texto: string; url?: string; caminho?: string }
 
 /** Depois do inline: acha http(s) e caminhos nos trechos de texto e no código em linha (fora de links que já existem). */
@@ -189,10 +192,21 @@ function linksDoKanban(estado: Estado): void {
         else novos.push(abrir('data-arquivo', achado), t, new Token('link_close', 'a', -1))
         continue
       }
-      for (const p of partirTexto(t.content) as PedacoLink[]) {
-        if (p.tipo === 'texto') novos.push(texto(p.texto))
-        else novos.push(abrir(p.tipo === 'externo' ? 'href' : 'data-arquivo', p.url ?? p.caminho ?? ''), texto(p.texto), new Token('link_close', 'a', -1))
+      // `[rótulo](C:\\…)`: o markdown-it não aceita disco como destino; o rótulo vira o link (caminho completo) e some o `[](…)`
+      let resto = 0
+      const porTrecho = (de: number, ate: number): void => {
+        if (ate <= de) return
+        for (const p of partirTexto(t.content.slice(de, ate)) as PedacoLink[]) {
+          if (p.tipo === 'texto') novos.push(texto(p.texto))
+          else novos.push(abrir(p.tipo === 'externo' ? 'href' : 'data-arquivo', p.url ?? p.caminho ?? ''), texto(p.texto), new Token('link_close', 'a', -1))
+        }
       }
+      for (const m of t.content.matchAll(LINK_COM_DISCO)) {
+        porTrecho(resto, m.index)
+        novos.push(abrir('data-arquivo', m[2] ?? m[3]), texto(m[1]), new Token('link_close', 'a', -1))
+        resto = m.index + m[0].length
+      }
+      porTrecho(resto, t.content.length)
     }
     bloco.children = novos
   }

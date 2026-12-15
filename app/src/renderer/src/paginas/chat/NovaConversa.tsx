@@ -1,28 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Folder, Sparkle, SquareTerminal } from 'lucide-react'
+import { Folder } from 'lucide-react'
 import { PRESETS_PADRAO, type Espaco, type Funcao, type PresetAgente } from '../../../../shared/modelo'
 import { MODO_INICIAL_DO_CHAT, type ModoDePermissao } from '../../../../shared/chat'
-import { esforcoLegivel, esforcosDoMotor, MODELOS_PADRAO, nomeDoModelo, nomeNoMenu, resolverModelo, type Esforco } from '../../../../shared/modelos'
+import { esforcoLegivel, esforcosDoMotor, modelosDoMotor, nomeDoModelo, nomeNoMenu, resolverModelo, type Esforco } from '../../../../shared/modelos'
 import { confirmarSemPerguntas } from '../../chat/CaixaDoChat'
-import { caminhoCurto, MODOS_DO_CHAT } from '../../chat/linhaDoTempo'
+import { caminhoCurto, modosDoChat } from '../../chat/linhaDoTempo'
 import { ACOES_QUE_PEDEM, pedeAprovacaoPorPadrao, usarModelosVistos } from '../../chat/preferencias'
 import { rascunhos } from '../../chat/usarChat'
+import { usarListaDeModelos } from '../../chat/listaDeModelos'
 import { criarConversa } from '../../estado/conversas'
 import { usarLoja } from '../../estado/loja'
-import { COR_AGENTE } from '../../nos/icones'
+import { COR_AGENTE, ICONE_AGENTE } from '../../nos/icones'
 import { Dialogo } from '../../ui/Dialogo'
 import { abrirConfiguracoes } from '../configuracoes/abrir'
 import '../../estilos/chat-pagina.css'
 import '../../estilos/nova-conversa-chave.css'
 import { EscolhaDeMenu } from './EscolhaDeMenu'
-import { caixaDaChave, chaveDoTime, depoisDaCriacao, LINK_DA_CHAVE, NOTA_DA_CHAVE, rotuloDaEscolha, rotuloDoCard, textoGuardadoQueVolta, type NoParaAChave } from './novaConversa.puro'
+import { avisoDeIndisponivel, caixaDaChave, chaveDoTime, depoisDaCriacao, LINK_DA_CHAVE, NOME_DO_AGENTE, NOTA_DA_CHAVE, podeComecar, rotuloDaEscolha, rotuloDoCard, temChat, textoGuardadoQueVolta, type DisponibilidadeDaNova, type NoParaAChave } from './novaConversa.puro'
 import { funcaoTemChat } from './operacoes'
 
-// 1.9.14 (Frente C, tela B): "Nova conversa". Com quem (funções do espaço + presets; Codex e shell apagados, com o motivo),
+// 1.9.14 (Frente C, tela B): "Nova conversa". Com quem (funções do espaço + presets; shell apagado, com o motivo; o Codex tem chat desde a 1.9.16),
 // modelo · esforço (a regra de hoje: pedido > função > preset), pasta, onde fica (Só no Chat é o padrão), 1ª mensagem
 // (opcional; vira o título) e o modo inicial. Cria pelo `abrir` do `ork abrir --funcao` (estado/conversas.ts).
 
-const MOTIVO_SEM_CHAT = 'Sem chat por enquanto: abre em terminal, no Quadro'
+const MOTIVO_SEM_CHAT = 'Terminal comum: abre no Quadro, sem chat'
 
 interface Opcao {
   chave: string
@@ -95,28 +96,29 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
   const opcoes = useMemo<Opcao[]>(() => {
     const dasFuncoes = funcoes.map<Opcao>((f) => {
       const preset = f.preset ? presets.find((p) => p.id === f.preset) : undefined
-      const claude = funcaoTemChat(f, presets)
+      // 1.9.16: Claude e Codex têm chat; só o terminal comum fica apagado
+      const comChat = funcaoTemChat(f, presets)
       const escolha = resolverModelo(undefined, f, preset)
       const agente = preset?.agente ?? 'claude'
       return {
         chave: `f:${f.id}`,
         nome: f.nome,
-        descricao: claude ? primeiraFrase(f.prompt) || 'Função do espaço.' : MOTIVO_SEM_CHAT,
+        descricao: comChat ? primeiraFrase(f.prompt) || 'Função do espaço.' : MOTIVO_SEM_CHAT,
         // E4: card apagado não tem 3ª linha (o motivo já está na 2ª)
-        rotulo: rotuloDoCard({ apagado: !claude, agente, texto: textoDaEscolha(vistos, escolha.modelo, escolha.esforco) }),
+        rotulo: rotuloDoCard({ apagado: !comChat, agente, texto: textoDaEscolha(vistos, escolha.modelo, escolha.esforco) }),
         funcao: f,
         agente,
-        ...(claude ? {} : { motivo: MOTIVO_SEM_CHAT })
+        ...(comChat ? {} : { motivo: MOTIVO_SEM_CHAT })
       }
     })
     const dosPresets = presets.map<Opcao>((p) => ({
       chave: `p:${p.id}`,
       nome: p.nome,
-      descricao: p.agente === 'claude' ? 'O Claude de sempre, sem função.' : MOTIVO_SEM_CHAT,
-      rotulo: rotuloDoCard({ apagado: p.agente !== 'claude', agente: p.agente, texto: textoDaEscolha(vistos, p.modelo, p.esforco) }),
+      descricao: temChat(p.agente) ? `O ${NOME_DO_AGENTE[p.agente]} de sempre, sem função.` : MOTIVO_SEM_CHAT,
+      rotulo: rotuloDoCard({ apagado: !temChat(p.agente), agente: p.agente, texto: textoDaEscolha(vistos, p.modelo, p.esforco) }),
       preset: p,
       agente: p.agente,
-      ...(p.agente === 'claude' ? {} : { motivo: MOTIVO_SEM_CHAT })
+      ...(temChat(p.agente) ? {} : { motivo: MOTIVO_SEM_CHAT })
     }))
     return [...dasFuncoes, ...dosPresets]
     // funcoes/presets mudam raramente; a identidade do array basta
@@ -140,22 +142,56 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
   const campoMensagem = useRef<HTMLTextAreaElement>(null)
   const campoPasta = useRef<HTMLInputElement>(null)
 
-  const presetDaEscolha = escolhida?.preset ?? (escolhida?.funcao?.preset ? presets.find((p) => p.id === escolhida.funcao!.preset) : undefined) ?? presets.find((p) => p.agente === 'claude')
+  // 1.9.16: o menu de modelo e esforço é do motor da escolha (Claude ou Codex)
+  const agenteDaEscolha: 'claude' | 'codex' = escolhida?.agente === 'codex' ? 'codex' : 'claude'
+  const nomeDoMotor = NOME_DO_AGENTE[agenteDaEscolha]
+  const presetDaEscolha = escolhida?.preset ?? (escolhida?.funcao?.preset ? presets.find((p) => p.id === escolhida.funcao!.preset) : undefined) ?? presets.find((p) => p.agente === agenteDaEscolha)
   const regra = resolverModelo(undefined, escolhida?.funcao, presetDaEscolha)
-  const vemDe = escolhida?.funcao && (escolhida.funcao.modelo || escolhida.funcao.esforco) ? `da função ${escolhida.funcao.nome}` : presetDaEscolha && (presetDaEscolha.modelo || presetDaEscolha.esforco) ? `do preset ${presetDaEscolha.nome}` : 'do Claude'
-  const esforcos = esforcosDoMotor('claude', modelo || regra.modelo, MODELOS_PADRAO)
+  const vemDe = escolhida?.funcao && (escolhida.funcao.modelo || escolhida.funcao.esforco) ? `da função ${escolhida.funcao.nome}` : presetDaEscolha && (presetDaEscolha.modelo || presetDaEscolha.esforco) ? `do preset ${presetDaEscolha.nome}` : `do ${nomeDoMotor}`
+  const listaDeModelos = usarListaDeModelos()
+  const esforcos = esforcosDoMotor(agenteDaEscolha, modelo || regra.modelo, listaDeModelos)
+  const opcoesDeModelo = modelosDoMotor(agenteDaEscolha, listaDeModelos)
+
+  // 1.9.16: o agente escolhido existe neste computador? Diz LOGO (ao escolher), não depois de digitar tudo; o texto fica no modal
+  const [disp, setDisp] = useState<Partial<Record<'claude' | 'codex', DisponibilidadeDaNova>>>({})
+  const agenteLido = escolhida && temChat(escolhida.agente) ? (escolhida.agente as 'claude' | 'codex') : undefined
+  const guardarDisp = (a: 'claude' | 'codex', r: { ok: boolean; motivo?: string }): void => setDisp((d) => ({ ...d, [a]: r.ok ? { ok: true } : { ok: false, motivo: r.motivo ?? '' } }))
+  useEffect(() => {
+    if (!agenteLido) return
+    let vivo = true
+    // falha do canal não trava a tela: o principal confere de novo ao criar
+    void window.ork.chat.disponivel(agenteLido).then((r) => vivo && guardarDisp(agenteLido, r), () => undefined)
+    return () => {
+      vivo = false
+    }
+  }, [agenteLido])
+  const avisoDoAgente = escolhida ? avisoDeIndisponivel(escolhida.agente, agenteLido ? disp[agenteLido] : undefined) : ''
   const pastaPadrao = escolhida?.funcao?.pasta || espaco?.pasta || ''
   // com "+ Agente" o time herda a chave: o nome na frase é o de quem a tem; sem ninguém com ela, o do próprio Maestro
   const chaveDoMaestro = noTime ? chaveDoTime(noTime.id, espaco ? nosParaAChave(espaco) : []) : undefined
   const caixa = caixaDaChave({ agente: escolhida?.agente ?? 'claude', marcada: pede, ...(noTime && chaveDoMaestro ? { noTime: { de: chaveDoMaestro.de || noTime.nome, pede: chaveDoMaestro.pede } } : {}) })
 
   const criar = (): void => {
-    if (!escolhida || criando || !espaco) return
+    if (!escolhida || criando || !espaco || avisoDoAgente) return
     setCriando(true)
     setErro('')
+    // confere de novo na hora (o agente pode ter sumido depois do aviso de ao escolher). Fora do ar: nada é criado, o texto fica
+    if (agenteLido) {
+      void window.ork.chat.disponivel(agenteLido).then(
+        (d) => (d.ok ? abrirDeVerdade() : (guardarDisp(agenteLido, d), setCriando(false))),
+        () => abrirDeVerdade()
+      )
+      return
+    }
+    abrirDeVerdade()
+  }
+
+  const abrirDeVerdade = (): void => {
+    if (!escolhida || !espaco) return setCriando(false)
     const r = criarConversa(
       {
         ...(escolhida.funcao ? { funcao: escolhida.funcao.nome } : { preset: escolhida.preset?.id }),
+        ...(agenteLido ? { agente: agenteLido } : {}),
         ...(modelo ? { modelo } : {}),
         ...(esforco ? { esforco } : {}),
         ...(pasta.trim() ? { pasta: pasta.trim() } : {}),
@@ -219,7 +255,7 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
           <label className="nova-rotulo">Com quem <span className="nova-nota">funções do espaço e presets</span></label>
           <div className="nova-opcoes" role="radiogroup" aria-label="Com quem" data-teste="nova-quem">
             {opcoes.map((o) => {
-              const Icone = o.agente === 'claude' ? Sparkle : SquareTerminal
+              const Icone = ICONE_AGENTE[o.agente]
               const marcada = escolhida?.chave === o.chave
               return (
                 <button
@@ -261,7 +297,7 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
                 rotulo="Modelo"
                 dataTeste="nova-modelo"
                 valor={modelo}
-                opcoes={[{ valor: '', rotulo: textoDaEscolha(vistos, regra.modelo) || 'padrão do Claude' }, ...MODELOS_PADRAO.claude.map((m) => ({ valor: m.id, rotulo: nomeNoMenu(m, vistos) }))]}
+                opcoes={[{ valor: '', rotulo: textoDaEscolha(vistos, regra.modelo) || `padrão do ${nomeDoMotor}` }, ...opcoesDeModelo.map((m) => ({ valor: m.id, rotulo: nomeNoMenu(m, vistos) }))]}
                 aoEscolher={(v) => {
                   setModelo(v)
                   setEsforco('') // o esforço de um modelo pode não existir no outro
@@ -357,6 +393,7 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
           />
         </div>
 
+        {avisoDoAgente && <p className="nova-erro" role="alert" data-teste="nova-agente-fora">{avisoDoAgente} O texto que você escreveu fica aqui: escolha outro agente ou instale este.</p>}
         {erro && <p className="nova-erro" role="alert" data-teste="nova-erro">{erro}</p>}
         {criadaSemMensagem && (
           <button type="button" className="chat-botao" data-teste="nova-abrir-criada" onClick={() => (aoFechar(), aoCriada(criadaSemMensagem))}>Abrir a conversa</button>
@@ -370,7 +407,7 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
               dataTeste="nova-modo"
               sobe
               valor={modo}
-              opcoes={MODOS_DO_CHAT.map((m) => ({ valor: m.modo, rotulo: m.rotulo, descricao: m.descricao, perigo: m.perigo }))}
+              opcoes={modosDoChat(agenteDaEscolha).map((m) => ({ valor: m.modo, rotulo: m.rotulo, descricao: m.descricao, perigo: m.perigo }))}
               aoEscolher={(v) => {
                 // a mesma confirmação da barra: "Sem perguntas" não liga sem querer
                 if (v === 'bypassPermissions') void confirmarSemPerguntas().then((ok) => ok && setModo(v))
@@ -380,7 +417,7 @@ export function NovaConversa({ aoFechar, aoCriada, noTime }: { aoFechar: () => v
           </div>
           <span className="nova-espaco" />
           <button type="button" className="chat-botao" data-teste="nova-cancelar" onClick={aoFechar}>Cancelar</button>
-          <button type="button" className="chat-botao primario" data-teste="nova-criar" disabled={!escolhida || criando || !espaco || !!criadaSemMensagem} onClick={criar}>{criando ? 'Começando…' : 'Começar conversa'}</button>
+          <button type="button" className="chat-botao primario" data-teste="nova-criar" disabled={!podeComecar({ temOpcao: !!escolhida && !!espaco, criando, jaCriada: !!criadaSemMensagem, aviso: avisoDoAgente })} onClick={criar}>{criando ? 'Começando…' : 'Começar conversa'}</button>
         </div>
       </div>
     </Dialogo>

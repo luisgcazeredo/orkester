@@ -17,6 +17,7 @@ import { comAviso, devolverAviso, ehComandoDeBarra, passarAvisos, tomarAviso } f
 import { acaoDoComando, anotarAcao } from './ultimaAcao'
 import { chatDe, depsDaCaixaEmChat, emModoChat, lembrarOrigem, situacaoDoCartaoEmChat } from './chatDoCartao'
 import { novaLinhaNoRegistro } from './linhaDoTime'
+import { pedidoDaAcao } from './portaoDaAprovacao'
 // ciclo de propósito (o kanban importa a caixa daqui): `maestroDo` só é chamado depois de tudo carregado
 import { maestroDo } from './kanban'
 
@@ -291,13 +292,15 @@ export async function dispararNoTerminal(id: string, texto: string, sinal?: Abor
   return resultadoDaRotina(envio)
 }
 
-export function registrar(de: Sessao, para: Sessao | null, comando: string, texto = '', tarefa?: number): void {
+export function registrar(de: Sessao, para: Sessao | null, comando: string, texto = '', tarefa?: number, pedido?: string): void {
   try {
     const pasta = join(PASTA_DADOS, 'registro')
     mkdirSync(pasta, { recursive: true })
     const quando = new Date()
     const dia = `${quando.getFullYear()}-${String(quando.getMonth() + 1).padStart(2, '0')}-${String(quando.getDate()).padStart(2, '0')}`
-    const linha = { quando: quando.toISOString(), espaco: de.espacoId, de: de.espec.nome, para: para?.espec.nome ?? null, deId: de.id, paraId: para?.id ?? null, comando, texto: texto.slice(0, 4000), ...(tarefa !== undefined ? { tarefa } : {}) }
+    // 1.9.16 (#412): a ação que o portão liberou leva o id do pedido (decisão e ação casam por ele)
+    const doPortao = pedido ?? pedidoDaAcao(de.id, comando)
+    const linha = { quando: quando.toISOString(), espaco: de.espacoId, de: de.espec.nome, para: para?.espec.nome ?? null, deId: de.id, paraId: para?.id ?? null, comando, texto: texto.slice(0, 4000), ...(tarefa !== undefined ? { tarefa } : {}), ...(doPortao ? { pedido: doPortao } : {}) }
     appendFileSync(join(pasta, `${dia}.jsonl`), `${JSON.stringify(linha)}\n`, 'utf8')
     novaLinhaNoRegistro(linha)
     const acao = acaoDoComando(comando, para?.espec.nome ?? null, texto) // 1.9.14 (D1): última ação do painel do time

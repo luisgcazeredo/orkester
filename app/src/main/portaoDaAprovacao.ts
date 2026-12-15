@@ -9,6 +9,7 @@
 // - prazo do `ork`/MCP, queda (`cancelado()`), decisão, expiração e cancelamento mudam o pedido em código síncrono (um
 //   passo do laço do Node): não há meio-termo em que dois deles vejam o mesmo pedido "ainda esperando";
 // - o resultado tardio (aprovado, recusado, expirou, cancelado pela raiz) vai à caixa de QUEM PEDIU (`deId`).
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { DecisaoDeAprovacao, DetalheDoPedido, FimDoPortao, PedidoSegurado, VerboQuePede, ViaDoPedido } from '../shared/aprovacao'
 import type { Agente } from '../shared/modelo'
 import type { Esforco } from '../shared/modelos'
@@ -47,6 +48,35 @@ export interface DecisaoNoRegistro {
   texto: string
   pedido: string
   tarefa?: number
+}
+
+/**
+ * 1.9.16 (#412/#424): a ação que o portão liberou leva o id do pedido no registro. O id viaja COM a execução, sem fila:
+ * o handler aprovado roda dentro de `comPedidoEmCurso` (AsyncLocalStorage) e o `registrar()` lê dali (`pedidoDaAcao`),
+ * só se o comando for o do pedido e uma vez.
+ * - aprovação TARDIA: `executarTarde` roda o `executarDepois` dentro do contexto. Revalidação que barra = nada liberado.
+ * - aprovação a TEMPO: o handler roda em `cano.ts`; o portão avisa o cano (`aoAprovarATempo`) e o cano roda o handler no
+ *   mesmo contexto. Duas chamadas simultâneas do mesmo cartão não se atrapalham: cada execução leva o seu id.
+ */
+/** O pedido aprovado que está rodando (aprovação tardia): o id viaja com a execução até o `registrar()`. */
+interface PedidoEmCurso {
+  deId: string
+  comando: string
+  pedido: string
+  usado: boolean
+}
+const pedidoEmCurso = new AsyncLocalStorage<PedidoEmCurso>()
+export function comPedidoEmCurso<T>(deId: string, comando: string, pedido: string, fn: () => Promise<T>): Promise<T> {
+  return pedidoEmCurso.run({ deId, comando, pedido, usado: false }, fn)
+}
+/** O id do pedido que liberou esta ação (do autor `deId`, comando `comando`), ou undefined. Consome. */
+export function pedidoDaAcao(deId: string, comando: string): string | undefined {
+  const c = pedidoEmCurso.getStore()
+  if (c && c.deId === deId && c.comando === comando && !c.usado) {
+    c.usado = true
+    return c.pedido
+  }
+  return undefined // fora de uma execução aprovada, ou outro autor/comando: não leva id
 }
 
 export interface Relogio {
@@ -106,8 +136,12 @@ interface Preso {
   espacoDaAcao: string
   /** O espaço de quem pediu (o registro). */
   espacoDoDe: string
+  /** O comando que a ação grava no registro (`sair --com-as-minhas` é segurado como `fechar`, mas grava `sair`). */
+  comando: string
   /** Só enquanto o `ork` espera (`aguarda: 'ork'`). */
   resolver?: (fim: FimDoPortao) => void
+  /** Aprovado a tempo: avisa o cano com o id e o comando, para ele rodar o handler dentro de `comPedidoEmCurso`. */
+  aoAprovarATempo?: (pedido: string, comando: string) => void
   /** Só no pedido que ficou: é o que roda depois da aprovação tardia. */
   executarDepois: () => Promise<Resultado>
   pararPrazo: () => void
@@ -314,7 +348,7 @@ export function criarPortao(deps: DepsDoPortao) {
     const motivo = motivoParaNaoFazer(preso)
     if (motivo) return avisarQuemPediu(p, `${TEXTOS_DA_APROVACAO.naoValeMais} ${oque} (${motivo}).`)
     try {
-      const r = await preso.executarDepois()
+      const r = await comPedidoEmCurso(p.deId, preso.comando, p.id, () => preso.executarDepois())
       avisarQuemPediu(p, `O usuário aprovou: ${oque}. Já foi feito.${r.saida ? `\n${r.saida}` : ''}`)
     } catch (erro) {
       avisarQuemPediu(p, `O usuário aprovou: ${oque}, mas deu erro: ${erro instanceof Error ? erro.message : String(erro)}`)
@@ -342,6 +376,8 @@ export function criarPortao(deps: DepsDoPortao) {
       // o `ork` ainda espera: ele mesmo segue (o handler roda no `executar`) ou recebe a recusa
       const resolver = preso.resolver
       preso.resolver = undefined
+      // a tempo: o handler roda em cano.ts, fora do portão; o cano roda o handler com este id (comPedidoEmCurso)
+      if (aprovar) preso.aoAprovarATempo?.(p.id, preso.comando)
       resolver(aprovar ? { tipo: 'seguir' } : { tipo: 'recusar', texto: textoDaRecusa(nota) })
       return
     }
@@ -363,7 +399,7 @@ export function criarPortao(deps: DepsDoPortao) {
    * O portão: chamado antes do handler de todo verbo com crachá (e do MCP com `origem`). `seguir` = executa como sempre.
    * `executarDepois` roda o handler fora do `ork` (só se a aprovação vier depois do prazo ou da queda).
    */
-  async function portao(eu: CartaoDoPortao, chamada: ChamadaDoMotor, cancelado: () => boolean, executarDepois: () => Promise<Resultado>): Promise<FimDoPortao> {
+  async function portao(eu: CartaoDoPortao, chamada: ChamadaDoMotor, cancelado: () => boolean, executarDepois: () => Promise<Resultado>, aoAprovarATempo?: (pedido: string, comando: string) => void): Promise<FimDoPortao> {
     const verbo = verboDaChamada(eu, chamada)
     if (!verbo) return { tipo: 'seguir' }
     const raiz = raizDe(eu.id)
@@ -401,7 +437,7 @@ export function criarPortao(deps: DepsDoPortao) {
       // D1.4: já há um preso nesta raiz → este entra na fila e o `ork` não espera
       aguarda: fila ? 'caixa' : 'ork'
     }
-    const preso: Preso = { p, chave, espacoDaAcao, espacoDoDe: eu.espacoId, executarDepois, pararPrazo: () => {} }
+    const preso: Preso = { p, chave, espacoDaAcao, espacoDoDe: eu.espacoId, comando: sair ? 'sair' : verbo, executarDepois, aoAprovarATempo, pararPrazo: () => {} }
     presos.set(p.id, preso)
     preso.pararPrazo = relogio.depois(PRAZO_DO_PEDIDO_MS, () => expirar(preso))
     deps.mudou(p.espacoId)

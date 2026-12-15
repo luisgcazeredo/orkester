@@ -121,7 +121,8 @@ export function mudarModelo(
   if (pedido.dono !== undefined && no.criadoPor !== pedido.dono) return { erro: `"${no.nome}" não foi aberto por você; só troco o modelo do que é seu` }
   if (pedido.porAgente && no.travado) return { erro: `não troquei nada: "${no.nome}" está travado` }
   if (pedido.modelo === undefined && pedido.esforco === undefined) return { erro: 'diga o modelo, o esforço ou os dois' }
-  if (no.agente === 'codex' && !no.sessao) {
+  // Codex em CHAT: o modelo e o esforço valem no próximo turno (`turn/start`), sem reabrir: não precisa da conversa descoberta
+  if (no.agente === 'codex' && !no.sessao && no.motor !== 'chat') {
     return { erro: `não troquei nada: a conversa de "${no.nome}" (Codex) ainda não foi descoberta, e reabrir agora começaria outra do zero; espere ele responder uma vez e tente de novo` }
   }
   if (pedido.modelo !== undefined && !modeloValido(pedido.modelo)) {
@@ -141,7 +142,9 @@ export function mudarModelo(
     nome: no.nome,
     modelo,
     esforco,
-    texto: `"${no.nome}" reaberto com ${[modelo, esforco].filter(Boolean).join(' · ')}; a conversa continua.`
+    texto: no.agente === 'codex' && no.motor === 'chat'
+      ? `"${no.nome}" com ${[modelo, esforco].filter(Boolean).join(' · ')} a partir da próxima mensagem; a conversa continua.`
+      : `"${no.nome}" reaberto com ${[modelo, esforco].filter(Boolean).join(' · ')}; a conversa continua.`
   }
 }
 
@@ -180,9 +183,9 @@ export function abrir(
   const escolhaDeModelo = escolherModelo(pedido, funcao, preset, ambiente.presets.length ? ambiente.presets : ambiente.presetsPadrao)
   if ('erro' in escolhaDeModelo) return { espaco, resposta: { ok: false, erro: escolhaDeModelo.erro } }
   const { modelo, esforco, aviso } = escolhaDeModelo
-  // motor: ausente = terminal (o filho de um Maestro em chat nasce em terminal, decisão de 09/12). Só o Claude tem chat.
-  if (pedido.motor === 'chat' && preset.agente !== 'claude') {
-    return { espaco, resposta: { ok: false, erro: 'só o Claude tem chat; este cartão nasceria em terminal' } }
+  // motor: ausente = terminal (o filho de um Maestro em chat nasce em terminal, decisão de 09/12). Claude e Codex têm chat (1.9.16); o shell não.
+  if (pedido.motor === 'chat' && preset.agente === 'shell') {
+    return { espaco, resposta: { ok: false, erro: 'só o Claude e o Codex têm chat; este cartão nasceria em terminal' } }
   }
   const nomes = new Set(planos.flatMap((atual) => atual.nos.flatMap((no) => (no.tipo === 'terminal' ? [no.nome.toLowerCase()] : []))))
   const base = pedido.nome || funcao?.nome || preset.nome
@@ -213,7 +216,8 @@ export function abrir(
     nome,
     agente: preset.agente,
     comando: preset.comando,
-    pasta: pedido.pasta || funcao?.pasta || undefined,
+    // 1.9.16 (U12): sem `--pasta` nem pasta da função, o filho nasce na pasta de quem o abriu
+    pasta: pedido.pasta || funcao?.pasta || (criador?.tipo === 'terminal' ? criador.pasta : undefined) || undefined,
     funcao: funcao?.nome,
     ...(modelo !== undefined ? { modelo } : {}),
     ...(esforco !== undefined ? { esforco } : {}),

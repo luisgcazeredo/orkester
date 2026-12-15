@@ -119,12 +119,12 @@ aviso) chega sozinho no terminal dele, como uma mensagem que começa com \`[ork 
   da lista abre com aviso; esforço que o motor não tem é recusado (\`ultra\` só no Codex). Sem os dois, vale o da
   função, o do preset ou o padrão do motor. Para trocar depois, num cartão que você abriu e que está livre:
   \`ork modelo "Nome" sonnet --esforco high\` (o cartão reabre e a conversa continua; ocupado, recusa).
-- **Cartão do Claude em modo chat** (sem tela, a conversa em mensagens): o \`ork\` fala com ele igual: \`ork pedir\`, \`ork ver\`
+- **Cartão do Claude ou do Codex em modo chat** (sem tela, a conversa em mensagens): o \`ork\` fala com ele igual: \`ork pedir\`, \`ork ver\`
   (a transcrição em texto), \`ork esperar\` e \`ork entregar\` não mudam, e o \`ork quem\` marca \`· chat\`. Só \`ork teclas\` muda: \`esc\`
   interrompe a rodada (recusado com um pedido de permissão aberto), \`enter\` não tem efeito e o resto é recusado (não há tela); \`ork limpar\` é recusado nele. Pedido de
   permissão (Aceitar/Rejeitar) é só do usuário, na janela: aparece como \`pergunta\`, e nenhum \`ork\` responde. Para trocar um
   cartão que você abriu entre chat e terminal, com a mesma conversa: \`ork motor "Nome" chat|terminal\` (ocupado, a troca fica
-  armada para quando ele terminar; sem o motor, diz o atual). Só Claude tem chat; Codex e shell ficam em terminal.
+  armada para quando ele terminar; sem o motor, diz o atual). Claude e Codex têm chat; o shell não.
 - Conversa fora do quadro (só no Chat, sem lugar nem corda no quadro): \`ork abrir --fora\`. Quem está numa delas abre os filhos
   também fora, ligados a ele e em terminal. \`ork quadro\` lista essas conversas na seção "Fora do quadro"; mover, arrumar,
   anotar, banda e os outros verbos de quadro não valem para quem está fora (a resposta diz isso).

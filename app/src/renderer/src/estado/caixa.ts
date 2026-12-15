@@ -18,6 +18,7 @@ import { apagarAndar, criarAndar } from './andares'
 import { acharNo, agora, novoId } from './nos'
 import { andarAtual, definir, estado, mudarEspaco, mudarPlano, planoAtual, registrarHistorico } from './nucleo'
 import { fechadosPorAgente } from './terminais'
+import { religarDepoisDaTroca } from '../chat/usarChat'
 
 /** A primeira linha do prompt de uma função, para caber numa lista. */
 const primeiraLinha = (texto: string): string => texto.split(/\r?\n/)[0].slice(0, 80)
@@ -121,12 +122,17 @@ function atenderModelo(pedido: { alvo: string; modelo?: string; esforco?: string
  */
 export function trocarModeloDoCartao(pedido: { alvo: string; modelo?: string; esforco?: string; dono?: string }, plano: Plano | null | undefined): RespostaAoAgente {
   if (!plano) return { ok: false, erro: 'nenhum espaço aberto nesta janela' }
+  const antigo = plano.nos.find((n) => n.id === pedido.alvo)
+  const antes = antigo?.tipo === 'terminal' ? { agente: antigo.agente, motor: antigo.motor, comando: antigo.comando } : undefined
   const feito = mudarModelo(plano, { id: pedido.alvo, modelo: pedido.modelo, esforco: pedido.esforco, dono: pedido.dono, porAgente: pedido.dono !== undefined })
   if ('erro' in feito) return { ok: false, erro: feito.erro }
   if (plano === planoAtual()) mudarPlano(() => feito.plano, false)
   else mudarEspaco((e) => mudarPlanoDoEspaco(e, plano, () => feito.plano), false)
   // o `sincronizar` sai no mesmo instante, então o main já tem a espec nova quando o pedido de reabrir chega
-  window.ork.terminal.trocar(feito.id)
+  window.ork.terminal.trocar(feito.id, antes)
+  // Codex em chat só ajusta modelo/esforço: não há processo novo, o turno segue e o religar apagaria a fala parcial (o retrato não a guarda)
+  const noTrocado = feito.plano.nos.find((n) => n.id === feito.id)
+  if (!(noTrocado?.tipo === 'terminal' && noTrocado.agente === 'codex' && noTrocado.motor === 'chat')) religarDepoisDaTroca(feito.id)
   return { ok: true, texto: textoDaTroca(feito.plano.nos.find((n) => n.id === feito.id), feito.nome, pedido, feito.texto) }
 }
 
@@ -142,7 +148,10 @@ function textoDaTroca(no: No | undefined, nome: string, pedido: { modelo?: strin
   const ficou: string[] = []
   if (pedido.modelo === undefined) ficou.push(`o modelo ficou em ${modelo ?? TEXTO_PADRAO}`)
   if (pedido.esforco === undefined) ficou.push(`o esforço ficou em ${esforco ?? `${TEXTO_PADRAO} do motor`}`)
-  return `"${nome}" reaberto com ${rotulo}${ficou.length ? ` (${ficou.join('; ')})` : ''}; a conversa continua.`
+  const detalhe = ficou.length ? ` (${ficou.join('; ')})` : ''
+  // Codex em chat não reabre: o modelo e o esforço novos valem a partir da próxima mensagem
+  if (no.agente === 'codex' && no.motor === 'chat') return `"${nome}" com ${rotulo}${detalhe}; vale a partir da próxima mensagem, a conversa continua.`
+  return `"${nome}" reaberto com ${rotulo}${detalhe}; a conversa continua.`
 }
 
 /** Bandas pelo `ork`: listar as do andar à mostra (com quem está dentro) e criar uma em volta de cartões. */

@@ -1,0 +1,77 @@
+// Textos do uso da conta (1.9.16, frente B). PURO: a barra e o painel só desenham o que sai daqui.
+// Node executa as provas TypeScript direto e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo.
+import { USO_ALERTA, USO_CRITICO, type JanelaDeUso, type MotorDaConta, type UsoDaConta } from '../../../shared/usoDaConta.ts'
+
+export type TomDoUso = 'ok' | 'alerta' | 'critico'
+
+export const NOME_DA_CONTA: Record<MotorDaConta, string> = { claude: 'Claude', codex: 'Codex' }
+
+/** 80 % âmbar, 95 % vermelho. */
+export const tomDoUso = (usado: number): TomDoUso => (usado >= USO_CRITICO ? 'critico' : usado >= USO_ALERTA ? 'alerta' : 'ok')
+
+/** "4 %", "0,5 %", "100 %": inteiro quando é inteiro, senão uma casa com vírgula. Nunca "0 %" para o que não é zero. */
+export function porcento(usado: number): string {
+  if (!Number.isFinite(usado)) return '?'
+  const n = Math.min(100, Math.max(0, usado))
+  if (Number.isInteger(n)) return `${n} %`
+  const arredondado = Math.round(n * 10) / 10
+  if (arredondado === 0) return '<1 %'
+  return `${String(arredondado).replace('.', ',')} %`
+}
+
+/** "5 h", "Semana" ou "Semana · Fable" (o modelo com a inicial maiúscula). */
+export function rotuloDaJanela(j: Pick<JanelaDeUso, 'janela' | 'modelo'>): string {
+  if (j.janela === '5h') return '5 h'
+  return j.modelo ? `Semana · ${j.modelo.charAt(0).toUpperCase()}${j.modelo.slice(1)}` : 'Semana'
+}
+
+/** A janela mais cheia da conta (a que manda no selo), ou `undefined` sem dado. */
+export function janelaMaisCheia(u: UsoDaConta | undefined): JanelaDeUso | undefined {
+  if (!u || u.janelas.length === 0) return undefined
+  return u.janelas.reduce((a, b) => (b.usado > a.usado ? b : a))
+}
+
+/** "agora há pouco", "há 5 min", "há 2 h", "há 3 d". */
+export function haQuanto(em: number, agora: number): string {
+  const s = Math.max(0, Math.round((agora - em) / 1000))
+  if (s < 60) return 'agora há pouco'
+  const min = Math.floor(s / 60)
+  if (min < 60) return `há ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 48) return `há ${h} h`
+  return `há ${Math.floor(h / 24)} d`
+}
+
+/** "reseta em 2 h 10 min", "reseta em 3 d 4 h", "reseta em menos de 1 min"; sem hora conhecida, "". */
+export function resetaEm(reseta: number | undefined, agora: number): string {
+  if (reseta === undefined) return ''
+  const min = Math.ceil((reseta - agora) / 60_000)
+  if (min <= 0) return 'reseta agora'
+  if (min < 60) return `reseta em ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `reseta em ${h} h${min % 60 ? ` ${min % 60} min` : ''}`
+  const d = Math.floor(h / 24)
+  return `reseta em ${d} d${h % 24 ? ` ${h % 24} h` : ''}`
+}
+
+/** De onde veio o número, em palavras do Luís. */
+export function textoDaFonte(u: UsoDaConta): string {
+  if (u.fonte === 'sessao') return 'lido das conversas do Codex neste computador'
+  return u.motor === 'claude' ? 'enviado pelo Claude na última conversa em chat' : 'enviado pelo Codex na conversa em chat'
+}
+
+/** O que dizer de uma conta sem nenhum número. */
+export function textoSemDado(motor: MotorDaConta): string {
+  return motor === 'claude' ? 'Ainda não sei. O número chega depois da primeira conversa do Claude em chat.' : 'Ainda não sei. O número chega depois de uma conversa do Codex (em chat ou no terminal).'
+}
+
+/** O texto do selo e da dica: "Claude 4 % · Codex ?". */
+export function resumoDoSelo(estado: UsoDaConta[]): string {
+  return (['claude', 'codex'] as const)
+    .map((m) => {
+      const j = janelaMaisCheia(estado.find((u) => u.motor === m))
+      return `${NOME_DA_CONTA[m]} ${j ? porcento(j.usado) : 'não sei'}`
+    })
+    .join(' · ')
+}

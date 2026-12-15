@@ -200,9 +200,12 @@ export async function apagarEspaco(id: string): Promise<void> {
     await salvando
   }
   await window.ork.dados.apagarEspaco(id)
+  // um salvamento que já estava na fila quando o espaço sumiu falha ("aberto em outra janela"): o erro era do espaço apagado
+  // e, sem esta limpeza, ficava preso em `erroAoSalvar` e `abrirEspaco` recusava abrir qualquer espaço depois (sem espaço aberto, `salvarAgora` só olha esse erro)
+  if (estado.espaco?.id === id) await salvando
   const espacos = estado.espacos.filter((e) => e.id !== id)
   if (estado.espaco?.id === id) {
-    definir({ espaco: null, notas: {}, espacos, selecao: NADA, editando: null })
+    definir({ espaco: null, notas: {}, espacos, selecao: NADA, editando: null, erroAoSalvar: null })
     zerarHistorico()
     // o próximo livre (os abertos em outras janelas são delas)
     const livre = espacos.find((e) => !estado.emOutrasJanelas.includes(e.id))

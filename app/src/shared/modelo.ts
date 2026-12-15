@@ -22,6 +22,12 @@ export interface Funcao {
   modelo?: string
   /** Esforço de raciocínio. Vazio: o padrão do motor. */
   esforco?: Esforco
+  /**
+   * 1.9.16 (frente C): foto da função. Nome do arquivo PNG 128×128 em `~/.orkester/funcoes/fotos/` (`<idDaFuncao>-<8 hex>.png`; o
+   * sufixo muda a cada troca, sem cache velho). Servida por `ork-imagem://funcoes/<arquivo>`. Ausente = a sigla de hoje.
+   * Catálogo e partitura não levam a foto (só o nome).
+   */
+  foto?: string
 }
 
 /**

@@ -43,6 +43,8 @@ export function chaveDoTime(criadorId: string, nos: readonly NoParaAChave[]): { 
 
 export function caixaDaChave(e: { agente: AgenteDaNova; marcada: boolean; noTime?: { de: string; pede: boolean } }): CaixaDaChave {
   if (e.noTime) return { tipo: 'segue', texto: `Segue a chave de ${e.noTime.de} (${e.noTime.pede ? TEXTO_PEDE : TEXTO_SOZINHO})` }
+  // 1.9.16: o Codex tem chat, mas a chave ainda não foi medida nele: segue apagada, com o motivo certo
+  if (e.agente === 'codex') return { tipo: 'apagada', marcada: false, motivo: 'A chave ainda não vale para o Codex' }
   if (e.agente !== 'claude') return { tipo: 'apagada', marcada: false, motivo: 'Sem chat por enquanto: a chave vale só para conversa em chat' }
   return { tipo: 'marcavel', marcada: e.marcada }
 }
@@ -59,6 +61,34 @@ export function rotuloDoCard(e: { apagado: boolean; agente: AgenteDaNova; texto:
 
 /** "Haiku 5.5 · baixo": o modelo e o esforço, já em português, com um ponto no meio. Nada dito = vazio. */
 export const rotuloDaEscolha = (modelo?: string, esforco?: string): string => [modelo, esforco].filter(Boolean).join(' · ')
+
+// ---------- 1.9.16: o agente existe e abre em chat? ----------
+
+/** Quem tem chat: Claude e Codex (1.9.16). O terminal (shell) abre só no Quadro. */
+export const temChat = (agente: AgenteDaNova): boolean => agente === 'claude' || agente === 'codex'
+
+export const NOME_DO_AGENTE: Record<AgenteDaNova, string> = { claude: 'Claude', codex: 'Codex', shell: 'Terminal' }
+
+/** O que o principal disse (`chat.disponivel`): ainda lendo, pronto, ou fora do ar com o motivo. */
+export type DisponibilidadeDaNova = 'lendo' | { ok: true } | { ok: false; motivo: string }
+
+/**
+ * A frase que a Nova conversa mostra LOGO ao escolher um agente que não está instalado (e não depois de o usuário
+ * digitar tudo). Vazio = nada a dizer (pronto, ainda lendo ou sem resposta). O texto digitado fica no modal.
+ */
+export function avisoDeIndisponivel(agente: AgenteDaNova, d: DisponibilidadeDaNova | undefined): string {
+  if (!temChat(agente) || !d || d === 'lendo' || d.ok) return ''
+  return d.motivo.trim() || `O ${NOME_DO_AGENTE[agente]} não está disponível neste computador.`
+}
+
+/** "Começar conversa" acende: tem com quem falar, o agente não está fora do ar e a criação não está em curso. */
+export const podeComecar = (e: { temOpcao: boolean; criando: boolean; jaCriada: boolean; aviso: string }): boolean => e.temOpcao && !e.criando && !e.jaCriada && !e.aviso
+
+/** O agente de uma função: o do preset dela, ou o Claude (sem preset ou preset que sumiu). */
+export function agenteDaFuncao(f: { preset?: string }, presets: ReadonlyArray<{ id: string; agente: AgenteDaNova }>): AgenteDaNova {
+  const p = f.preset ? presets.find((x) => x.id === f.preset) : undefined
+  return p?.agente ?? 'claude'
+}
 
 // ---------- U8: pasta sem confiança ----------
 
@@ -122,6 +152,18 @@ export function passoDaConfianca(e: {
   if (!e.confiavel) return 'esperar'
   if (e.bloqueioNaTela && e.confiavelHaMs < TEMPO_DO_CHAT_ABRIR_MS) return 'esperar'
   return 'enviar'
+}
+
+/**
+ * 1.9.16 (D3, Codex): o Codex não tem "Confiar" que o Orkester leia (a confiança dele não é a do `~/.claude.json`), então a
+ * mensagem guardada NÃO espera confiança nem tenta enviar: volta para a caixa na hora em que o cartão sai do bloqueio ou vira
+ * terminal. Noutro espaço a janela não vê o cartão: espera, e passada a espera longa devolve (como o Claude).
+ */
+export function passoDoCodex(e: { noutroEspaco: boolean; cartao: 'chat' | 'fora-do-chat' | 'nenhum'; bloqueioNaTela: boolean | undefined; totalMs: number }): PassoDaConfianca {
+  if (e.noutroEspaco) return e.totalMs >= ESPERA_EM_OUTRO_ESPACO_MS ? 'rascunho' : 'esperar'
+  if (e.cartao === 'nenhum') return 'esquecer'
+  if (e.cartao === 'fora-do-chat' || e.bloqueioNaTela === false) return 'rascunho'
+  return 'esperar'
 }
 
 /**

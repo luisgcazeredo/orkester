@@ -65,7 +65,7 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 | `ork fechar <nome>` | fecha uma sessão que **você** abriu; o que ela abriu passa para você |
 | `ork passar <nome>` | passa o seu papel inteiro a um sucessor vivo: as sessões que você abriu, as árvores de código e a chave Pede aprovação, todas as suas cordas (não só as dos filhos), os recados parados na sua caixa e as entregas que você esperava (um `ork entregar` sem `--para` passa a chegar a ele). Vale mesmo sem filhos. Só dentro de um espaço: é recusado, antes de mudar qualquer coisa, se o sucessor está em outro espaço ou se você tem sessões abertas em outro espaço (feche-as antes com `ork fechar`). Um recado ou uma entrega endereçado a um cartão que não existe mais vai ao coordenador do espaço, com uma linha dizendo isso. É tudo ou nada — se algo falhar, nada muda e você não deve dar `ork sair` |
 | `ork sair` | fecha o próprio cartão; com `--com-as-minhas`, leva junto a árvore que você abriu |
-| `ork motor <nome> [chat|terminal] [--quando terminar|interromper]` | troca um cartão do Claude que **você** abriu entre chat (sem tela) e terminal, com a mesma conversa. Livre: troca já. Ocupado: fica armada e troca quando ele terminar; com `--quando interromper`, para a rodada e troca. Sem o motor, diz o atual. Nunca o seu próprio cartão. Quem não abriu o cartão não troca: só o usuário, pela janela ou pelo MCP |
+| `ork motor <nome> [chat|terminal] [--quando terminar|interromper]` | (1.9.16) troca um cartão de **Claude ou Codex** que **você** abriu (o shell não tem chat); o Codex vai para o chat em qualquer pasta; antes era só o Claude. Troca um cartão do Claude que **você** abriu entre chat (sem tela) e terminal, com a mesma conversa. Livre: troca já. Ocupado: fica armada e troca quando ele terminar; com `--quando interromper`, para a rodada e troca. Sem o motor, diz o atual. Nunca o seu próprio cartão. Quem não abriu o cartão não troca: só o usuário, pela janela ou pelo MCP |
 
 Opções do `ork abrir`:
 
@@ -88,6 +88,13 @@ Opções do `ork abrir`:
 `ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`. Um agente que roda na coluna Auto (veja a seção do Kanban) também aceita `ork entregar --duvida "pergunta"`, que leva a pergunta a você e deixa a tarefa onde está; fora do Auto é recusado.
 
 **Uma conversa fora do quadro (1.9.14).** `ork abrir --fora` abre uma conversa de Claude sem cartão e sem lugar no quadro: ela vive só na página Chat, e só o Claude tem chat. Quem está numa delas abre os filhos também fora, ligados a ela e em terminal. `ork quem` marca `· fora do quadro`, `ork quadro` lista em **Fora do quadro**, e os verbos de quadro (mover, arrumar, apagar, nome, ligar, anotar, banda, partitura, árvore) recusam e dizem isso. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` e `ork passar` funcionam como sempre.
+
+**Codex em chat (1.9.16).** `ork motor` aceita o Codex em chat (provado só em teste de unidade; o `ork pedir` chega a um Codex em chat). Um cartão de Codex em chat pede a mesma
+aprovação do Claude, com Aceitar e Recusar. Trocar modelo ou esforço (`ork modelo`) de um Codex em chat não reabre o
+processo: vale a partir da próxima mensagem. Pasta fora da lista de confiáveis do Codex: não bloqueia; o Codex roda ali e a nota aparece uma vez. Confiar vale só para o Claude.
+
+**Filho na pasta de quem o abriu (1.9.16).** Um agente aberto por outro cartão herda a pasta de quem o abriu. Se você passa
+`--pasta`, ou a função tem pasta, essas valem mais. Quem não tem pasta não passa herança.
 
 **Pedir aprovação antes (1.9.15).** Se a conversa que aprova (a raiz) tem a chave **Pede aprovação** ligada, estes verbos
 esperam a decisão do usuário: `ork abrir` (e `ork trocar`, `ork partitura usar`); `ork fechar` (e `ork sair

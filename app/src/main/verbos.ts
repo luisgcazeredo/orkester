@@ -182,8 +182,8 @@ export const VERBOS = [
   },
   {
     nome: 'motor', aliases: [], posicionais: [obrigatorio('cartão'), { nome: 'chat|terminal' }], opcoes: [texto('quando')],
-    descricao: 'troca um cartão do Claude entre chat e terminal, mantendo a conversa (sem o motor, diz qual é o atual)',
-    ajuda: '  ork motor <cartão> [chat|terminal] [--quando terminar]\n                                      troca um cartão do Claude que você abriu entre chat (sem tela) e terminal; a conversa é a mesma.\n                                      Livre: troca já; ocupado: fica armada e troca quando ele terminar. Sem o motor, diz o atual.\n                                      O cartão em chat responde a `ork pedir/ver/esperar/entregar` como o de terminal; `ork teclas`\n                                      só aceita esc (interrompe) e enter; permissão no chat é só do usuário (a janela)'
+    descricao: 'troca um cartão do Claude ou do Codex entre chat e terminal, mantendo a conversa (sem o motor, diz qual é o atual)',
+    ajuda: '  ork motor <cartão> [chat|terminal] [--quando terminar]\n                                      troca um cartão do Claude ou do Codex que você abriu entre chat (sem tela) e terminal; a conversa é a mesma.\n                                      Livre: troca já; ocupado: fica armada e troca quando ele terminar. Sem o motor, diz o atual.\n                                      O cartão em chat responde a `ork pedir/ver/esperar/entregar` como o de terminal; `ork teclas`\n                                      só aceita esc (interrompe) e enter; permissão no chat é só do usuário (a janela)'
   },
   { nome: 'funcoes', aliases: ['funcao'], posicionais: [], opcoes: [], descricao: 'lista as funções (papéis) que o usuário guardou', ajuda: '  ork funcoes                        lista as funções (papéis) guardadas, para usar em `ork abrir --funcao`' },
   {

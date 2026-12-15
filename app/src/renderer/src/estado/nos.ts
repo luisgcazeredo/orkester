@@ -73,11 +73,14 @@ export function adicionarNo(novo: NovoNo, x: number, y: number, opcoes: { noCent
         comando: novo.preset.comando,
         funcao: novo.funcao?.nome,
         pasta: novo.funcao?.pasta || undefined,
-        ...(novo.motor === 'chat' && novo.preset.agente === 'claude' ? { motor: 'chat' as const } : {}),
+        // 1.9.16: Claude e Codex nascem em chat (o shell não)
+        ...(novo.motor === 'chat' && (novo.preset.agente === 'claude' || novo.preset.agente === 'codex') ? { motor: 'chat' as const } : {}),
         ...(modelo !== undefined ? { modelo } : {}),
         ...(esforco !== undefined ? { esforco } : {}),
         // o prompt da função é entregue pelo processo principal, que sabe quando o agente ficou pronto
-        // o Claude aceita o id da conversa desde o começo: com ele, o cartão retoma a mesma conversa ao reabrir
+        // o Claude aceita o id da conversa desde o começo: com ele, o cartão retoma a mesma conversa ao reabrir. O Codex NÃO:
+        // o id da thread só nasce no servidor (`thread/start`); um id inventado aqui faria o `thread/resume` falhar. Ele chega
+        // no `iniciou` e o principal grava em `espec.sessao`
         sessao: novo.preset.agente === 'claude' ? novoId() : undefined
       }
       break

@@ -438,6 +438,17 @@ export class FilaDePermissoes {
     return fila.length
   }
 
+  /** O servidor resolveu o pedido por fora (turno acabou/interrompido): sai da fila SEM mandar nada, e a janela é avisada. */
+  remover(cartaoId: string, id: string): boolean {
+    const fila = this.filas.get(cartaoId)
+    const i = fila?.findIndex((p) => p.id === id) ?? -1
+    if (!fila || i < 0) return false
+    const [p] = fila.splice(i, 1)
+    if (fila.length === 0) this.filas.delete(cartaoId)
+    this.deps.emitir(cartaoId, { tipo: 'permissao-resolvida', id: p.id, usoId: p.usoId, aceita: false })
+    return true
+  }
+
   /** O cartão acabou: some a fila sem mandar nada (nada para negar num processo que não existe). */
   esquecer(cartaoId: string): void {
     this.filas.delete(cartaoId)

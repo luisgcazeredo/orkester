@@ -11,12 +11,12 @@ import { abrirMenu } from '../ui/MenuContexto'
 import { confirmar } from '../ui/Perguntas'
 
 import { enviarMensagem, interromper, mudarModoDoChat, rascunhos, tirarDaFila, type VistaDaConversa } from './usarChat'
-import { infoDoModo, MODOS_DO_CHAT } from './linhaDoTempo'
+import { infoDoModo, modosDoChat } from './linhaDoTempo'
 import { usarMenuComTeclado } from './menuTeclado'
 import { MenuDoModelo, MOTIVO_ESPERA, MOTIVO_SEM_ESTADO } from './MenuDoModelo'
 import { pedidoQueEspera, usarPedidosDeAprovacao } from './usarAprovacao'
 import { PedidosDeAprovacao } from './PedidoPreso'
-import { AVISO_DA_DEVOLUCAO, devolucao } from './devolucaoAoCampo'
+import { AVISO_DA_DEVOLUCAO, VALIDADE_DO_AVISO_MS, devolucao } from './devolucaoAoCampo'
 
 /** A confirmação de ligar "Sem perguntas": a barra e a Nova conversa passam pela mesma. */
 export async function confirmarSemPerguntas(): Promise<boolean> {
@@ -52,25 +52,32 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
   const situacao = vista.estado?.situacao ?? 'encerrado'
   const ocupado = situacao === 'trabalhando' || situacao === 'pergunta'
   const modo: ModoDePermissao = vista.estado?.modo ?? no.modoChat ?? MODO_INICIAL_DO_CHAT
-  const info = infoDoModo(modo)
+  const info = infoDoModo(modo, no.agente)
   const maxLinhas = pagina ? 10 : 6
   const espacoId = usarLoja((e) => e.espaco?.id)
   // M1 (r2): a 1ª mensagem da Nova conversa que voltou (o chat não abriu depois do Confiar): o texto entra no campo e um aviso diz
   // por quê; só o enviar (ou 15 s) o tira, digitar não
-  const [devolvida, setDevolvida] = useState(false)
+  // D12 (revisão): `devolucao` é a fonte única: guardo só a hora da devolução; esquecer/vencer avisam todas as caixas
+  const [devolvidaEm, setDevolvidaEm] = useState<number | null>(null)
+  const devolvida = devolvidaEm !== null
   useEffect(() => {
-    setDevolvida(devolucao.pegarPendente(no.id))
-    return devolucao.ouvir(no.id, (t) => {
+    setDevolvidaEm(devolucao.quando(no.id))
+    const desouvir = devolucao.ouvir(no.id, (t) => {
       setTexto(t)
-      setDevolvida(true)
+      setDevolvidaEm(devolucao.quando(no.id))
       campo.current?.focus()
     })
+    const desassinar = devolucao.assinar(no.id, () => setDevolvidaEm(devolucao.quando(no.id)))
+    return () => {
+      desouvir()
+      desassinar()
+    }
   }, [no.id])
   useEffect(() => {
-    if (!devolvida) return
-    const t = setTimeout(() => setDevolvida(false), 15_000)
+    if (devolvidaEm === null) return
+    const t = setTimeout(() => setDevolvidaEm(devolucao.quando(no.id)), Math.max(0, devolvidaEm + VALIDADE_DO_AVISO_MS - Date.now()) + 1)
     return () => clearTimeout(t)
-  }, [devolvida])
+  }, [devolvidaEm, no.id])
 
   useEffect(() => {
     rascunhos.set(no.id, texto)
@@ -93,7 +100,7 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
     const t = texto.trim()
     if (!t) return
     setTexto('')
-    setDevolvida(false)
+    devolucao.esquecer(no.id) // D12 (S1): enviou: o aviso acabou para as outras caixas dessa conversa também
     rascunhos.delete(no.id)
     aoEnviar()
     const r = paraTime ? await window.ork.time.escrever(paraTime.raiz, no.id, t).then((ok) => (ok ? ('enviada' as const) : ('falhou' as const)), () => 'falhou' as const) : await enviarMensagem(no.id, t)
@@ -167,8 +174,13 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
           data-sem-arrasto
           value={texto}
           placeholder={espera}
-          aria-label="Mensagem para o Claude"
+          aria-label={`Mensagem para o ${no.agente === 'codex' ? 'Codex' : 'Claude'}`}
           onChange={(e) => setTexto(e.target.value)}
+          // D12 (S2): um rascunho por conversa; a caixa que ganha foco relê o rascunho (a outra caixa pode ter escrito) em vez de apagá-lo com o texto velho
+          onFocus={() => {
+            const r = rascunhos.get(no.id) ?? ''
+            if (r !== texto) setTexto(r)
+          }}
           onKeyDown={(e) => {
             // Enter envia, Shift+Enter quebra a linha; Esc com ele trabalhando para a rodada
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -194,7 +206,7 @@ export function CaixaDoChat({ no, vista, pagina, ativo, aoEnviar, paraTime }: Pr
                 <div className="chat-menu-fundo" onClick={() => setMenuDoModo(false)} />
                 <div ref={menuModo.ref} onKeyDown={menuModo.aoTeclar} className="chat-menu-modo" data-teste="chat-menu-modo" role="menu">
                   <div className="chat-menu-titulo">Modo de permissão</div>
-                  {MODOS_DO_CHAT.map((m) => (
+                  {modosDoChat(no.agente).map((m) => (
                     <div key={m.modo}>
                       {m.perigo && <div className="chat-menu-sep" />}
                       <button role="menuitemradio" aria-checked={m.modo === modo} className={`chat-menu-item${m.perigo ? ' perigo' : ''}${m.modo === modo ? ' marcado' : ''}`} data-modo={m.modo} onClick={() => void escolherModo(m.modo)}>

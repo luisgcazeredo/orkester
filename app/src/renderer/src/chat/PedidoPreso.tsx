@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Users } from 'lucide-react'
 import type { PedidoSegurado } from '../../../shared/aprovacao'
 import { abrirKanban } from '../paginas/abrir'
@@ -7,6 +7,7 @@ import { enquadrarNo, lerEstado } from '../estado/loja'
 import '../estilos/chat-aprovacao.css'
 import { nomeDoModelo } from '../../../shared/modelos'
 import { usarTime } from './usarTime'
+import { textoDaFila } from './dadosDoTime'
 import { decidirPedido, detalheDoPedido, tituloDoPedidoDeFora, ondeEstaOCartao, oQueSePerde, pedirConversa, pedidosDaBarra, pedidosForaDoChat, tituloDoPedidoDeAprovacao, usarMarcaDeBarraNaPagina, usarPedidosDeAprovacao } from './usarAprovacao'
 import { irParaPagina } from '../casca/paginas'
 import type { Espaco } from '../../../shared/modelo'
@@ -17,6 +18,47 @@ export function verQuemPediu(espaco: Espaco | null | undefined, id: string): (()
   if (onde === 'quadro') return () => (enquadrarNo(id), void irParaPagina('quadro'))
   if (onde === 'chat') return () => (pedirConversa(id), void irParaPagina('chat'))
   return undefined
+}
+
+// ---------- 1.9.16 D5 (L5): o time que o painel da página Chat mostra agora ----------
+// A barra monta dentro da Conversa; quem sabe o time do painel é a PaginaChat. Ela publica os ids enquanto o painel está montado
+// (como a marca de barra na página) e a barra tira dos "de fora desta conversa" o pedido de quem é desse time: ele se decide na
+// linha do painel, e não aparece duas vezes.
+let chaveDoTimeDoPainel = ''
+const ouvintesDoTimeDoPainel = new Set<() => void>()
+
+/** A PaginaChat chama com os ids (a raiz e o time dela) enquanto o painel do time está montado; vazio = sem painel. */
+export function usarTimeDoPainelPublicado(ids: readonly string[]): void {
+  const chave = [...ids].sort().join('\n')
+  useEffect(() => {
+    if (!chave) return
+    chaveDoTimeDoPainel = chave
+    ouvintesDoTimeDoPainel.forEach((o) => o())
+    return () => {
+      if (chaveDoTimeDoPainel === chave) chaveDoTimeDoPainel = ''
+      ouvintesDoTimeDoPainel.forEach((o) => o())
+    }
+  }, [chave])
+}
+
+function usarIdsDoTimeDoPainel(): ReadonlySet<string> {
+  const chave = useSyncExternalStore(
+    (o) => (ouvintesDoTimeDoPainel.add(o), () => void ouvintesDoTimeDoPainel.delete(o)),
+    () => chaveDoTimeDoPainel
+  )
+  return useMemo(() => new Set(chave ? chave.split('\n') : []), [chave])
+}
+
+/** D4: o contador "1–2 de 3 ‹ ›" (o texto vem de `textoDaFila`, em dadosDoTime): ‹ apaga no começo e › no fim; a fila não gira. */
+export function ContadorDaFila({ inicio, aVista, total, aoAnterior, aoProximo, classe }: { inicio: number; aVista: number; total: number; aoAnterior(): void; aoProximo(): void; classe?: string }) {
+  const rotulo = aVista <= 1 ? `pedido ${inicio + 1} de ${total}` : `pedidos ${inicio + 1} e ${inicio + aVista} de ${total}`
+  return (
+    <div className={`aprov-aviso-contador${classe ? ` ${classe}` : ''}`} data-teste="aprov-aviso-mais" role="group" aria-label="Fila de pedidos">
+      <button type="button" data-teste="aprov-aviso-anterior" title="Pedido anterior" aria-label="Pedido anterior" disabled={inicio <= 0} onClick={aoAnterior}>‹</button>
+      <span data-teste="aprov-aviso-posicao" aria-live="polite" aria-label={rotulo}>{textoDaFila(inicio, aVista, total)}</span>
+      <button type="button" data-teste="aprov-aviso-proximo" title="Próximo pedido" aria-label="Próximo pedido" disabled={inicio + aVista >= total} onClick={aoProximo}>›</button>
+    </div>
+  )
 }
 
 /**
@@ -31,17 +73,28 @@ export function PedidosDeAprovacao({ raiz, espacoId, foraDoChat = false }: { rai
   // o time é lido na hora (sem assinar o espaço: a barra não redesenha a cada quadro de um arrasto); sem pedido, nada a ler
   const espaco = todos.length ? lerEstado().espaco : null
   const daRaiz = espaco ? pedidosDaBarra(todos, espaco, raiz) : []
-  const deFora = espaco && foraDoChat ? pedidosForaDoChat(todos, espaco) : []
+  // L5: o pedido de quem é do time do painel à vista decide-se na linha do painel; "de fora desta conversa" é só o de outro time
+  const doPainel = usarIdsDoTimeDoPainel()
+  const deFora = espaco && foraDoChat ? pedidosForaDoChat(todos, espaco).filter((p) => !doPainel.has(p.raiz)) : []
+  // L6: um pedido de fora por vez, com o contador "1 de 3 ‹ ›" (a fila não gira)
+  const [inicio, pôrInicio] = useState(0)
+  const cabeca = deFora[0]?.id
+  const [cabecaVista, pôrCabeca] = useState(cabeca)
+  if (cabecaVista !== cabeca) {
+    pôrCabeca(cabeca)
+    pôrInicio(0)
+  }
+  const i = Math.min(Math.max(cabecaVista !== cabeca ? 0 : inicio, 0), Math.max(0, deFora.length - 1))
   if (!daRaiz.length && !deFora.length) return null
   return (
     <>
-      {deFora.length > 0 && <CartaoDoPedido key={deFora[0].id} pedido={deFora[0]} mais={deFora.length - 1} compacto deFora aoVer={verQuemPediu(espaco, deFora[0].deId)} />}
+      {deFora.length > 0 && <CartaoDoPedido key={deFora[i].id} pedido={deFora[i]} mais={deFora.length - 1} inicioDaFila={i} totalDaFila={deFora.length} aoAndarFila={(d) => pôrInicio(Math.min(Math.max(i + d, 0), deFora.length - 1))} compacto deFora aoVer={verQuemPediu(espaco, deFora[i].deId)} />}
       {daRaiz.length > 0 && <CartaoDoPedido key={daRaiz[0].id} pedido={daRaiz[0]} mais={daRaiz.length - 1} />}
     </>
   )
 }
 
-export function CartaoDoPedido({ pedido, mais, compacto, deFora, aoVer }: { pedido: PedidoSegurado; mais: number; /** M2a: o pedido é de um agente de FORA desta conversa (um cartão no Quadro): o título e a nota dizem isso */ deFora?: boolean; /** o aviso da janela (fora do chat): sem nota nem "sem perguntar" */ compacto?: boolean; /** U3: "Ver ›" leva ao cartão que pediu */ aoVer?: () => void }) {
+export function CartaoDoPedido({ pedido, mais, compacto, deFora, aoVer, inicioDaFila = 0, totalDaFila = 0, aoAndarFila }: { pedido: PedidoSegurado; mais: number; /** L6: a posição na fila de pedidos de fora (a barra da página mostra um por vez): com 2 ou mais, entra o contador no lugar do "mais N esperando" */ inicioDaFila?: number; totalDaFila?: number; aoAndarFila?(passo: -1 | 1): void; /** M2a: o pedido é de um agente de FORA desta conversa (um cartão no Quadro): o título e a nota dizem isso */ deFora?: boolean; /** o aviso da janela (fora do chat): sem nota nem "sem perguntar" */ compacto?: boolean; /** U3: "Ver ›" leva ao cartão que pediu */ aoVer?: () => void }) {
   const [comNota, setComNota] = useState(false)
   const [nota, setNota] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -96,7 +149,8 @@ export function CartaoDoPedido({ pedido, mais, compacto, deFora, aoVer }: { pedi
       <header className="chat-preso-titulo">
         <Users size={14} className="aprov-ico" aria-hidden />
         <span data-teste="aprov-titulo">{titulo}</span>
-        <span className="aprov-nota-topo">{deFora ? `de fora desta conversa${mais > 0 ? ` · mais ${mais} esperando` : ''}` : mais > 0 ? `mais ${mais} esperando` : 'você pediu aprovação antes'}</span>
+        <span className="aprov-nota-topo">{deFora ? 'de fora desta conversa' : mais > 0 ? `mais ${mais} esperando` : 'você pediu aprovação antes'}</span>
+        {deFora && totalDaFila > 1 && aoAndarFila && <ContadorDaFila classe="na-barra" inicio={inicioDaFila} aVista={1} total={totalDaFila} aoAnterior={() => aoAndarFila(-1)} aoProximo={() => aoAndarFila(1)} />}
       </header>
       {(linha.destaque || linha.partes.length > 0 || tarefa) && (
         <div className="aprov-linha" data-teste="aprov-detalhe">

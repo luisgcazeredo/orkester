@@ -82,7 +82,7 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
   const corpo = useRef<HTMLDivElement>(null)
   const montado = usarMontado(corpo)
   const ativo = selecionado === 'sozinho'
-  const emChat = no.agente === 'claude' && no.motor === 'chat'
+  const emChat = (no.agente === 'claude' || no.agente === 'codex') && no.motor === 'chat'
   const espacoId = usarLoja((e) => e.espaco?.id)
   const aviso = usarLoja((e) => e.avisosDoPrimeiroPedido[chaveDoAviso(e.espaco?.id, no.id)])
   const caixa = usarCaixa(no.id)
@@ -155,7 +155,7 @@ export const PecaTerminal = memo(function PecaTerminal({ no, selecionado, pastaD
             <TriangleAlert size={10} /> misturou
           </button>
         )}
-        {no.agente !== 'shell' && (no.agente === 'claude' && no.motor === 'chat' ? <SelosDoChat no={no} /> : <SeletorDeMotor no={no} vista={null} />)}
+        {no.agente !== 'shell' && (emChat ? <SelosDoChat no={no} /> : <SeletorDeMotor no={no} vista={null} />)}
         {caixa && caixa.fila > 0 && (
           <button
             className={`terminal-selo terminal-selo-caixa ${caixa.motivo === 'rascunho' ? 'terminal-selo-aviso' : ''}`}

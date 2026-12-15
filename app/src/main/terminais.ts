@@ -1,16 +1,18 @@
 import { app, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { chatDepoisDaTroca } from './trocaDoChat.puro'
+import { eventoDeTurno, idSemRollout } from './sessaoDoCodex.puro'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import * as pty from 'node-pty'
 import { Terminal as Espelho } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { CANAIS, CANAIS_CHAT, type EspecTerminal, type RetratoTerminal, type SaidaDoTerminal, PASTA_SUMIDA } from '../shared/api'
-import { argumentosDoChat, comModoDePermissao, modoDoCartao, modoValido, motorDoCartao, motorValido, transcricao, type EstadoDoChat, type EventoDoChat, type ModoDePermissao, type MotorDoCartao, type ProcessoDoCartao, type QuandoTrocar, type ResultadoDaTroca, type ItemDoRetrato, type RetratoDoChat } from '../shared/chat'
-import { aplicarModelo, esforcoValido, modeloValido } from '../shared/modelos'
+import { antesDoPedido, trocaSoAjustaModelo, trocaSoGravaEspec } from './trocaDoCartao.puro'
+import { argumentosDoChat, comModoDePermissao, ehMotorDeConversa, modoDoCartao, modoValido, motorDoCartao, motorValido, transcricao, type DisponibilidadeDoChat, type EstadoDoChat, type EventoDoChat, type ModoDePermissao, type MotorDoCartao, type ProcessoDoCartao, type QuandoTrocar, type ResultadoDaTroca, type ItemDoRetrato, type MotorDeConversa, type RetratoDoChat } from '../shared/chat'
+import { aplicarModelo, esforcoValido, modeloEfetivo, modeloValido } from '../shared/modelos'
 import { sessaoQueFica } from '../shared/quadro/trocar'
 import { ambienteDoComando } from './instalarOrk'
 import { ofertaDeAtualizacao, resolverOferta } from './codex-regras'
@@ -25,6 +27,9 @@ import { planosComTerminais } from '../shared/planos'
 import { criarHistorico, esquecerLeituraDoClaude, historicoCompletoAsync } from './historicoDoChat'
 import { ate, fecharChat, fecharTerminal, MOTIVO_RASCUNHO, vigiarTroca } from './trocaDeMotor'
 import { MotorDoChat } from './motorChat'
+import { MotorDoCodex } from './motorCodex'
+import { confiancaDoCodex, NOTA_PASTA_FORA_DA_LISTA_DO_CODEX, programaDoCodex, type ProgramaDoCodex } from './codexLocal'
+import { anotarUso } from './usoDaConta'
 import { criarPermissoesDoChat } from './permissoesDoChatLigacao'
 import { definirTrocadorDeMotor, registrarChat, tirarChat, type PonteDoChat } from './chatDoCartao'
 import { programaNoPath } from './andaresGit'
@@ -60,7 +65,7 @@ export interface Sessao {
   id: string
   espacoId: string
   espec: EspecTerminal
-  /** O pty do terminal ou o `MotorDoChat` (1.9.13): só o que as duas pontas têm em comum. */
+  /** O pty do terminal ou o motor do chat (`MotorDoChat` do Claude, `MotorDoCodex` desde a 1.9.16): só o que as pontas têm em comum. */
   processo: ProcessoDoCartao | null
   espelho: Espelho
   serializar: SerializeAddon
@@ -93,6 +98,8 @@ export interface Sessao {
   puloDaAtualizacao?: Promise<void>
   /** 1.9.14: conversa só no Chat guardada: sem processo até o usuário escrever (ver `conversaDormente.ts`); aparece como livre. */
   dormente?: boolean
+  /** 1.9.16: comando com que o Codex em chat vivo foi aberto (a espec nova chega antes da troca; ver `trocaDoCartao.puro.ts`). */
+  comandoAberto?: string
   /** 1.9.13: o que o chat do cartão guarda entre um processo e outro (a conversa na tela, a janela ligada, a troca armada). */
   chat?: DadosDoChat
 }
@@ -108,6 +115,10 @@ interface DadosDoChat {
   /** Conferindo a confiança da pasta antes de abrir o processo do chat. */
   abrindo?: boolean
   bloqueio?: EstadoDoChat['bloqueio']
+  /** Codex: o id da thread nova, guardado só depois do 1º turno (antes dele a thread não tem rollout e o resume falharia; N4). */
+  sessaoPendente?: string
+  /** Codex: o id que ESTE app promoveu a `espec.sessao` no 1º turno do chat (só esse pode ser esquecido se o resume não achar o rollout). */
+  sessaoDoChat?: string
 }
 /** O cache de exibição das conversas (`<dados>/chats/<cartão>.jsonl`, frente E). */
 const historico = criarHistorico(join(PASTA_DADOS, 'chats'))
@@ -305,17 +316,21 @@ const permissoes = criarPermissoesDoChat({
   falar: (id, texto) => {
     void motorDe(sessoes.get(id))?.enviar(texto)
   },
+  // Codex: `null` (1.9.16). Esta pasta alimenta o diff e a confiança do CLAUDE (`~/.claude.json`); para o Codex a confiança é outra
+  // (`config.toml`, só leitura) e "Confiar nesta pasta" nunca pode gravar no arquivo do Claude por um cartão Codex.
   pastaDoCartao: (id) => {
     const s = sessoes.get(id)
-    return s ? pastaValida(s.espec.pasta) : null
+    return s && s.espec.agente !== 'codex' ? pastaValida(s.espec.pasta) : null
   },
   // só a janela dona do espaço do cartão responde permissão e confia na pasta (revisão B+C, médio 7)
   donaDoCartao: (evento, id) => !!daJanelaDona(evento as IpcMainEvent, id)
 })
 
-const motorDe = (s: Sessao | undefined): MotorDoChat | null => (s?.processo instanceof MotorDoChat ? s.processo : null)
+/** O motor de conversa do cartão (Claude ou Codex): o que tem a superfície do chat, não o pty. */
+const motorDe = (s: Sessao | undefined): MotorDeConversa | null => (ehMotorDeConversa(s?.processo) ? (s!.processo as MotorDeConversa) : null)
+const nomeDoAgente = (s: Pick<Sessao, 'espec'>): string => (s.espec.agente === 'codex' ? 'Codex' : 'Claude')
 const dadosDoChat = (s: Sessao): DadosDoChat => (s.chat ??= { vistas: new Set() })
-const pontes = new WeakMap<MotorDoChat, PonteDoChat>()
+const pontes = new WeakMap<MotorDeConversa, PonteDoChat>()
 
 /** O estado do chat: o do motor (se há processo) com a troca armada e o bloqueio que o cartão guarda. */
 function estadoDoChat(s: Sessao): EstadoDoChat {
@@ -346,13 +361,15 @@ function publicarDoChat(s: Sessao, evento: EventoDoChat): void {
   // um pedido rejeitado já saiu como "rejeitado"; o resultado de erro que o Claude devolve junto não vira "falhou" de novo
   const rej = (rejeitadosDoChat.get(s) ?? rejeitadosDoChat.set(s, new Set()).get(s))!
   if (ev.tipo === 'permissao-resolvida' && !ev.aceita) rej.add(ev.usoId)
-  const linha = ev.tipo === 'resultado' && rej.delete(ev.id) ? null : transcricao(ev)
+  const linha0 = ev.tipo === 'resultado' && rej.delete(ev.id) ? null : transcricao(ev)
+  // a transcrição é do contrato (`shared/chat.ts`) e chama toda fala de "Claude": no Codex o espelho (o que `ork ver` lê) diz Codex
+  const linha = linha0 && s.espec.agente === 'codex' ? linha0.replace(/^● Claude:/, '● Codex:') : linha0
   if (linha) s.espelho.write(`${linha.replace(/\n/g, '\r\n')}\r\n`)
   s.ultimaSaida = Date.now()
   for (const v of d.vistas) if (!v.isDestroyed()) v.send(CANAIS_CHAT.evento, s.id, ev)
 }
 
-function receberDoChat(s: Sessao, motor: MotorDoChat, ev: EventoDoChat): void {
+function receberDoChat(s: Sessao, motor: MotorDeConversa, ev: EventoDoChat): void {
   if (s.processo !== motor) return // evento de um processo que já foi trocado
   let saida = ev
   if (ev.tipo === 'permissao') {
@@ -363,13 +380,23 @@ function receberDoChat(s: Sessao, motor: MotorDoChat, ev: EventoDoChat): void {
       // sem o diff a tela mostra o pedido cru; nunca perde o pedido
     }
   }
-  if (ev.tipo === 'iniciou' && ev.sessao && !s.espec.sessao) anotarSessao(s, ev.sessao)
+  if (ev.tipo === 'iniciou' && ev.sessao && !s.espec.sessao) {
+    if (s.espec.agente === 'codex') dadosDoChat(s).sessaoPendente = ev.sessao
+    else anotarSessao(s, ev.sessao)
+  } else if (s.espec.agente === 'codex' && !s.espec.sessao && eventoDeTurno(ev.tipo)) {
+    const pendente = dadosDoChat(s).sessaoPendente
+    if (pendente) {
+      dadosDoChat(s).sessaoPendente = undefined
+      dadosDoChat(s).sessaoDoChat = pendente
+      anotarSessao(s, pendente)
+    }
+  }
   // a rodada acabou com pedido ainda aberto: não há mais a quem responder
   if (ev.tipo === 'fim' && permissoes.fila.pendentes(s.id).length) permissoes.fila.negarTodos(s.id, 'interrompeu')
   publicarDoChat(s, saida)
 }
 
-function sairDoChat(s: Sessao, motor: MotorDoChat, codigo: number | null, erro: string, visto: boolean): void {
+function sairDoChat(s: Sessao, motor: MotorDeConversa, codigo: number | null, erro: string, visto: boolean): void {
   if (s.processo !== motor) return
   const d = dadosDoChat(s)
   permissoes.fila.negarTodos(s.id, d.trocando ? 'troca' : 'fechou')
@@ -379,12 +406,20 @@ function sairDoChat(s: Sessao, motor: MotorDoChat, codigo: number | null, erro: 
   s.cracha = ''
   const ponte = pontes.get(motor)
   if (ponte) tirarChat(s.id, ponte)
+  // N4: o id guardado de uma conversa sem nenhuma mensagem nunca teve rollout: esquece o id e abre uma thread nova (nada se perde)
+  if (!d.trocando && idSemRollout({ agente: s.espec.agente, sessao: s.espec.sessao, nasceuNoChat: !!s.espec.sessao && d.sessaoDoChat === s.espec.sessao, erro, temMensagem: historico.ler(s.id).some((i) => i.evento.tipo === 'usuario') })) {
+    esquecerSessao(s)
+    setTimeout(() => {
+      if (sessoes.get(s.id) === s && !s.processo) iniciarChat(s)
+    }, 0)
+    return
+  }
   if (!d.trocando) {
     if (!visto && erro) {
       d.bloqueio = 'sem-suporte'
       const ultima = erro.split(/\r?\n/).filter(Boolean).pop() ?? ''
-      publicarDoChat(s, { tipo: 'aviso', texto: `O Claude não abriu no modo chat (código ${codigo ?? '?'}): ${ultima.slice(0, 200)}. Abra em terminal.`, grave: true })
-    } else if (codigo !== 0) publicarDoChat(s, { tipo: 'aviso', texto: `O Claude saiu (código ${codigo ?? '?'}).`, grave: true })
+      publicarDoChat(s, { tipo: 'aviso', texto: `O ${nomeDoAgente(s)} não abriu no modo chat (código ${codigo ?? '?'}): ${ultima.slice(0, 200)}. Abra em terminal.`, grave: true })
+    } else if (codigo !== 0) publicarDoChat(s, { tipo: 'aviso', texto: `O ${nomeDoAgente(s)} saiu (código ${codigo ?? '?'}).`, grave: true })
   }
   publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
   if (!d.trocando) avisarVistas(s, CANAIS.saida, s.saiu)
@@ -417,6 +452,13 @@ function pararChat(s: Sessao, bloqueio: NonNullable<EstadoDoChat['bloqueio']>, t
   s.cracha = ''
   s.saiu = 1
   d.bloqueio = bloqueio
+  // P4: o aviso do bloqueio anterior (mesmo motivo, outra pasta ou outra tentativa) sai do histórico: não empilha caixas vermelhas repetidas
+  const itens = historico.ler(s.id)
+  const ultimo = itens.at(-1)
+  const chave = texto.split(' (')[0]
+  if (ultimo?.evento.tipo === 'aviso' && ultimo.evento.texto.startsWith(chave)) {
+    historico.tirarUltimo(s.id)
+  }
   publicarDoChat(s, { tipo: 'aviso', texto, grave: true })
   publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
   avisarVistas(s, CANAIS.saida, s.saiu)
@@ -439,6 +481,8 @@ function iniciarChat(s: Sessao): void {
   const d = dadosDoChat(s)
   if (d.abrindo) return
   d.bloqueio = undefined
+  d.sessaoPendente = undefined
+  if (s.espec.agente === 'codex') return iniciarChatDoCodex(s)
   const parar = (bloqueio: NonNullable<EstadoDoChat['bloqueio']>, texto: string): void => pararChat(s, bloqueio, texto)
   const programa = programaDoChat()
   if ('erro' in programa) return parar(programa.bloqueio, programa.erro)
@@ -486,12 +530,18 @@ function abrirChat(s: Sessao, programa: Extract<ProgramaDoChat, { arquivo: strin
       modo,
       pendentes: () => permissoes.fila.pendentes(s.id),
       aoEvento: (ev) => receberDoChat(s, motor, ev),
-      aoSair: (codigo, erro, visto) => sairDoChat(s, motor, codigo, erro, visto)
+      aoSair: (codigo, erro, visto) => sairDoChat(s, motor, codigo, erro, visto),
+      aoUso: anotarUso
     })
   } catch (e) {
     s.cracha = ''
     return parar('sem-suporte', `Não consegui abrir o Claude em modo chat: ${e instanceof Error ? e.message : String(e)}`)
   }
+  ligarMotorDeChat(s, motor)
+}
+
+/** O motor nasceu (Claude ou Codex): vira o processo do cartão e a ponte da caixa/`ork`/MCP. */
+function ligarMotorDeChat(s: Sessao, motor: MotorDeConversa): void {
   s.processo = motor
   s.saiu = null
   s.usuario = entradaVazia()
@@ -512,6 +562,125 @@ function abrirChat(s: Sessao, programa: Extract<ProgramaDoChat, { arquivo: strin
   pontes.set(motor, ponte)
   registrarChat(s.id, ponte)
   publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+}
+
+// ---------- Codex em chat (1.9.16): `codex app-server` por cartão ----------
+
+/** No autoteste, `ORK_CODEX_CONFIG_FALSO` aponta para um config.toml de mentira: a confiança roda de verdade, sem ler o do usuário. */
+const configDoCodexFalsa = (): string | undefined => (AUTOTESTE ? process.env.ORK_CODEX_CONFIG_FALSO || undefined : undefined)
+
+const ehArquivoLocal = (caminho: string): boolean => {
+  try {
+    return existsSync(caminho) && statSync(caminho).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** Qual programa abre o `app-server` do Codex nesta máquina (ou o de mentira do autoteste). Regra 9 do A0. */
+function programaDoCodexDaMaquina(): ProgramaDoCodex {
+  const falso = AUTOTESTE ? process.env.ORK_CODEX_FALSO : undefined
+  return programaDoCodex({
+    env: process.env,
+    plataforma: process.platform,
+    arquitetura: process.arch,
+    ehArquivo: ehArquivoLocal,
+    realpath: (c) => {
+      try {
+        return realpathSync(c)
+      } catch {
+        return null
+      }
+    },
+    ...(falso && ehArquivoLocal(falso) ? { falso } : {}),
+    node: process.execPath
+  })
+}
+
+/** O `config.toml` do Codex, SÓ para ler a confiança das pastas. Nunca é gravado. */
+function lerConfigDoCodex(): string | null {
+  try {
+    return readFileSync(configDoCodexFalsa() ?? join(pastaCodex(), 'config.toml'), 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** `chat:disponivel`: o programa do chat do agente existe aqui? Não abre processo de conversa. */
+function disponibilidadeDoChat(agente: unknown): DisponibilidadeDoChat {
+  if (agente === 'codex') {
+    const p = programaDoCodexDaMaquina()
+    return 'erro' in p ? { ok: false, bloqueio: 'sem-codex', motivo: p.erro } : { ok: true }
+  }
+  const p = programaDoChat()
+  return 'erro' in p ? { ok: false, bloqueio: 'sem-claude', motivo: p.erro } : { ok: true }
+}
+
+function iniciarChatDoCodex(s: Sessao): void {
+  const d = dadosDoChat(s)
+  const parar = (bloqueio: NonNullable<EstadoDoChat['bloqueio']>, texto: string): void => pararChat(s, bloqueio, texto)
+  const programa = programaDoCodexDaMaquina()
+  if ('erro' in programa) return parar(programa.bloqueio, programa.erro)
+  // no autoteste não abre Codex de verdade (gastaria a conta), a não ser o de mentira ou a checagem ORK_AGENTES_DE_VERDADE
+  if (AUTOTESTE && !programa.falso && !(process.env.ORK_AGENTES_DE_VERDADE && s.espec.criadoPor)) return parar('sem-codex', 'Autoteste: o Codex de verdade não abre aqui.')
+  const pasta = pastaValida(s.espec.pasta)
+  // C5 (medido): o app-server NÃO confere a confiança da pasta e roda mesmo assim. A porta é nossa (regra 8). O codex de mentira não depende dela.
+  if (programa.falso && !configDoCodexFalsa()) return abrirChatDoCodex(s, programa, pasta)
+  d.abrindo = true
+  void confiancaDoCodex({ plataforma: process.platform, configToml: lerConfigDoCodex, raizDoRepositorio }, pasta).then(
+    (c) => {
+      if (sessoes.get(s.id) !== s || s.processo || motorDoCartao(s.espec) !== 'chat') {
+        d.abrindo = false
+        return
+      }
+      // D5 (opção A): a confiança só alimenta uma nota; o chat abre de qualquer jeito (o app-server do Codex roda em pasta fora da lista)
+      abrirChatDoCodex(s, programa, pasta)
+      if (!c.confiavel && !historico.ler(s.id).some((i) => i.evento.tipo === 'aviso' && i.evento.texto === NOTA_PASTA_FORA_DA_LISTA_DO_CODEX)) {
+        publicarDoChat(s, { tipo: 'aviso', texto: NOTA_PASTA_FORA_DA_LISTA_DO_CODEX })
+      }
+    },
+    () => abrirChatDoCodex(s, programa, pasta) // não deu para conferir: abre sem nota
+  )
+}
+
+function abrirChatDoCodex(s: Sessao, programa: Extract<ProgramaDoCodex, { arquivo: string }>, pasta: string): void {
+  const d = dadosDoChat(s)
+  d.abrindo = false
+  s.comandoAberto = s.espec.comando
+  // thread já conhecida → `thread/resume` (com o modelo do cartão); sem ela, thread nova e o id volta no `iniciou` (vira `espec.sessao`)
+  const sessao = s.espec.sessao && ID_VALIDO.test(s.espec.sessao) ? s.espec.sessao : undefined
+  // flags de permissão escritas no COMANDO do Codex não valem no chat: vale o modo do cartão (o que a tela mostra é o que roda)
+  const modo = modoDoCartao(s.espec)
+  // modelo e esforço são lidos a CADA turno do cartão de agora: trocar no menu vale na mensagem seguinte, sem reabrir (regra 5)
+  const escolha = (): { modelo?: string; esforco?: string } => modeloEfetivo('codex', s.espec.comando, s.espec.modelo, s.espec.esforco as never)
+  s.cracha = randomBytes(24).toString('hex')
+  s.geracao = ++geracoes
+  fechamentos.nasceu(s.id)
+  let motor!: MotorDoCodex
+  try {
+    motor = new MotorDoCodex({
+      programa: programa.arquivo,
+      argumentos: programa.prefixo,
+      cwd: pasta,
+      env: { ...ambiente(s), ...(programa.falso ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
+      modo,
+      sessao,
+      modelo: () => escolha().modelo,
+      esforco: () => escolha().esforco,
+      versaoDoApp: app.getVersion(),
+      pendentes: () => permissoes.fila.pendentes(s.id),
+      aoEvento: (ev) => receberDoChat(s, motor, ev),
+      aoSair: (codigo, erro, visto) => sairDoChat(s, motor, codigo, erro, visto),
+      aoUso: anotarUso,
+      aoResolverPedido: (id) => {
+        if (s.processo === motor) void permissoes.fila.remover(s.id, id)
+      }
+    })
+  } catch (e) {
+    s.cracha = ''
+    return pararChat(s, 'sem-suporte', `Não consegui abrir o Codex em modo chat: ${e instanceof Error ? e.message : String(e)}`)
+  }
+  ligarMotorDeChat(s, motor)
 }
 
 /** `interrupt` e, junto, a negativa dos pedidos abertos (o agente espera por eles). */
@@ -571,7 +740,8 @@ function avisarFalhaDaTroca(s: Sessao, motivo: string): void {
  * tempo bifurcam a conversa em silêncio (E0.3): por isso só abre o novo depois que o antigo morreu.
  */
 /** O claude de mentira do autoteste não depende da confiança do `~/.claude.json`. */
-const AUTOTESTE_FALSO = (): boolean => AUTOTESTE && !!process.env.ORK_CLAUDE_FALSO && !jsonFalso()
+const AUTOTESTE_FALSO = (agente: string = 'claude'): boolean =>
+  agente === 'codex' ? AUTOTESTE && !!process.env.ORK_CODEX_FALSO && !configDoCodexFalsa() : AUTOTESTE && !!process.env.ORK_CLAUDE_FALSO && !jsonFalso()
 
 /** O chat está abrindo (conferindo a confiança) ou no meio de uma troca: ainda não há processo, mas o cartão não terminou. */
 export function chatAbrindo(s: Sessao): boolean {
@@ -580,14 +750,23 @@ export function chatAbrindo(s: Sessao): boolean {
 
 /** Terminal → chat em pasta sem confiança: o chat não abre. `null` = pode seguir. */
 async function bloqueioDeConfianca(s: Sessao): Promise<Extract<ResultadoDaTroca, { ok: false }> | null> {
-  if (AUTOTESTE_FALSO()) return null
+  const codex = s.espec.agente === 'codex'
+  if (codex) return null // D5: o Codex em chat não bloqueia por confiança da pasta
+  if (AUTOTESTE_FALSO(s.espec.agente)) return null
   let confiavel = false
   try {
-    confiavel = (await confiancaDoCartao(depsDaConfianca, s.id)).confiavel
+    confiavel = codex
+      ? (await confiancaDoCodex({ plataforma: process.platform, configToml: lerConfigDoCodex, raizDoRepositorio }, pastaValida(s.espec.pasta))).confiavel
+      : (await confiancaDoCartao(depsDaConfianca, s.id)).confiavel
   } catch {
     confiavel = false
   }
-  return confiavel ? null : { ok: false, motivo: 'o Claude ainda não confia nesta pasta; o usuário confia pelo cartão ou o cartão fica em terminal', bloqueio: 'sem-confianca' }
+  if (confiavel) return null
+  return {
+    ok: false,
+    motivo: codex ? 'o Codex ainda não confia nesta pasta; abra em terminal, o Codex pergunta lá' : 'o Claude ainda não confia nesta pasta; o usuário confia pelo cartão ou o cartão fica em terminal',
+    bloqueio: 'sem-confianca'
+  }
 }
 
 async function executarTroca(s: Sessao, alvo: MotorDoCartao): Promise<ResultadoDaTroca> {
@@ -661,14 +840,14 @@ async function executarTroca(s: Sessao, alvo: MotorDoCartao): Promise<ResultadoD
 }
 
 /**
- * Chat ⇄ Terminal (só Claude). `agora` só com o agente livre; `terminar` arma a troca para o próximo "livre";
+ * Chat ⇄ Terminal (Claude e, desde a 1.9.16, Codex). `agora` só com o agente livre; `terminar` arma a troca para o próximo "livre";
  * `interromper` para a rodada (chat: `interrupt`; terminal: Esc) e troca. O que já foi gravado fica; a permissão
  * pendente vira "negada: troca de modo".
  */
 export async function trocarMotor(id: string, alvo: MotorDoCartao, quando: QuandoTrocar): Promise<ResultadoDaTroca> {
   const s = sessoes.get(id)
   if (!s || s.fim) return { ok: false, motivo: 'cartão não encontrado' }
-  if (s.espec.agente !== 'claude') return { ok: false, motivo: 'só o Claude abre em chat por enquanto' }
+  if (s.espec.agente !== 'claude' && s.espec.agente !== 'codex') return { ok: false, motivo: 'só Claude e Codex abrem em chat' }
   if (!motorValido(alvo) || !['agora', 'terminar', 'interromper'].includes(quando)) return { ok: false, motivo: 'pedido inválido' }
   const d = dadosDoChat(s)
   if (d.trocando) return { ok: false, motivo: 'já está trocando' }
@@ -687,6 +866,8 @@ export async function trocarMotor(id: string, alvo: MotorDoCartao, quando: Quand
   // um rascunho parece "ocupado", mas o motivo certo é outro e o menu de "ocupado" não resolve nenhum dos dois)
   if (!motorDe(s) && alvo === 'chat') {
     if (s.usuario.rascunho > 0) return { ok: false, motivo: MOTIVO_RASCUNHO, recusa: 'rascunho' }
+    // Codex: a conversa só é do chat se tem o id da thread (descoberto pelo arquivo da conversa, só depois da 1ª mensagem); sem ele o chat abriria uma conversa nova e a do terminal ficaria para trás
+    if (s.espec.agente === 'codex' && !s.espec.sessao) return { ok: false, motivo: 'espere a 1ª resposta do Codex: a conversa ainda não tem id, e o chat precisa dele para continuar a mesma conversa' }
     const b = await bloqueioDeConfianca(s)
     if (b) return b
   }
@@ -713,14 +894,15 @@ export async function trocarMotor(id: string, alvo: MotorDoCartao, quando: Quand
 
 /** Os canais do chat que são do motor (os de permissão e confiança são da frente B, registrados por `permissoes`). */
 function registrarIpcDoChat(): void {
+  ipcMain.handle(CANAIS_CHAT.disponivel, (_evento, agente: unknown): DisponibilidadeDoChat => disponibilidadeDoChat(agente))
   ipcMain.handle(CANAIS_CHAT.ligar, async (evento, id: unknown): Promise<RetratoDoChat | null> => {
     const s = daJanelaDona(evento, id)
-    if (!s || s.espec.agente !== 'claude') return null
+    if (!s || (s.espec.agente !== 'claude' && s.espec.agente !== 'codex')) return null
     vigiar(evento.sender)
     const d = dadosDoChat(s)
     d.vistas.add(evento.sender)
     // o cache + o que veio do terminal (marcado); pedido de permissão aberto não é gravado, entra do estado de agora
-    const itens: ItemDoRetrato[] = (await historicoCompletoAsync(historico, s.id, s.espec.sessao, pastaClaude())).map((i) => ({ evento: i.evento, ...(Number.isFinite(i.t) && i.t > 0 ? { em: i.t } : {}), ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
+    const itens: ItemDoRetrato[] = (await historicoCompletoAsync(historico, s.id, s.espec.agente === 'claude' ? s.espec.sessao : undefined, pastaClaude())).map((i) => ({ evento: i.evento, ...(Number.isFinite(i.t) && i.t > 0 ? { em: i.t } : {}), ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
     for (const pedido of permissoes.fila.pendentes(s.id)) {
       let cartao
       try {
@@ -754,7 +936,7 @@ function registrarIpcDoChat(): void {
   })
   ipcMain.handle(CANAIS_CHAT.mudarModo, async (evento, id: unknown, modo: unknown): Promise<boolean> => {
     const s = daJanelaDona(evento, id)
-    if (!s || s.espec.agente !== 'claude' || !modoValido(modo)) return false
+    if (!s || (s.espec.agente !== 'claude' && s.espec.agente !== 'codex') || !modoValido(modo)) return false
     const m = motorDe(s)
     // sem processo, o modo fica guardado e vale quando o cartão abrir
     if (m && !(await m.mudarModo(modo))) return false
@@ -908,6 +1090,8 @@ function encerrar(id: string, apagarCache = false): void {
     s.chat.pararVigia?.()
     tirarChat(id)
   }
+  // chat: a árvore ANTES do kill (o app-server do Codex tem filhos; `kill()` só derruba o pai e o taskkill /T depois falha)
+  if (motorDe({ processo } as Sessao) && processo?.pid) matarArvores([processo.pid])
   try {
     processo?.kill()
   } catch {
@@ -1012,6 +1196,16 @@ function vigiarConversaDoCodex(s: Sessao, processo: pty.IPty): void {
     if (Date.now() - s.iniciadoEm < 30 * 60_000) setTimeout(tentar, 5000)
   }
   setTimeout(tentar, 5000)
+}
+
+/** A janela guarda o id no cartão: manda esquecê-lo (id vazio) e tira também do main. */
+function esquecerSessao(s: Sessao): void {
+  const { sessao: _antiga, ...resto } = s.espec
+  s.espec = resto as EspecTerminal
+  descobertas.delete(s.id)
+  const dono = donoDe(s.espacoId)
+  const janela = dono !== undefined ? webContents.fromId(dono) : undefined
+  if (janela && !janela.isDestroyed()) janela.send(CANAIS.sessao, s.id, '')
 }
 
 function anotarSessao(s: Sessao, sessao: string): void {
@@ -1228,9 +1422,14 @@ export function registrarTerminais(): void {
 
   // troca de agente no mesmo cartão: o processo antigo sai e o novo entra com a espec que já chegou pelo
   // `sincronizar`. A tela é zerada porque o que estava escrito nela era a conversa de outro agente.
-  ipcMain.on(CANAIS.trocar, (evento, id: unknown) => {
+  ipcMain.on(CANAIS.trocar, (evento, id: unknown, antesBruto?: unknown) => {
     const s = daJanelaDona(evento, id)
     if (!s) return
+    // Codex em chat: trocar modelo/esforço NÃO reabre o app-server (a espec nova já chegou pelo `sincronizar` e o motor a lê a cada
+    // `turn/start`); reabrir mataria o turno e, antes da 1ª resposta, ainda perderia a conversa
+    if (trocaSoAjustaModelo({ agente: motorDe(s)?.agente ?? null, comando: s.comandoAberto }, s.espec)) return
+    // sem processo vivo (dormente, bloqueado, saiu) e só modelo/esforço: grava a espec e nada mais (reabrir apagaria o histórico do chat)
+    if (trocaSoGravaEspec({ temProcesso: !!s.processo, antes: antesDoPedido(antesBruto) }, s.espec)) return
     const processo = s.processo
     s.processo = null
     if (motorDe({ processo } as Sessao)) permissoes.fila.negarTodos(s.id, 'fechou')
@@ -1238,6 +1437,7 @@ export function registrarTerminais(): void {
     tirarChat(s.id)
     s.chat = chatDepoisDaTroca(s.chat) // #405: quem olha a conversa segue recebendo do processo novo
     historico.apagar(s.id)
+    if (motorDe({ processo } as Sessao) && processo?.pid) matarArvores([processo.pid])
     try {
       processo?.kill()
     } catch {
@@ -1259,7 +1459,8 @@ export function registrarTerminais(): void {
     s.espelho.write('\r\n\x1b[2m— reaberto —\x1b[0m\r\n')
     avisarVistas(s, CANAIS.dados, '\r\n\x1b[2m— reaberto —\x1b[0m\r\n')
     iniciarProcesso(s)
-    return !!s.processo
+    // o Codex em chat abre depois de ler o config.toml (assíncrono): `abrindo` = a abertura foi aceita e está a caminho
+    return !!s.processo || !!s.chat?.abrindo
   })
 }
 

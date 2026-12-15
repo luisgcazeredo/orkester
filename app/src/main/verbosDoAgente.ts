@@ -671,7 +671,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
   },
 
   /**
-   * Troca um cartão do Claude entre chat e terminal (1.9.13). Como o `ork modelo`: só o cartão que o agente abriu, nunca o
+   * Troca um cartão do Claude ou do Codex entre chat e terminal (1.9.13). Como o `ork modelo`: só o cartão que o agente abriu, nunca o
    * próprio. Quem troca de verdade é o motor (frente A, `trocarMotor`): fecha um, abre o outro com `--resume`, mesma conversa.
    */
   motor: async ({ eu, pos, opcoes }) => {

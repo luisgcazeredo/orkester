@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Kanban, Loader, Plus, Square, Users } from 'lucide-react'
+import { Loader, Plus, Square, SquareKanban, Users } from 'lucide-react'
 import type { MembroDoTime, TimeDaConversa } from '../../../shared/api'
 import type { PedidoSegurado } from '../../../shared/aprovacao'
 import { COR_AGENTE } from '../nos/icones'
 import { confirmar } from '../ui/Perguntas'
 import '../estilos/chat.css'
 import '../estilos/chat-aprovacao.css'
-import { acaoNoPainel, aindaNaoAbriram, avisoDaBarraDoTime, grupoDe, NOTA_CURTA_DA_CHAVE, notaLongaDaChave, ordenarTime, palavraDoEstado, recuoDoNivel, resumirTime, rotuloDaLinha, tempoNoEstado, textoDoResumo } from './dadosDoTime'
+import { acaoNoPainel, aindaNaoAbriram, avisoDaBarraDoTime, grupoDe, linhasDoPainel, NOTA_CURTA_DA_CHAVE, notaLongaDaChave, ordenarTime, palavraDoEstado, recuoDoNivel, resumirTime, rotuloDaLinha, tempoNoEstado, textoDoResumo } from './dadosDoTime'
 import { BotoesDoPedidoNaLinha } from './PedidoPreso'
 import { esperasDoPainel, linhaDoPedido } from './usarAprovacao'
 import { siglaDoAgente } from './siglaDoAgente'
+import { FotoNoAvatar, usarFotoDaFuncao } from './ItemDoTime'
 
 export { avisoDaBarraDoTime }
 
@@ -58,14 +59,25 @@ function usarAgora(ligado: boolean): number {
   return agora
 }
 
+/** Avatar sem estado (o "ainda não abriu" e o fechado): sigla ou, se a função tem foto, a foto. */
+function AvatarSimples({ nome, funcao }: { nome: string; funcao?: string }) {
+  const foto = usarFotoDaFuncao(funcao)
+  return (
+    <span className="time-avatar" aria-hidden="true">
+      <FotoNoAvatar foto={foto}><span className="time-inicial">{siglaDoAgente(nome)}</span></FotoNoAvatar>
+    </span>
+  )
+}
+
 function Avatar({ m, av }: { m: MembroDoTime; av?: { sigla: string; matiz: number } }) {
   const g = grupoDe(m)
   // C1 (rodada 2): a sigla é a do AGENTE (a mesma do recado na conversa); da lista de conversas só vem a cor
   const inicial = siglaDoAgente(m.nome)
+  const foto = usarFotoDaFuncao(m.funcao) // D14: a foto da função no lugar da sigla, no mesmo círculo
   const estilo = av ? ({ '--matiz': av.matiz } as React.CSSProperties) : { color: COR_AGENTE[m.agente] }
   return (
     <span className={`time-avatar${av ? ' com-matiz' : ''}`} aria-hidden="true" style={estilo}>
-      <span className="time-inicial">{inicial}</span>
+      <FotoNoAvatar foto={foto}><span className="time-inicial">{inicial}</span></FotoNoAvatar>
       <span className={`time-bolinha ${m.situacao}`}>{m.situacao === 'trabalhando' ? <Loader size={9} className="chat-giro" /> : null}</span>
       {g === 'maestro' ? <span className="time-maestro-marca" /> : null}
     </span>
@@ -79,6 +91,8 @@ export function PainelDoTime({ raiz, time, carregou, aberto, aoAbrir, aoAbrirTar
   const agora = usarAgora(membros.length > 0)
   const maestro = membros.find((m) => m.nivel === 0)
   const naoAbriram = useMemo(() => aindaNaoAbriram(pedidos), [pedidos])
+  // D7: em árvore: cada um logo abaixo de quem o abriu; o "ainda não abriu" entre os filhos de quem pediu
+  const linhas = useMemo(() => linhasDoPainel(membros, naoAbriram), [membros, naoAbriram])
   // U1/U2: o que cada linha diz enquanto há pedido preso, e onde vão os botões
   const esperas = useMemo(() => esperasDoPainel(pedidos, membros), [pedidos, membros])
 
@@ -136,7 +150,36 @@ export function PainelDoTime({ raiz, time, carregou, aberto, aoAbrir, aoAbrirTar
       </p>
       {aoMudarAprovacao && <ChaveDaAprovacao nome={maestro?.nome} pede={aprovacao === 'pede'} aoMudar={aoMudarAprovacao} />}
       <ul className="time-lista" role="list">
-        {membros.map((m) => {
+        {linhas.map((l) => {
+          if (l.tipo === 'pendente') {
+            const p = l.p
+            const espera = esperas.get(linhaDoPedido(p.id))
+            // C6: o pendente fica um nível abaixo de quem pediu (o mesmo recuo e "↳" que ele terá depois de aberto)
+            const recuo = recuoDoNivel((membros.find((m) => m.id === p.deId)?.nivel ?? 0) + 1)
+            return (
+              <li key={p.id} className="time-linha naoAbriu aprov-pendente espera aprov-espera" data-teste="time-linha-pedido" data-pedido={p.id} style={{ '--recuo': `${recuo.px}px` } as React.CSSProperties}>
+                <div className="time-abrir aprov-pendente-corpo" role="group" aria-label={`${p.nome}, ainda não abriu: espera você aprovar o pedido de ${p.deNome}`}>
+                  {recuo.seta && <span className="aprov-recuo-seta" aria-hidden>↳</span>}
+                  <AvatarSimples nome={p.nome} funcao={p.funcao ?? p.nome} />
+                  <span className="time-corpo">
+                    <span className="time-nome-linha">
+                      <span className="time-nome">{p.nome}</span>
+                      {p.funcao ? <span className="time-selo">{p.funcao}</span> : null}
+                    </span>
+                    <span className="time-estado-linha"><span className="time-estado pergunta" data-teste="time-espera">○ {espera?.texto ?? `Espera você · ${p.deNome} pediu`}</span></span>
+                    {/* D3: Aprovar / Recusar / Ver pedido › DENTRO da caixa tracejada, na coluna do nome */}
+                    {espera?.botoes && <BotoesDoPedidoNaLinha pedido={espera.pedido} aoVer={aoVerPedido} soVer={espera.pedido.id === naBarra} />}
+                  </span>
+                </div>
+                {p.tarefa ? (
+                  <button className="time-tarefa" onClick={() => aoAbrirTarefa(p.tarefa!.numero)} title={`Abrir #${p.tarefa.numero} no Kanban`}>
+                    <span className="time-tarefa-numero">#{p.tarefa.numero}</span> {p.tarefa.titulo ?? ''}
+                  </button>
+                ) : null}
+              </li>
+            )
+          }
+          const m = l.m
           const g = grupoDe(m)
           const tarefa = m.tarefas[0]
           const tempo = tempoNoEstado(m.desde, agora)
@@ -173,40 +216,10 @@ export function PainelDoTime({ raiz, time, carregou, aberto, aoAbrir, aoAbrirTar
             </li>
           )
         })}
-        {naoAbriram.map((p) => {
-          const espera = esperas.get(linhaDoPedido(p.id))
-          // C6: o pendente fica um nível abaixo de quem pediu (o mesmo recuo e "↳" que ele terá depois de aberto)
-          const recuo = recuoDoNivel((membros.find((m) => m.id === p.deId)?.nivel ?? 0) + 1)
-          return (
-          <li key={p.id} className="time-linha naoAbriu aprov-pendente espera aprov-espera" data-teste="time-linha-pedido" data-pedido={p.id} style={{ '--recuo': `${recuo.px}px` } as React.CSSProperties}>
-            <div className="time-abrir aprov-pendente-corpo" role="group" aria-label={`${p.nome}, ainda não abriu: espera você aprovar o pedido de ${p.deNome}`}>
-              {recuo.seta && <span className="aprov-recuo-seta" aria-hidden>↳</span>}
-              <span className="time-avatar" aria-hidden="true">
-                <span className="time-inicial">{siglaDoAgente(p.nome)}</span>
-              </span>
-              <span className="time-corpo">
-                <span className="time-nome-linha">
-                  <span className="time-nome">{p.nome}</span>
-                  {p.funcao ? <span className="time-selo">{p.funcao}</span> : null}
-                </span>
-                <span className="time-estado-linha"><span className="time-estado pergunta" data-teste="time-espera">○ {espera?.texto ?? `Espera você · ${p.deNome} pediu`}</span></span>
-              </span>
-            </div>
-            {espera?.botoes && <BotoesDoPedidoNaLinha pedido={espera.pedido} aoVer={aoVerPedido} soVer={espera.pedido.id === naBarra} />}
-            {p.tarefa ? (
-              <button className="time-tarefa" onClick={() => aoAbrirTarefa(p.tarefa!.numero)} title={`Abrir #${p.tarefa.numero} no Kanban`}>
-                <span className="time-tarefa-numero">#{p.tarefa.numero}</span> {p.tarefa.titulo ?? ''}
-              </button>
-            ) : null}
-          </li>
-          )
-        })}
         {fechados.map((f) => (
           <li key={f.id} className="time-linha fechado" data-teste="time-linha-fechado" data-id={f.id}>
             <div className="time-abrir time-fechado-corpo">
-              <span className="time-avatar" aria-hidden="true">
-                <span className="time-inicial">{siglaDoAgente(f.nome)}</span>
-              </span>
+              <AvatarSimples nome={f.nome} funcao={f.funcao} />
               <span className="time-corpo">
                 <span className="time-nome-linha">
                   <span className="time-nome">{f.nome}</span>
@@ -224,7 +237,7 @@ export function PainelDoTime({ raiz, time, carregou, aberto, aoAbrir, aoAbrirTar
           <Plus size={12} /> Agente
         </button>
         <button className="time-botao" data-teste="time-ver-kanban" onClick={aoVerNoKanban}>
-          <Kanban size={12} /> Ver no Kanban
+          <SquareKanban size={13} /> Ver no Kanban
         </button>
       </div>
     </aside>

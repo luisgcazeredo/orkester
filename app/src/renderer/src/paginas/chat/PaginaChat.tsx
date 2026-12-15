@@ -11,11 +11,14 @@ import { Conversa, IconeDoEstado, SeletorDeMotor, usarConversa } from '../../cha
 import { caminhoCurto, tituloDoPedido, ultimaFala } from '../../chat/linhaDoTempo'
 import { usarMenuComTeclado } from '../../chat/menuTeclado'
 import { PainelDoTime } from '../../chat/PainelDoTime'
+import { FotoNoAvatar } from '../../chat/ItemDoTime'
+import { usarTimeDoPainelPublicado, verQuemPediu } from '../../chat/PedidoPreso'
+import { fotoDaFuncao } from '../../ui/fotoDaFuncao'
 import { usarTime } from '../../chat/usarTime'
 import { avisoDaBarraDoTime } from '../../chat/dadosDoTime'
 import { trocarMotorDoCartao, usarTodasAsVistas, vistaDe, type VistaDaConversa } from '../../chat/usarChat'
 import { apagarConversa, fecharConversa, idsParaLigar, nomesDoTime, pedidoDeAprovacaoDe, quemEspera, reabrirConversa, renomearConversa, usarLigacao } from '../../estado/conversas'
-import { aoPedirConversa, curtoDoPedido, focarPedidoNaBarra, pedidoQueEspera, pedidosDaBarra, pedidosDoTime, usarPedidosDeAprovacao } from '../../chat/usarAprovacao'
+import { aoPedirConversa, curtoDoPedido, focarPedidoNaBarra, pedidoQueEspera, pedidosDaBarra, pedidosDoTime, raizTemChat, usarPedidosDeAprovacao } from '../../chat/usarAprovacao'
 import { subtituloDaConversa } from '../../chat/dadosDoTime'
 import { enquadrarNo, usarLoja } from '../../estado/loja'
 import { CorpoXterm } from '../../terminal/CorpoXterm'
@@ -24,7 +27,7 @@ import { Dialogo } from '../../ui/Dialogo'
 import { definirAprovacao, desligarAprovacaoDoTime, mudarTerminal } from '../../estado/terminais'
 import '../../estilos/chat-pagina.css'
 import { NovaConversa } from './NovaConversa'
-import { raizDoTime } from './operacoes'
+import { raizDoTime, timeDe } from './operacoes'
 import { avataresDe, type Avatar } from './avatar'
 import { tituloDe } from './titulo'
 import { itensDaLista, secoesDaLista, type ItemDaLista, type Secao } from './secoes'
@@ -34,6 +37,7 @@ import { itensDaLista, secoesDaLista, type ItemDaLista, type Secao } from './sec
 // e, quando a conversa tem time, o painel do time na terceira coluna. Generalista: nenhuma função nem Maestro é suposto.
 
 const SEM_FUNCOES: readonly Funcao[] = []
+const SEM_IDS: readonly string[] = []
 const SEM_FECHADOS: Array<{ id: string; nome: string; funcao?: string }> = []
 let lembrado: string | null = null
 const NOME_DO_ESTADO = { livre: 'livre', trabalhando: 'trabalhando', pergunta: 'espera você', encerrado: 'fechado' } as const
@@ -52,8 +56,10 @@ const ItemDaListaDeConversas = memo(function ItemDaListaDeConversas({ item, vist
   const s = no.fechada ? 'encerrado' : emChat ? vista?.estado?.situacao ?? 'encerrado' : 'terminal'
   const titulo = tituloDe(no, vista, funcoes)
   const pedido = vista?.estado?.pendentes[0]
+  // D10 (C10): o Claude não confia na pasta: a lista diz o mesmo que o cabeçalho (ponto âmbar parado + "espera você confiar na pasta")
+  const semConfianca = emChat && vista?.estado?.bloqueio === 'sem-confianca'
   const fala = vista ? ultimaFala(vista.modelo).replace(/\s+/g, ' ') : ''
-  const linha2 = aprovacao ? aprovacao : espera === null ? (emChat ? (pedido ? tituloDoPedido(pedido) : fala) : '') : espera ? `${espera} espera você` : pedido ? tituloDoPedido(pedido) : 'espera você'
+  const linha2 = aprovacao ? aprovacao : semConfianca ? 'espera você confiar na pasta' : espera === null ? (emChat ? (pedido ? tituloDoPedido(pedido) : fala) : '') : espera ? `${espera} espera você` : pedido ? tituloDoPedido(pedido) : 'espera você'
   const Icone = ICONE_AGENTE[no.agente]
   return (
     <button
@@ -67,17 +73,17 @@ const ItemDaListaDeConversas = memo(function ItemDaListaDeConversas({ item, vist
       onClick={() => aoEscolher(no.id)}
     >
       <span className="chat-item-linha">
-        <span className="chat-item-avatar" aria-hidden style={{ '--matiz': avatar?.matiz ?? 220 } as React.CSSProperties}>{avatar?.sigla ?? '?'}</span>
-        {parada ? <span className="chat-estado pergunta aprov-parada" data-teste="chat-item-parada" role="img" aria-label="Espera você aprovar" title="Espera você aprovar"><span className="chat-bolinha" /></span> : emChat && vista ? <IconeDoEstado vista={vista} /> : <Icone size={12} style={{ color: COR_AGENTE[no.agente] }} />}
+        <span className="chat-item-avatar" aria-hidden style={{ '--matiz': avatar?.matiz ?? 220 } as React.CSSProperties}><FotoNoAvatar foto={fotoDaFuncao(funcoes, no.funcao)}>{avatar?.sigla ?? '?'}</FotoNoAvatar></span>
+        {parada || semConfianca ? <span className="chat-estado pergunta aprov-parada" data-teste="chat-item-parada" data-motivo={parada ? 'aprovar' : 'confiar'} role="img" aria-label={parada ? 'Espera você aprovar' : 'Espera você confiar na pasta'} title={parada ? 'Espera você aprovar' : 'Espera você confiar na pasta'}><span className="chat-bolinha" /></span> : emChat && vista ? <IconeDoEstado vista={vista} /> : <Icone size={12} style={{ color: COR_AGENTE[no.agente] }} />}
         <span className="chat-item-nome" data-teste="chat-item-titulo">{titulo}</span>
         {item.time.length > 0 && <span className="chat-item-time" title={`${item.time.length} no time`} data-teste="chat-item-time"><Users size={10} /> {item.time.length}</span>}
         {item.temCartao && <span className="chat-item-cartao" title="Tem cartão no Quadro" data-teste="chat-item-cartao"><LayoutGrid size={10} /></span>}
         {vista?.estado?.dormente && !no.fechada ? <span className="chat-item-selo" data-teste="chat-item-dormindo" title="Sem processo: escreva para acordar">dormindo</span> : null}
         {no.fechada ? <span className="chat-item-selo">fechada</span> : !emChat && <span className="chat-item-selo">terminal</span>}
       </span>
-      <span className={`chat-item-fala${espera !== null ? ' atencao' : ''}`}>
+      <span className={`chat-item-fala${espera !== null || semConfianca ? ' atencao' : ''}`}>
         {/* U7: "<agente> · <última fala ou estado>"; o que espera você continua em âmbar, sem o nome na frente */}
-        {espera !== null || aprovacao ? linha2 : <span className="chat-item-dono">{subtituloDaConversa({ nome: no.nome, funcao: no.funcao, fala: linha2, estado: no.fechada ? 'fechada' : !emChat ? 'terminal' : vista?.estado?.dormente ? 'dormindo' : '' })}</span>}
+        {espera !== null || aprovacao || semConfianca ? linha2 : <span className="chat-item-dono">{subtituloDaConversa({ nome: no.nome, funcao: no.funcao, fala: linha2, estado: no.fechada ? 'fechada' : !emChat ? 'terminal' : vista?.estado?.dormente ? 'dormindo' : '' })}</span>}
       </span>
     </button>
   )
@@ -195,6 +201,8 @@ export function PaginaChat() {
     return achados
   }, [espaco, item])
   const comTime = !!item && item.time.length > 0 && item.no.motor === 'chat' && !item.no.fechada
+  // D5 (L5): enquanto o painel está à vista, a barra sabe quem é do time dele (o pedido deles se decide na linha do painel)
+  usarTimeDoPainelPublicado(comTime && item ? [item.no.id, ...item.time] : SEM_IDS)
   // UMA leitura do time por tela: o painel e a tarefa do agente aberto saem dela
   const { time: timeLido, carregou: timeCarregou } = usarTime(comTime && item ? item.no.id : null, espaco?.id, versaoDoTime)
 
@@ -248,6 +256,12 @@ export function PaginaChat() {
           pedidos={pedidosDoTime(pedidos, item.no.id, item.time)}
           // U1: a conversa que tem o pedido preso na barra (a raiz dele, ou a de cima quando ela é quem mostra)
           aoVerPedido={(p) => {
+            // D5 (L5): a raiz do pedido não tem chat (terminal, Codex…): não há barra onde focar; leva ao cartão de quem pediu, onde o aviso mostra o pedido inteiro
+            const raizDele = espaco ? acharTerminal(espaco, p.raiz) : undefined
+            if (!raizTemChat(raizDele)) {
+              const ver = verQuemPediu(espaco, p.deId)
+              if (ver) return ver()
+            }
             escolher(item.time.includes(p.raiz) || p.raiz === item.no.id ? p.raiz : item.no.id)
             focarPedidoNaBarra(p.id) // L1: rola até a barra e foca o Aprovar (espera a barra desenhar)
           }}
@@ -291,7 +305,14 @@ function DaConversa({ item, alvo, voltarParaRaiz, funcoes, time }: { item: ItemD
   const vista = vistaDe(no.id)
   const vistos = usarModelosVistos()
   // U2: com um pedido dele preso no portão, ele está parado esperando você, não "livre" nem "trabalhando"
-  const esperaAprovar = pedidoQueEspera(usarPedidosDeAprovacao(espaco?.id), no.id)
+  const todosOsPedidos = usarPedidosDeAprovacao(espaco?.id)
+  const esperaAprovar = pedidoQueEspera(todosOsPedidos, no.id)
+  // N1 (1.9.16): o pedido de alguém ABAIXO dele (o filho, o neto) também é seu: o cabeçalho diz "time espera você"
+  const esperaDoTime = useMemo(() => {
+    if (!espaco || !todosOsPedidos.length) return []
+    const abaixo = new Set(timeDe(espaco, no.id))
+    return abaixo.size ? todosOsPedidos.filter((p) => p.deId && abaixo.has(p.deId)) : []
+  }, [espaco, todosOsPedidos, no.id])
   const titulo = tituloDe(no, vista, funcoes)
   const tarefa = ehRaiz ? null : time?.membros.find((m) => m.id === no.id)?.tarefas[0] ?? null
   const nomesDoTimeDele = espaco ? nomesDoTime(no.id) : []
@@ -375,6 +396,11 @@ function DaConversa({ item, alvo, voltarParaRaiz, funcoes, time }: { item: ItemD
               <span className="aprov-espera-marca" aria-hidden>◐</span>
               <span data-teste="chat-pagina-estado-texto">espera você</span>
             </span>
+          ) : esperaDoTime.length > 0 ? (
+            <span className="chat-topo-estado aprov-espera-pilula" data-teste="chat-pagina-estado" data-espera="time" title={esperaDoTime.map((p) => curtoDoPedido(p)).join('\n')}>
+              <span className="aprov-espera-marca" aria-hidden>◐</span>
+              <span data-teste="chat-pagina-estado-texto">time espera você</span>
+            </span>
           ) : (
           <span className="chat-topo-estado" data-teste="chat-pagina-estado">
             <IconeDoEstado vista={vista} />
@@ -416,7 +442,7 @@ function DaConversa({ item, alvo, voltarParaRaiz, funcoes, time }: { item: ItemD
         <div className="chat-terminal-pagina" data-teste="chat-terminal-pagina">
           <div className="chat-terminal-aviso">
             <span>Este agente está em terminal.</span>
-            <button className="chat-botao" data-teste="chat-abrir-em-chat" onClick={() => void trocarMotorDoCartao(no.id, 'chat', 'agora').then((r) => r.ok && r.quando === 'feita' && mudarTerminal(no.id, (n) => ({ ...n, motor: 'chat' })))}>
+            <button className="chat-botao" data-teste="chat-abrir-em-chat" onClick={() => void trocarMotorDoCartao(no.id, 'chat', 'agora').then((r) => (r.ok ? r.quando === 'feita' && mudarTerminal(no.id, (n) => ({ ...n, motor: 'chat' })) : setAviso(r.motivo)))} /* P3: a recusa (ex.: Codex sem a 1ª resposta) aparece, não some calada */>
               Abrir em chat
             </button>
           </div>
@@ -512,7 +538,7 @@ function MenuDaConversa({ no, emChat, aberta, aoRenomear, aoAbrirEmTerminal, aoF
             <button role="menuitem" data-teste="chat-menu-renomear" onClick={agir(aoRenomear)}>Renomear</button>
             {aberta && (
               <button role="menuitemcheckbox" aria-checked={pede} data-teste="chat-menu-aprovacao" title="Antes de abrir ou fechar agente, criar ou mover tarefa e ligar ou rodar fluxo, ela (e quem ela abrir) espera você aprovar" onClick={agir(aoAlternarAprovacao)}>
-                {pede ? '✓ ' : ''}Pede aprovação
+                {pede ? '✓ ' : ''}Pede aprovação · {pede ? 'ligado' : 'desligado'}
               </button>
             )}
             {emChat && aberta && <button role="menuitem" data-teste="chat-menu-terminal" onClick={agir(aoAbrirEmTerminal)}>Abrir em terminal</button>}

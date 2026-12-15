@@ -130,6 +130,8 @@ export interface NovaConversa {
   funcao?: string
   /** Id ou nome de um preset (quando não há função). */
   preset?: string
+  /** 1.9.16: com quem a conversa abre (o agente da função ou do preset escolhido). Ausente = Claude, como antes. */
+  agente?: 'claude' | 'codex'
   modelo?: string
   esforco?: Esforco
   /** Vazio = a da função, senão a do espaço. */
@@ -155,12 +157,13 @@ type PedidoAbrir = Extract<PedidoDoAgente, { tipo: 'abrir' }>
  * Abre a conversa pelo MESMO `abrir` do `ork abrir --funcao` (contrato do A0): `fora` quando é só no Chat, `motor: 'chat'`.
  * O título já nasce da 1ª mensagem; o modo inicial vai no próprio nó (um passo só, o processo nasce no modo certo).
  */
-export function criarNaEspaco(e: Espaco, o: NovaConversa, ambiente: AmbienteTransformacoesDoQuadro): ResultadoDaNova {
-  const pedido: PedidoAbrir = {
+export function pedidoParaAbrir(e: Espaco, o: NovaConversa): PedidoAbrir {
+  return {
     tipo: 'abrir',
     espacoId: e.id,
     criador: o.criador ?? '',
-    agente: 'claude',
+    // sem o agente dito o `abrir` cairia no preset do Claude mesmo com uma função de Codex
+    agente: o.agente ?? 'claude',
     ...(o.preset && !o.funcao ? { preset: o.preset } : {}),
     ...(o.funcao ? { funcao: o.funcao } : {}),
     ...(o.modelo ? { modelo: o.modelo } : {}),
@@ -169,7 +172,10 @@ export function criarNaEspaco(e: Espaco, o: NovaConversa, ambiente: AmbienteTran
     ...(o.onde === 'chat' && !o.criador ? { fora: true } : {}),
     motor: 'chat'
   }
-  const r = abrir(e, pedido, ambiente)
+}
+
+export function criarNaEspaco(e: Espaco, o: NovaConversa, ambiente: AmbienteTransformacoesDoQuadro): ResultadoDaNova {
+  const r = abrir(e, pedidoParaAbrir(e, o), ambiente)
   if (!r.resposta.ok) return { espaco: e, resposta: r.resposta, primeiroPedido: '' }
   const id = r.resposta.id!
   const mensagem = (o.primeiraMensagem ?? '').trim()
@@ -183,14 +189,14 @@ export function criarNaEspaco(e: Espaco, o: NovaConversa, ambiente: AmbienteTran
   return { espaco, resposta: r.resposta, primeiroPedido }
 }
 
-/** Preset do Claude que serve de "sem função" (o primeiro do Claude entre os do usuário, senão o padrão). */
-export function presetsDeChat(presets: readonly PresetAgente[]): { claude: PresetAgente[]; semChat: PresetAgente[] } {
-  return { claude: presets.filter((p) => p.agente === 'claude'), semChat: presets.filter((p) => p.agente !== 'claude') }
+/** Os presets que abrem em chat (Claude e, desde a 1.9.16, Codex) e os que não (terminal). `claude` guarda só os do Claude. */
+export function presetsDeChat(presets: readonly PresetAgente[]): { claude: PresetAgente[]; codex: PresetAgente[]; semChat: PresetAgente[] } {
+  return { claude: presets.filter((p) => p.agente === 'claude'), codex: presets.filter((p) => p.agente === 'codex'), semChat: presets.filter((p) => p.agente === 'shell') }
 }
 
-/** A função serve para chat? (o preset dela é do Claude, ou não tem preset e vale o do Claude). */
+/** A função serve para chat? (o preset dela é do Claude ou do Codex, ou não tem preset e vale o do Claude). */
 export function funcaoTemChat(f: Funcao, presets: readonly PresetAgente[]): boolean {
   if (!f.preset) return true
   const p = presets.find((x) => x.id === f.preset)
-  return !p || p.agente === 'claude'
+  return !p || p.agente === 'claude' || p.agente === 'codex'
 }

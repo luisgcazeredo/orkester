@@ -47,6 +47,8 @@ export interface OpcoesDoMotor {
   aoEvento: (evento: EventoDoChat) => void
   /** O processo saiu (de propósito ou não). `visto` = chegou a dizer `init` (se não, a CLI nem falou o protocolo). */
   aoSair: (codigo: number | null, ultimasLinhasDeErro: string, visto: boolean) => void
+  /** 1.9.16: o `rate_limit_event` da conta (cota) vai, bruto, para quem lê o uso (`anotarUso`, frente B). Nunca lança. */
+  aoUso?: (motor: 'claude', bruto: unknown) => void
 }
 
 interface MensagemSemEco {
@@ -282,6 +284,14 @@ export class MotorDoChat implements ProcessoDoCartao {
     if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return
     const o = bruto as Record<string, unknown>
     if (o.type === 'control_response') return this.respostaDeControle(o)
+    if (o.type === 'rate_limit_event') {
+      try {
+        this.o.aoUso?.('claude', o)
+      } catch {
+        // o uso da conta nunca derruba a conversa
+      }
+      return
+    }
     // pedido do host que não conhecemos (elicitação de MCP, hooks…): sem resposta a CLI esperaria para sempre
     if (o.type === 'control_request') {
       const r = o.request as Record<string, unknown> | undefined

@@ -176,7 +176,7 @@ export function lerQuandoTrocar(texto: string | number | true | undefined, porUs
 
 /**
  * As recusas de `ork motor`, na ordem: regra de quem pode (agente: só cartão que ele abriu e nunca o próprio; usuário:
- * qualquer um) e o que o cartão aceita (só Claude tem chat; o motor pedido já é o atual). `null` = pode trocar.
+ * qualquer um) e o que o cartão aceita (Claude e Codex têm chat, shell não; o motor pedido já é o atual). `null` = pode trocar.
  */
 export function recusaDeMotor(
   alvo: { id: string; nome: string; agente: string; motor?: MotorDoCartao; criadoPor?: string },
@@ -187,11 +187,8 @@ export function recusaDeMotor(
     if (alvo.id === quem.id) return 'você não troca o seu próprio cartão: isso encerraria você no meio deste comando'
     if (alvo.criadoPor !== quem.id) return `"${alvo.nome}" não foi aberto por você: só o dono troca o motor de um cartão (ou o usuário, pelo cartão ou pelo MCP)`
   }
-  if (alvo.agente !== 'claude') {
-    return alvo.agente === 'codex'
-      ? `"${alvo.nome}" é um Codex: o chat é só do Claude por enquanto (o Codex segue em terminal)`
-      : `"${alvo.nome}" é um shell: não tem chat`
-  }
+  // 1.9.16: Claude e Codex abrem em chat; só o shell não tem
+  if (alvo.agente !== 'claude' && alvo.agente !== 'codex') return `"${alvo.nome}" é um shell: não tem chat`
   const atual: MotorDoCartao = alvo.motor === 'chat' ? 'chat' : 'terminal'
   if (atual === pedido) return `"${alvo.nome}" já está em ${NOMES_DO_MOTOR[atual]}`
   return null

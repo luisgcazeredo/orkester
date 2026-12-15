@@ -1424,8 +1424,20 @@
   cursor: default;
 }
 
+/* D4 (1.9.16): botão secundário de verdade (borda, foco por teclado), à direita; era um texto cinza que parecia legenda */
 .chat-botoes .chat-aceitar-sempre {
   margin-left: auto;
+  font-size: 0.86em;
+  color: var(--texto-suave);
+}
+
+.chat-botoes .chat-aceitar-sempre:hover:not(:disabled) {
+  color: var(--texto);
+}
+
+.chat-botoes .chat-aceitar-sempre:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 1px;
 }
 
 /* M2 · Parar: quadrado cheio vermelho + "Parar"; a seta vira "pôr na fila", no estilo secundário */
@@ -2328,3 +2340,30 @@
 .linha-time-aspa {
   font-style: normal;
 }
+
+/* 1.9.16 D8: linha de ação sem ícone: o espaço dele fica, e o texto começa na mesma coluna das outras linhas */
+.linha-time-acao-sem-ico {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+/* 1.9.16 D14: a foto da função dentro do círculo do avatar (painel, lista estreita, recados). O círculo, o anel, a bolinha e a
+   marca do Maestro são de cada lugar; a foto só preenche o miolo, atrás da bolinha. */
+.avatar-foto {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+.linha-time-av {
+  position: relative;
+  overflow: hidden;
+}
+
+/* P2 (1.9.16): resposta ao clique num caminho do texto do agente */
+.chat-caminho-recado { margin: 4px 0 0; font-size: 12px; color: var(--texto-fraco, #8a8f98); }

@@ -31,8 +31,8 @@ export interface Secao {
 
 const MAX_LISTA = 200
 
-/** A conversa é de Claude (só ele tem chat; Codex e shell aparecem no Quadro). */
-const ehClaude = (n: NoTerminal): boolean => n.agente === 'claude'
+/** A conversa é de um agente com chat (1.9.16: Claude e Codex; o shell aparece só no Quadro). */
+const ehClaude = (n: NoTerminal): boolean => n.agente === 'claude' || n.agente === 'codex'
 
 /**
  * Todos os cartões de Claude do espaço, nos três lugares (térreo, andares, `fora`), menos os agentes de um time: quem foi

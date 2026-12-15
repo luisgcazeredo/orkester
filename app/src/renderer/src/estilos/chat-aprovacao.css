@@ -176,9 +176,6 @@
   gap: 4px 10px;
   padding: 2px 12px 8px calc(9px + 26px + 8px + var(--recuo, 0px));
 }
-.time-linha.aprov-pendente .aprov-linha-botoes {
-  margin: -2px 8px 4px 6px;
-}
 .aprov-linha-botoes .chat-link {
   padding: 0;
 }
@@ -301,6 +298,7 @@
 /* ---------- U2: "espera você" no cabeçalho (pílula âmbar: o âmbar na borda e na marca, o texto em --texto) ---------- */
 
 .chat-topo-estado.aprov-espera-pilula {
+  white-space: nowrap; /* N1: "time espera você" não quebra em 900 px */
   gap: 5px;
   padding: 1px 9px;
   border: 1px solid var(--atencao);
@@ -342,8 +340,15 @@
    (contraste ≥ 4,5:1 no branco); o fio, o ponto e a borda ficam no âmbar de sempre. */
 .tema-claro .time-estado.pergunta,
 .tema-claro .chat-item-fala.atencao,
+.tema-claro .chat-espera-aprovar,
 .tema-claro .aprov-espera-marca {
-  color: color-mix(in srgb, var(--atencao) 50%, #000);
+  /* 1.9.16 D1: #a84a04 dá 5,8:1 no branco, 5,2:1 no painel e 4,9:1 na linha marcada (o 50% com preto dava 4,3:1 na marcada) */
+  color: #a84a04;
+}
+
+/* 1.9.16 D2: o tracejado do "Ainda não abriu" no claro era #e3e6ef (1,2:1 no branco): sobe para ~rgb(173,177,187) */
+.tema-claro .time-painel .time-linha.aprov-pendente > .time-abrir {
+  border-color: color-mix(in srgb, var(--texto-suave) 55%, var(--painel));
 }
 
 /* M2b: o contador da fila do aviso ("1 de 3 ‹ ›"): nada some sem aviso */
@@ -362,18 +367,41 @@
 }
 .aprov-aviso-contador span {
   padding: 0 6px;
+  white-space: nowrap;
+}
+/* D5 (L6): na barra da página, dentro do título do pedido de fora, sem sombra */
+.aprov-aviso-contador.na-barra {
+  align-self: auto;
+  flex-shrink: 0;
+  box-shadow: none;
 }
 .aprov-aviso-contador button {
+  /* 1.9.16 D4: alvo de 24 × 24 px (era uma tira de 7 px de padding) */
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 24px;
   margin: 0;
-  padding: 0 7px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--texto);
   font: inherit;
+  font-size: 15px;
+  line-height: 1;
   cursor: pointer;
 }
-.aprov-aviso-contador button:hover {
+.aprov-aviso-contador button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.aprov-aviso-contador button:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: -2px;
+}
+.aprov-aviso-contador button:hover:not(:disabled) {
   background: var(--hover);
 }
 
@@ -386,4 +414,37 @@
   background: color-mix(in srgb, var(--atencao) 10%, transparent);
   color: var(--texto);
   font-size: 0.9em;
+}
+
+/* 1.9.16 D3: os botões do pedido ficam DENTRO da caixa tracejada do "Ainda não abriu", na coluna do nome. A caixa não esmaece
+   inteira (os botões não podem ficar a 65%): o esmaecido vai só na sigla e no texto. */
+.time-linha.naoAbriu.aprov-pendente > .time-abrir {
+  opacity: 1;
+}
+.time-linha.aprov-pendente > .time-abrir .time-avatar,
+.time-linha.aprov-pendente > .time-abrir .time-nome-linha,
+.time-linha.aprov-pendente > .time-abrir .time-estado-linha {
+  opacity: 0.65;
+}
+.time-linha.aprov-pendente .time-corpo .aprov-linha-botoes {
+  margin: 2px 0 0;
+  padding: 0;
+  font-style: normal;
+  white-space: normal;
+}
+
+/* 1.9.16 D14 · lista estreita: com foto, o anel de 2 px na cor da conversa fica POR CIMA dela (o inset box-shadow ficaria embaixo da
+   imagem). Dois "Revisor" com a mesma foto continuam diferentes pela cor. */
+.chat-item-avatar:has(> .avatar-foto) {
+  position: relative;
+  overflow: hidden;
+  box-shadow: none;
+}
+.chat-item-avatar:has(> .avatar-foto)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px hsl(var(--matiz, 220) 55% 50% / 0.9);
+  pointer-events: none;
 }

@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CANAIS_AREA, type ConteudoArea } from '../shared/api'
 import { IMAGEM_VALIDA, PASTA_DADOS, pastaImagens } from './dados'
+import { PASTA_DAS_FOTOS } from './fotosDasFuncoes'
+import { FOTO_VALIDA } from './fotosDasFuncoes.puro'
 
 // Copiar e colar cartões entre espaços, andares e janelas, e colar prints como imagem.
 // Os cartões vão para a área de transferência como HTML com o JSON assinado (HMAC com uma chave que só
@@ -67,6 +69,12 @@ export function servirImagens(): void {
     const url = new URL(pedido.url)
     const espaco = url.hostname
     const arquivo = decodeURIComponent(url.pathname.replace(/^\//, ''))
+    // 1.9.16: `ork-imagem://funcoes/<id>-<8 hex>.png` = foto de função (fotosDasFuncoes.ts), só nomes de foto
+    if (espaco === 'funcoes') {
+      const foto = join(PASTA_DAS_FOTOS, arquivo)
+      if (!FOTO_VALIDA.test(arquivo)) return new Response('não', { status: 400 })
+      return existsSync(foto) ? net.fetch(pathToFileURL(foto).toString()) : new Response('não encontrada', { status: 404 })
+    }
     if (!ID_VALIDO.test(espaco) || !IMAGEM_VALIDA.test(arquivo)) return new Response('não', { status: 400 })
     const caminho = join(pastaImagens(espaco), arquivo)
     if (!existsSync(caminho)) return new Response('não encontrada', { status: 404 })

@@ -4,6 +4,7 @@ import { cordasEfetivas } from '../../../shared/quadro/bandas'
 import { mapearPlanos, ondeDoPlano, planosComTerminais } from '../../../shared/planos'
 import { estado, mudarEspaco } from './nucleo'
 import { comAprovacao, idsComChave, semAprovacaoNoTime } from '../chat/usarAprovacao'
+import { comSessaoDoPrincipal } from './sessaoDoNo.puro'
 
 // ---------- terminais: os processos moram no processo principal ----------
 
@@ -107,7 +108,7 @@ export function religarAprovacao(ids: readonly string[]): void {
 
 /** O processo principal descobriu a conversa (Codex) de cartões: fica salva para retomar. */
 export function anotarSessoes(descobertas: Record<string, string>): void {
-  for (const [id, sessao] of Object.entries(descobertas)) mudarTerminal(id, (n) => (n.sessao === sessao ? n : { ...n, sessao }))
+  for (const [id, sessao] of Object.entries(descobertas)) mudarTerminal(id, (n) => comSessaoDoPrincipal(n, sessao)) // sessao vazia = esquecer (N4)
 }
 
 /**

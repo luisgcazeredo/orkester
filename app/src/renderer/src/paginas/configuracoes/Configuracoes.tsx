@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { AppWindow, ArrowRight, FolderOpen, HardDrive, Info, Keyboard, LayoutGrid, MessagesSquare, Palette, Plug, Settings, SlidersHorizontal } from 'lucide-react'
+import { AppWindow, ArrowRight, FolderOpen, HardDrive, Info, Keyboard, LayoutGrid, Gauge, MessagesSquare, Palette, Plug, Settings, SlidersHorizontal } from 'lucide-react'
 import { alternarLinhasDoCodigo, usarLoja } from '../../estado/loja'
 import { definirAprovacaoPadrao, definirCodigoAoVivo, usarAprovacaoPadrao, usarCodigoAoVivo, ACOES_QUE_PEDEM } from '../../chat/preferencias'
+import { definirMostrarUso, usarMostrarUso } from '../../ui/UsoDaConta'
 import { SECOES as ATALHOS_DO_QUADRO } from '../../ui/Atalhos'
 import { Conexoes } from '../conexoes/Conexoes'
 import { apiPaginas, usarPaginas } from '../extra/estado'
@@ -98,6 +99,7 @@ function Geral() {
   const linhas = usarLoja((e) => e.preferencias.linhasDoCodigo !== false)
   const codigoAoVivo = usarCodigoAoVivo()
   const aprovacaoPadrao = usarAprovacaoPadrao()
+  const mostrarUso = usarMostrarUso()
   const tema = usarLoja((e) => e.preferencias.tema)
   const temPaginas = !!apiPaginas()
   const { lista } = usarPaginas()
@@ -137,6 +139,13 @@ function Geral() {
               <span>Conversa nova pede minha aprovação antes</span>
             </label>
             <p className="suave">Antes de {ACOES_QUE_PEDEM}, o pedido do agente espera você na conversa. Vale para quem ela abrir (e quem eles abrirem). Dá para trocar em cada conversa, no painel do time ou no menu do cartão.</p>
+          </Cartao>
+          <Cartao titulo="Uso da conta" icone={<Gauge size={15} />} dado="uso">
+            <label className="config-chave" data-config-mostrar-uso>
+              <input type="checkbox" role="switch" checked={mostrarUso} onChange={(e) => definirMostrarUso(e.target.checked)} />
+              <span>Mostrar o uso da conta na barra</span>
+            </label>
+            <p className="suave">Mostra quanto da cota de 5 horas e da semana do Claude e do Codex já foi usado. O número vem das conversas que você já faz; o Orkester não abre nenhum programa escondido para medir.</p>
           </Cartao>
           <Cartao titulo="Aparência" icone={<Palette size={15} />} dado="aparencia">
             <p>

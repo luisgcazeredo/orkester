@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { ApiChat, EstadoDoChat, EventoDoChat, MotorDoCartao, QuandoTrocar, RespostaDePermissao, ResultadoDaTroca } from '../../../shared/chat'
+import type { ApiChat, BloqueioDoChat, EstadoDoChat, EventoDoChat, MotorDoCartao, QuandoTrocar, RespostaDePermissao, ResultadoDaTroca } from '../../../shared/chat'
 import type { CartaoDePermissao } from '../../../shared/permissaoDoChat'
 import { aplicar, aplicarItens, MODELO_VAZIO, type ModeloDaConversa } from './linhaDoTempo'
 
@@ -124,6 +124,15 @@ export async function religarConversa(id: string): Promise<EstadoDoChat | null> 
   return retrato.estado
 }
 
+/**
+ * 1l (1.9.16): o principal trocou o PROCESSO do cartão (outro agente, modelo ou esforço) e apagou o cache da conversa; a vista que a
+ * tela já tinha seguia mostrando a conversa do agente que saiu. As mensagens da janela ao principal mantêm a ordem: chamado logo
+ * depois do `terminal.trocar`, o retrato já vem do processo novo. Sem tela ligada à conversa, não faz nada.
+ */
+export function religarDepoisDaTroca(id: string): void {
+  void religarConversa(id)
+}
+
 /** Liga uma tela à conversa. Devolve a função que a solta. */
 export function ligarConversa(id: string): () => void {
   let c = conversas.get(id)
@@ -239,6 +248,13 @@ export async function enviarMensagem(id: string, texto: string): Promise<'enviad
   const ok = await api().enviar(id, limpo).catch(() => false)
   return ok ? 'enviada' : 'falhou'
 }
+
+/** N1 (1.9.16): o chat do cartão está bloqueado agora (lê o retrato no principal; sem tela ligada também). `null` = sem bloqueio ou sem conversa. */
+export const bloqueioDoCartao = (id: string): Promise<BloqueioDoChat | null> =>
+  api()
+    .ligar(id)
+    .then((r) => r?.estado?.bloqueio ?? null)
+    .catch(() => null)
 
 export function tirarDaFila(id: string, indice: number): void {
   const c = conversas.get(id)

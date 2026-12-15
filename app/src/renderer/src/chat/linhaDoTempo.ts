@@ -370,11 +370,26 @@ export interface LinhaDoDiff {
 /** As linhas do diff que o principal montou (contra o arquivo de hoje) no formato da tela. */
 export const linhasDoCartao = (linhas: ReadonlyArray<{ t: ' ' | '+' | '-' | '@'; texto: string }>): LinhaDoDiff[] => linhas.map((l) => ({ sinal: l.t, texto: l.texto }))
 
+/** As linhas + e − de um diff unificado (sem cabeçalhos nem contexto; trechos distantes não se juntam). */
+function linhasDoDiffUnificado(diff: string): LinhaDoDiff[] {
+  const r: LinhaDoDiff[] = []
+  let emTrecho = false
+  for (const l of diff.replace(/\r\n/g, '\n').split('\n')) {
+    if (l.startsWith('@@')) emTrecho = true
+    else if (emTrecho && l.startsWith('+')) r.push({ sinal: '+', texto: l.slice(1) })
+    else if (emTrecho && l.startsWith('-')) r.push({ sinal: '-', texto: l.slice(1) })
+  }
+  return r
+}
+
 /** O que mudou numa edição, só pelo pedido (sem ler o arquivo): o que sai em `-`, o que entra em `+`. */
 export function linhasDoDiff(nome: string, entrada: Record<string, unknown>): LinhaDoDiff[] {
   const sai = (t: unknown): LinhaDoDiff[] => linhasDe(texto(t)).map((l) => ({ sinal: '-', texto: l }))
   const entra = (t: unknown): LinhaDoDiff[] => linhasDe(texto(t)).map((l) => ({ sinal: '+', texto: l }))
   if (nome === 'Write') return entra(entrada.content)
+  // S-b: arquivo apagado do Codex (`old_string` é o próprio `diff`) conta as linhas do conteúdo, não o diff (pode ter `@@` dentro)
+  // Codex: o `diff` unificado conta só as linhas + e − (o contexto não saiu nem entrou); sem ele cai no old/new
+  if (nome === 'Edit' && typeof entrada.diff === 'string' && entrada.old_string !== entrada.diff && /^@@/m.test(entrada.diff)) return linhasDoDiffUnificado(entrada.diff)
   if (nome === 'Edit') return [...sai(entrada.old_string), ...entra(entrada.new_string)]
   if (nome === 'MultiEdit') {
     const edicoes = Array.isArray(entrada.edits) ? entrada.edits : []
@@ -651,7 +666,17 @@ export const MODOS_DO_CHAT: readonly InfoDoModo[] = [
   { modo: 'bypassPermissions', rotulo: 'Sem perguntas', descricao: 'Faz tudo sem pedir. Só numa pasta que você aceita desfazer.', perigo: true }
 ]
 
-export const infoDoModo = (m: ModoDePermissao): InfoDoModo => MODOS_DO_CHAT.find((x) => x.modo === m) ?? MODOS_DO_CHAT[3]
+/** 1.9.16 (D1): o Auto do Claude tem um verificador; o Codex não tem: o texto dele diz o que o Codex faz de fato. */
+const DESCRICAO_DO_AUTO_DO_CODEX = 'Edita a pasta e roda comando sem perguntar; o Codex pede só quando ele mesmo decide que precisa.'
+
+/** Os modos do chat com o texto do agente do cartão (só o Auto muda de texto). */
+export const modosDoChat = (agente?: string): readonly InfoDoModo[] =>
+  agente === 'codex' ? MODOS_DO_CHAT.map((m) => (m.modo === 'auto' ? { ...m, descricao: DESCRICAO_DO_AUTO_DO_CODEX } : m)) : MODOS_DO_CHAT
+
+export const infoDoModo = (m: ModoDePermissao, agente?: string): InfoDoModo => modosDoChat(agente).find((x) => x.modo === m) ?? modosDoChat(agente)[3]
+
+/** "O Claude espera você: …" com o nome do agente do cartão (o do Codex não diz "Claude"). */
+export const frasePedidoQueEspera = (agente: string | undefined, titulo: string): string => `O ${agente === 'codex' ? 'Codex' : 'Claude'} espera você: ${titulo}`
 
 // ---------- placa (zoom longe / cartão baixo) ----------
 
@@ -664,7 +689,17 @@ export const usarPlaca = (zoom: number, alturaDoCartao: number): boolean => zoom
 export const eFalaInterna = (t: string): boolean => /^\[Request interrupted by user[^\]]*\]$/.test(t.trim()) || /^No response requested\.?$/.test(t.trim())
 
 /** Última fala do agente, para a placa e para a lista da página. */
+/**
+ * N3 (1.9.16): link markdown com caminho do Windows (`[b.txt](C:\\Users\\x\\b.txt)`) quebra no leitor (espaço, barra invertida) e
+ * saía cru. Só na lista/placa (texto puro): fica o nome; na conversa o `renderizarMarkdown` faz o link (caminho completo).
+ */
+export const semLinkDeCaminho = (t: string): string => t.replace(/\[([^\]\n]+)\]\(\s*<?[A-Za-z]:[\\/](?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
+
 export function ultimaFala(m: ModeloDaConversa): string {
+  return semLinkDeCaminho(ultimaFalaCrua(m))
+}
+
+function ultimaFalaCrua(m: ModeloDaConversa): string {
   if (m.parcial?.texto.trim() && !eFalaInterna(m.parcial.texto)) return m.parcial.texto.trim()
   for (let i = m.entradas.length - 1; i >= 0; i--) {
     const e = m.entradas[i]
@@ -986,8 +1021,8 @@ export function recadoEmUmaLinha(texto: string): { primeira: string; longo: bool
   return { primeira: cortada ? `${primeira.slice(0, LETRAS_DO_RECADO_EM_LINHA - 1).trimEnd()}…` : primeira, longo: maisLinhas || cortada }
 }
 
-/** O comando é uma chamada do `ork` (começo da linha ou depois de ; & | ( ou espaço), não um `npm test` qualquer. */
-const CHAMA_O_ORK = /(?:^|[\s;&|(])ork(?:\.(?:cmd|exe|ps1))?\s+\S/i
+/** O comando é uma chamada do `ork` (começo da linha ou depois de ; & | ( espaço, \ ou /; com ou sem aspa), não um `npm test` qualquer. 1.9.16 D11: com caminho (`C:\x\ork.cmd abrir`, `./ork abrir`, `& "…\ork.exe" kanban`). */
+const CHAMA_O_ORK = /(?:^|[\s;&|(\\/])ork(?:\.(?:cmd|exe|ps1))?["']?\s+\S/i
 
 /** E8: as ações em andamento que são o próprio agente chamando o Orkester (`ork …` no Bash/PowerShell, ou `mcp__orkester…`): é o pedido parado esperando o "aprovar". Outro comando rodando (`npm test`) continua na tela. */
 export function idsDoQueEspera(corpo: readonly Entrada[]): string[] {

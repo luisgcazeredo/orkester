@@ -93,6 +93,8 @@ export interface HistoricoDoChat {
   anexar(cartao: string, eventos: EventoDoChat[], agora?: number): void
   /** O que está guardado do cartão, em ordem; linha estragada é pulada. */
   ler(cartao: string): ItemDoHistorico[]
+  /** Tira a ÚLTIMA linha do cache numa gravação só (arquivo .tmp + rename, como a poda). */
+  tirarUltimo(cartao: string): void
   /** Apaga o cache do cartão (cartão apagado). */
   apagar(cartao: string): void
   /** Apaga o cache de todo cartão que não está em `existentes` (cartão apagado com o app fechado). */
@@ -152,6 +154,20 @@ export function criarHistorico(raiz: string = pastaDosChats(), limite: number = 
         return itens
       } catch {
         return []
+      }
+    },
+    tirarUltimo(cartao) {
+      const arquivo = arquivoDe(cartao)
+      if (!arquivo || !existsSync(arquivo)) return
+      tamanhos.delete(cartao)
+      try {
+        const linhas = readFileSync(arquivo, 'utf8').split('\n').filter(Boolean)
+        linhas.pop()
+        const tmp = `${arquivo}.tmp`
+        writeFileSync(tmp, linhas.length ? `${linhas.join('\n')}\n` : '')
+        renameSync(tmp, arquivo)
+      } catch {
+        // cache é só de exibição
       }
     },
     apagar(cartao) {

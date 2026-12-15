@@ -9,6 +9,7 @@ import { conferirTarefa, porNaTarefa, rodarKanban } from './kanban'
 import { validarChamada, type NomeDeVerbo } from './verbos'
 import { esperarSessao, sessaoPorCracha, sessoesDoEspaco, telaDe } from './terminais'
 import { portaoDaAprovacao } from './aprovacao'
+import { comPedidoEmCurso } from './portaoDaAprovacao'
 import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosModelos } from './modelos'
 import { janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
 import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre } from './espera'
@@ -67,7 +68,7 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
     return { saida: await trocarModeloDe(alvo, pos[1], opcoes, async (modelo, esforco) => pedirAJanela({ tipo: 'usuario', espacoId: espaco.id, acao: 'modelo', alvo: alvo.id, modelo, esforco })) }
   },
 
-  /** Chat ⇄ terminal de qualquer cartão do espaço (1.9.13): o usuário pode tudo; só Claude tem chat. Interromper é só dele. */
+  /** Chat ⇄ terminal de qualquer cartão do espaço (1.9.13): o usuário pode tudo; Claude e Codex têm chat, o shell não. Interromper é só dele. */
   motor: async ({ pos, opcoes }) => {
     const espaco = espacoDoUsuario(opcoes)
     const alvo = acharEntre(sessoesDoEspaco(espaco.id), pos[0])
@@ -224,8 +225,18 @@ export async function executarComoUsuario(chave: ChaveGuardada, pedido: Pedido, 
   const rodar = (): Promise<ResultadoDoComando> => handler({ chave, pos: chamada.posicionais, opcoes: chamada.opcoes, texto })
   const origem = sessaoPorCracha(pedido.origem)
   if (!origem) return rodar()
-  const fim = await portaoDaAprovacao(origem, { verbo: chamada.verbo.nome, posicionais: chamada.posicionais, opcoes: chamada.opcoes, texto, via: 'mcp', comoUsuario: true }, cancelado, rodar)
+  // aprovado a tempo: o portão avisa o id do pedido e o handler roda COM ele (igual ao cano), dentro de `comPedidoEmCurso`
+  let aprovado: { pedido: string; comando: string } | undefined
+  const fim = await portaoDaAprovacao(
+    origem,
+    { verbo: chamada.verbo.nome, posicionais: chamada.posicionais, opcoes: chamada.opcoes, texto, via: 'mcp', comoUsuario: true },
+    cancelado,
+    rodar,
+    (pedido, comando) => {
+      aprovado = { pedido, comando }
+    }
+  )
   if (fim.tipo === 'recusar') throw new Error(fim.texto)
   if (fim.tipo === 'depois') return { saida: fim.saida }
-  return rodar()
+  return aprovado ? comPedidoEmCurso(origem.id, aprovado.comando, aprovado.pedido, rodar) : rodar()
 }

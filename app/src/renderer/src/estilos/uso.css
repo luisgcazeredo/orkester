@@ -1,0 +1,149 @@
+/* Uso da conta (1.9.16, frente B): o selo no pé da barra de páginas e o painel com as janelas de cada conta. */
+
+.uso-selo {
+  margin-top: auto; /* o pé da barra, logo acima da engrenagem */
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: stretch;
+  width: 100%;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+
+.uso-selo + .barra-engrenagem {
+  margin-top: 0;
+}
+
+.uso-selo:hover,
+.uso-selo.ativo {
+  background: var(--hover);
+}
+
+.uso-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.uso-mini i {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+.uso-mini b {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.uso-ok {
+  color: var(--texto);
+}
+
+.uso-alerta {
+  color: #e8a21a;
+}
+
+.uso-critico {
+  color: var(--perigo);
+}
+
+.uso-sem {
+  color: var(--texto-suave);
+}
+
+.uso-painel {
+  position: fixed;
+  z-index: 1000;
+  width: 330px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--painel);
+  color: var(--texto);
+  box-shadow: var(--sombra);
+}
+
+.uso-painel-titulo {
+  margin: 0 0 var(--espaco-2);
+  font-size: 13px;
+}
+
+.uso-conta {
+  padding: var(--espaco-2) 0;
+  border-top: 1px solid var(--borda-suave);
+}
+
+.uso-conta-titulo {
+  margin: 0 0 var(--espaco-1);
+  font-size: 12px;
+}
+
+.uso-linha {
+  display: grid;
+  grid-template-columns: 82px 1fr 48px;
+  align-items: center;
+  column-gap: var(--espaco-2);
+  row-gap: 1px;
+  margin: 5px 0;
+  font-size: 12px;
+}
+
+.uso-rotulo {
+  white-space: nowrap;
+}
+
+.uso-valor {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.uso-reseta {
+  grid-column: 2 / 4;
+  font-size: 11px;
+  color: var(--texto-suave);
+}
+
+.uso-barra {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--raio-pilula);
+  background: var(--borda-suave);
+}
+
+.uso-barra-cheio {
+  display: block;
+  height: 100%;
+  border-radius: var(--raio-pilula);
+  background: var(--destaque);
+}
+
+.uso-barra-cheio.uso-alerta {
+  background: #e8a21a;
+}
+
+.uso-barra-cheio.uso-critico {
+  background: var(--perigo);
+}
+
+.uso-nota {
+  margin: var(--espaco-1) 0 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--texto-suave);
+}
+
+.uso-rodape {
+  margin-top: var(--espaco-2);
+}

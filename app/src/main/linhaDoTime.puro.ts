@@ -36,9 +36,14 @@ export function itensDaLinhaPuros(raiz: string, linhas: readonly LinhaDoRegistro
   // 1.9.15 (#408, U6): a linha da ação (`Abriu Filho-A`) NÃO leva o `pedido` no registro; só a decisão leva. Sem casar as duas, a
   // ação aprovada saía sem o "✓ você aprovou" e a decisão avulsa ficava como uma 2ª linha ("Pediu abrir · abrir shell…").
   // Casa a decisão com a PRIMEIRA ação seguinte do mesmo autor e do mesmo verbo (o 1º trecho do texto da decisão), até 2 min depois.
+  // 1.9.16 (#412): a ação liberada pelo portão agora grava o `pedido` dela; o casamento é por id. A heurística abaixo fica só
+  // para a linha ANTIGA (sem id) e só para a decisão cuja ação não trouxe o id.
   const casadas = new Map<LinhaDoRegistro, string>()
+  const comAcaoPorId = new Set<string>()
+  for (const l of linhas) if (l.pedido && l.comando !== 'aprovacao-aprovada' && l.comando !== 'aprovacao-recusada') comAcaoPorId.add(l.pedido)
   for (const d of linhas) {
     if (d.comando !== 'aprovacao-aprovada') continue
+    if (d.pedido && comAcaoPorId.has(d.pedido)) continue
     const verbo = d.texto.split(' · ')[0]
     const hora = Date.parse(d.quando)
     const autor = d.deId ?? d.de

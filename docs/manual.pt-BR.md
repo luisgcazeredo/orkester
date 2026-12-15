@@ -2,7 +2,7 @@
 
 [English](manual.md) · Português
 
-[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026, e com a 1.9.9 (Trocar a pasta do espaço e a pergunta da 1ª abertura, fluxos por função, Conexões em dois grupos, as sobras da 1.9.8) em 01/12/2026, e com a 1.9.15 (linha do tempo do time, "Pede aprovação", menu de modelo, selo coordena) em 10/12/2026, conferido contra o código por busca. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
+[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026, e com a 1.9.9 (Trocar a pasta do espaço e a pergunta da 1ª abertura, fluxos por função, Conexões em dois grupos, as sobras da 1.9.8) em 01/12/2026, e com a 1.9.15 (linha do tempo do time, "Pede aprovação", menu de modelo, selo coordena) em 10/12/2026, e com a 1.9.16 (Codex em chat, uso da conta, foto da função, time espera você e painel em árvore) em 14/12/2026, conferido contra o código por busca. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
 
 Este manual é para quem nunca viu o Orkester. Ele explica cada página, botão, menu e atalho, na ordem em que você
 vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando dos agentes em
@@ -366,9 +366,9 @@ Detalhes em [Página Agentes](#página-agentes).
 
 ## Chat
 
-Só o Claude tem chat. Um cartão de Claude fica **em chat** (a conversa em mensagens, sem tela de terminal) ou **em
+Claude e Codex têm chat; o shell não. Um cartão de Claude ou de Codex fica **em chat** (a conversa em mensagens, sem tela de terminal) ou **em
 terminal** (o de sempre). É o mesmo agente e a mesma conversa: trocar fecha um jeito e abre o outro retomando a
-conversa, na mesma pasta. Codex e shell ficam só em terminal. Um cartão aberto pelo Auto também abre em terminal, por
+conversa, na mesma pasta. O shell fica só em terminal. Um cartão aberto pelo Auto também abre em terminal, por
 enquanto.
 
 ### O que precisa
@@ -395,6 +395,37 @@ No cabeçalho do cartão, à direita, fica o seletor **Chat│Terminal** (a part
 
 O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia do `ork`](ork.pt-BR.md) e
 `trocar_motor` no [guia do MCP](mcp.pt-BR.md).
+
+## Codex em chat (1.9.16)
+
+O Codex também tem chat, como o Claude. Um cartão de Codex **nasce em chat** (um processo `codex app-server` por cartão), e
+o seletor Chat│Terminal vale para ele. A conversa é a mesma (a thread do Codex) e volta ao reabrir o app.
+
+- **Resposta** do Codex com o rótulo `● Codex:`. Enviar com o turno aberto **redireciona** o turno (não entra em fila).
+- **Parar** interrompe a rodada, que fica como `Parou aqui (você interrompeu)`.
+- **Modelo e esforço** trocam sem reabrir o processo: valem a partir da próxima mensagem, e a conversa continua. O menu
+  da pílula lista os modelos do próprio Codex.
+- **Chat para terminal** reabre com `codex resume`, com o modelo e o esforço do cartão. **Terminal para chat** exige a
+  primeira resposta antes (a mensagem diz "espere a 1ª resposta").
+- **Conversa só no Chat com Codex não dorme**: ela abre direto, sem o "Parou aqui (o app fechou)" da conversa do Claude.
+- O histórico do terminal do Codex **não** é lido para o chat, e o do Claude não vale para cartão de Codex.
+
+**Pedidos de aprovação.** O comando e a edição aparecem no cartão como os do Claude. O Codex oferece várias opções, mas o
+Orkester só usa **Aceitar** e **Recusar**. Nunca aparece "aceitar para a sessão" nem "aceitar e liberar o comando para
+sempre". **Aceitar e não perguntar mais nesta conversa** no Codex troca o modo da conversa para aceitar edições. Modo
+e modelo valem a partir da próxima mensagem. No Windows, o pedido mostra o comando (PowerShell), não o diff.
+
+**Pasta fora da lista de confiáveis do Codex.** O Codex abre o chat em **qualquer** pasta e roda ali mesmo. Na primeira vez, o cartão mostra a nota **Esta pasta não está na lista de confiáveis do Codex; ele roda aqui assim mesmo.** Não há cartão de bloqueio, nem botões **Abrir em terminal** / **Escolher outra pasta**, nem dica para o Codex. **Confiar (botão e faixa) vale só para o Claude**, e o Orkester não grava o `config.toml`.
+Se o Codex não é encontrado, o cartão diz "Reinstale o Codex CLI, ou abra o cartão em terminal."
+
+**Limites.** Versão testada: Codex 0.177.4. Outra versão mostra um aviso, mas não bloqueia. **workspace-write** deixa o
+Codex gravar no TEMP do usuário. As flags de permissão do comando do Codex não valem no chat: vale o modo do cartão
+(`auto` por padrão). **Auto** com Codex continua abrindo em terminal.
+
+**Modelos.** O menu da pílula e a Nova conversa leem a lista de modelos do próprio Codex, uma vez por janela (um canal interno do app, não um comando do `ork` nem do MCP). Se a leitura falhar, vale a lista de reserva. Um modelo novo que aparece no Codex só entra na lista ao reabrir a janela.
+
+**Não verificado na tela:** o Codex real dentro do app (a prova usa um Codex de mentira; o Codex real foi testado à parte,
+por script). O visual dos botões e do bloqueio.
 
 ### Modo de permissão
 
@@ -450,6 +481,11 @@ pedido espera, um agente que pergunta sobre ele vê `pergunta` no `ork quem`.
 - **Erros:** um comando que falhou aparece dentro do grupo, com `✗`. Um erro da rodada (limite de uso, o processo saiu)
   vira um cartão vermelho que diz o que houve e o que fazer.
 
+**Mensagem devolvida.** Se você escreve numa conversa do Claude em pasta sem confiança e o chat não consegue abrir, a sua
+primeira mensagem volta para a caixa de texto. O cartão de bloqueio mostra o aviso **A 1ª mensagem não foi; ela voltou
+para a caixa.** (some em 15 s), o texto do rascunho enquanto ele existir, e o botão **Copiar**. Não há campo de envio no
+cartão. Um rascunho por conversa. No Codex não há volta: a mensagem simplesmente vai.
+
 ### Pasta que o Claude ainda não confia
 
 O chat só roda numa pasta que o Claude já confia, porque o Claude em chat não mostra a pergunta de confiança. Se a pasta
@@ -482,8 +518,7 @@ O título é a sua primeira mensagem (o prompt da função não conta) até voc�
 
 **+ Nova conversa** abre um diálogo:
 
-- **Com quem**: primeiro as funções do espaço, cada uma com a primeira frase do prompt e o modelo; depois os presets. Codex
-  e shell aparecem apagados, com o motivo "Sem chat por enquanto: abre em terminal, no Quadro", porque só o Claude tem chat.
+- **Com quem**: primeiro as funções do espaço, cada uma com a primeira frase do prompt e o modelo; depois os presets. o shell aparece apagado, com o motivo "Sem chat por enquanto: abre em terminal, no Quadro", porque o shell não tem chat. Claude e Codex aparecem normais.
 - **Modelo · esforço**: vem preenchido pela regra de sempre (o que você pediu, depois a função, depois o preset). Uma dica
   diz de onde veio. Trocar o modelo zera o esforço.
 - **Pasta**: a da função ou a do espaço. **Escolher…** escolhe outra.
@@ -549,6 +584,18 @@ Uma conversa em chat cujo agente abriu outros agentes mostra um **painel do time
   **terminal**, como antes.
 - **Escrever direto a um agente**: a barra diz "(o Maestro vê o que você mandar)". Sua mensagem aparece na conversa do
   Maestro como **Você → Designer**. O Maestro recebe o aviso junto com a próxima mensagem ou pedido dele.
+
+### Time espera você e painel em árvore (1.9.16)
+
+- **Cabeçalho da raiz**: quando um agente lá embaixo (o filho, o neto) espera a sua decisão, a pílula do Maestro diz
+  **time espera você**, com ◐. O tooltip lista os pedidos, um por linha.
+- **Painel em árvore**: a raiz no topo e, abaixo dela, os agentes que ela abriu, cada um com os seus. Entre irmãos a ordem é:
+  espera você, trabalhando, livre, ainda não abriu. Fechados vão para o fim.
+- **Contador da fila de avisos**: com 1 pedido, `1 de 3`; com dois à vista, `1–2 de 3`. A fila não gira: ‹ e › ficam
+  apagados quando não há mais para o lado. Os botões têm 24 × 24 px.
+- **Pedido do time.** O pedido de alguém do time da **própria** conversa aparece na barra dela, com **Aprovar** e **Recusar**; na linha do painel fica só **Ver pedido ›** (que leva ao Quadro, com o cartão de quem pediu enquadrado), para o botão nunca aparecer em dobro. O pedido cuja raiz é outro time no painel não entra na barra. O contador `1 de 3 ‹ ›` da barra é dos pedidos **de fora** (raiz fora do chat, por exemplo um agente em terminal com a chave).
+- **Conversa que espera confiança.** Na página Chat, a conversa cuja pasta ainda não é confiada aparece com um ponto âmbar parado e o motivo "espera confiar". O tooltip diz de qual agente é (Claude ou Codex).
+- **Linha da decisão.** Quando você decide um pedido, a linha na conversa diz o que foi pedido, por exemplo "Pediu fechar Revisor".
 
 ### Linha do tempo do time (1.9.15)
 
@@ -648,6 +695,25 @@ Ao reabrir o Orkester, a conversa aparece como você deixou. As rodadas feitas n
 aparece `12 mensagens no terminal — abra em terminal para ver`, com o botão **Abrir em terminal**.
 
 Apagar o cartão, ou a conversa, apaga também a cópia que o Orkester guarda. A conversa em si fica com o Claude, como antes.
+
+## Uso da conta (1.9.16)
+
+Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação: não bloqueia nada.
+
+- **O selo** fica na barra de páginas, logo acima da engrenagem: `CL 4%` (Claude) e `CX ?` (Codex sem dado). A cor fica
+  âmbar a partir de 80% e vermelha a partir de 95%. Clicar abre um painel com **reseta em…** e **atualizado há…**. Claude
+  aparece como "conta compartilhada".
+- **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o uso da conta na barra** (ligada por padrão).
+- **Claude**: só a janela de **semana**. Não há linha de 5 h para o Claude. A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
+- **Codex**: a janela de **5 h** e a de **semana**.
+- **"Não sei"**: valor fora de 0 a 100, negativo ou ausente aparece como "?" e nunca como 0%. Janela cujo horário de
+  reset já passou some.
+- **Como é lido**: o Claude informa pelo próprio processo; o Codex pelos cartões em chat e pelas últimas sessões do
+  disco (só os últimos 512 KB de até 6 arquivos mais novos dos últimos 7 dias, no máximo 300 arquivos, nunca o texto da conversa).
+  **Sessões mais antigas não são lidas.** A leitura acontece ao abrir o app e ao abrir o painel, no máximo uma vez por minuto. Não há processo em
+  segundo plano.
+
+**Não verificado na tela:** a aparência do selo e do painel na janela real, e o tempo de leitura em disco com muitas sessões.
 
 ## Cordas, bandas e partituras
 
@@ -886,6 +952,13 @@ modelo e esforço de `~/.claude/settings.json` ou `~/.codex/config.toml`; sem le
 que se espera dele, o que não fazer…"). **Nova função**, **Desfazer alterações**, **Salvar** (desligado enquanto há
 erro: sem nome, nome repetido, prompt vazio, modelo inválido, esforço que o motor não aceita). Um agente abre uma
 função com `ork abrir claude --funcao "Nome"`. Uma função pode ser escolhida como **coordenador** opcional do espaço (veja [A página Kanban](#página-kanban)); "Maestro" é só um nome comum para ela.
+
+**Foto da função (1.9.16).** Na página Funções, cada função pode ter uma foto no lugar da sigla. Clique em **Foto**
+(ou **Trocar foto**) e escolha um PNG, JPG ou WebP de até 5 MB. A imagem é cortada no centro, quadrada, e salva com 128 × 128.
+**Tirar** volta à sigla. Recusas: arquivo acima de 5 MB, lado maior que 4096 px, formato errado ou arquivo que não abre.
+Sem foto (ou se o arquivo sumiu), o círculo mostra a sigla e a cor da função. A foto aparece no painel do time e nos
+recados e entregas do chat. Na lista larga (1100 px ou mais, ou sem time) ainda não aparece. Funções apagadas e fotos que
+sobram são limpas ao abrir o app. **Não verificado na tela:** o seletor do Windows e o visual da foto.
 
 **Presets**: Nome, Motor (Claude Code, Codex, Só o PowerShell), Comando digitado no PowerShell, Modelo, Esforço.
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. De 1 a 50 presets; comando de uma linha.

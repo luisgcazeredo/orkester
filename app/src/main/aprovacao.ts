@@ -162,11 +162,12 @@ export async function portaoDaAprovacao(
   eu: Sessao,
   chamada: ChamadaDoPortao,
   cancelado: () => boolean,
-  executarDepois: () => Promise<ResultadoDoComando>
+  executarDepois: () => Promise<ResultadoDoComando>,
+  aoAprovarATempo?: (pedido: string, comando: string) => void
 ): Promise<FimDoPortao> {
   const cartao = cartaoDe(eu)
   if (!cartao) return { tipo: 'seguir' }
-  return motor.portao(cartao, chamada, cancelado, executarDepois)
+  return motor.portao(cartao, chamada, cancelado, executarDepois, aoAprovarATempo)
 }
 
 /** Os pedidos presos que aparecem na conversa `raiz`; sem `raiz`, todos do espaço (A1, D1.7: o aviso da janela). */

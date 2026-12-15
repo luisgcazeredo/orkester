@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import type { NoTerminal } from '../../../shared/modelo'
-import { esforcoLegivel, esforcosDoMotor, modeloEfetivo, MODELOS_PADRAO, nomeDoModelo, nomeNoMenu, rotuloDoModelo, type Esforco } from '../../../shared/modelos'
+import { esforcoLegivel, esforcosDoMotor, idMarcadoDoCodex, modeloEfetivo, modelosDoMotor, nomeDoModelo, nomeNoMenu, rotuloDoModelo, type Esforco } from '../../../shared/modelos'
 import { planoDoCartao } from '../../../shared/planos'
 import { trocarModeloDoCartao } from '../estado/caixa'
 import { lerEstado } from '../estado/loja'
@@ -9,6 +9,7 @@ import '../estilos/chat-aprovacao.css'
 import { idMarcadoNoMenu } from './modeloDoMenu'
 import { usarMenuComTeclado } from './menuTeclado'
 import { usarModelosVistos } from './preferencias'
+import { usarListaDeModelos } from './listaDeModelos'
 
 /** Por que o menu está apagado com a conversa ocupada (a troca reabre o processo com `--resume`). */
 export const MOTIVO_OCUPADO = 'Ele está trabalhando: troque quando ficar livre (a troca reabre a conversa).'
@@ -29,10 +30,15 @@ export function MenuDoModelo({ no, rotulo, ocupado, motivo = MOTIVO_OCUPADO, rea
   const menu = usarMenuComTeclado(aberto, () => setAberto(false), pilula)
   // L1 (r2): o que o cartão RODA (campos ou --model/--effort da linha de comando), não só o que está nos campos
   const efetivo = modeloEfetivo(no.agente, no.comando, no.modelo, no.esforco)
-  const esforcos = esforcosDoMotor('claude', efetivo.modelo, MODELOS_PADRAO)
+  // 1.9.16: o menu é do motor do cartão: Claude (apelidos e versões) ou Codex (os ids que o servidor dá, sem apelido)
+  const agente = no.agente === 'codex' ? 'codex' : 'claude'
+  const lista = usarListaDeModelos()
+  const modelos = modelosDoMotor(agente, lista)
+  const esforcos = esforcosDoMotor(agente, efetivo.modelo, lista)
   const vistos = usarModelosVistos()
-  const conhecido = !efetivo.modelo || MODELOS_PADRAO.claude.some((m) => m.id === efetivo.modelo)
-  const idMarcado = idMarcadoNoMenu(no, real, MODELOS_PADRAO.claude.map((m) => m.id))
+  const conhecido = !efetivo.modelo || modelos.some((m) => m.id === efetivo.modelo)
+  const ids = modelos.map((m) => m.id)
+  const idMarcado = agente === 'codex' ? idMarcadoDoCodex(efetivo.modelo, real, ids) : idMarcadoNoMenu(no, real, ids)
   const esforcoDito = efetivo.esforco
   // C3: nenhum segmento aceso = o esforço é o padrão do motor; a linha cinza diz isso (e qual é, quando se sabe)
   const esforcoPadrao = esforcoDito ? undefined : rotuloDoModelo(no, real, vistos)?.esforco?.texto
@@ -67,7 +73,15 @@ export function MenuDoModelo({ no, rotulo, ocupado, motivo = MOTIVO_OCUPADO, rea
         aria-haspopup="menu"
         aria-expanded={aberto}
         title="Modelo e esforço deste agente: troca na hora, com a conversa livre"
-        onClick={() => setAberto((a) => !a)}
+        onClick={() => {
+          // N6: esperando você aprovar, o menu não tem o que oferecer e, aberto, cobria Aprovar/Recusar (que ficam logo acima):
+          // o motivo vai num aviso do tamanho de uma linha, sem abrir o menu
+          if (motivo === MOTIVO_ESPERA && ocupado) {
+            setAviso(motivo)
+            return
+          }
+          setAberto((a) => !a)
+        }}
         // L5: apagado, nenhum item recebe o foco; o Esc na pílula também fecha
         onKeyDown={(e) => {
           if (e.key === 'Escape' && aberto) {
@@ -90,7 +104,7 @@ export function MenuDoModelo({ no, rotulo, ocupado, motivo = MOTIVO_OCUPADO, rea
                 <span className="chat-menu-rotulo"><Check size={11} aria-hidden /> {nomeDoModelo(efetivo.modelo, vistos)}</span>
               </button>
             )}
-            {MODELOS_PADRAO.claude.map((m) => {
+            {modelos.map((m) => {
               const marcado = m.id === idMarcado
               return (
                 <button key={m.id} role="menuitemradio" aria-checked={marcado} disabled={ocupado} className={`chat-menu-item${marcado ? ' marcado' : ''}`} data-modelo={m.id} onClick={() => !marcado && trocar({ modelo: m.id })}>
@@ -114,7 +128,11 @@ export function MenuDoModelo({ no, rotulo, ocupado, motivo = MOTIVO_OCUPADO, rea
           </div>
         </>
       )}
-      {aviso && <span className="aprov-modelo-aviso" role="status" data-teste="chat-modelo-aviso">{aviso}</span>}
+      {aviso && (
+        <span className="aprov-modelo-aviso" role="status" data-teste="chat-modelo-aviso" style={aviso === MOTIVO_ESPERA ? { position: 'static', display: 'block', marginTop: 4 } : undefined}>
+          {aviso}
+        </span>
+      )}
     </span>
   )
 }

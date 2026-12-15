@@ -15,10 +15,11 @@ import type {
 import type { PedidoNoQuadro } from './quadro/agente'
 import type { FichaDeCatalogo } from './catalogo'
 import type { PreferenciasParciais } from './preferencias'
-import type { Esforco, PadraoDoMotor } from './modelos'
+import type { Esforco, ListaDeModelos, PadraoDoMotor } from './modelos'
 import type { TarefaDoAgente } from './kanban'
 import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto } from './kanbanAuto'
 import type { ApiChat, ModoDePermissao, MotorDoCartao } from './chat'
+import type { ApiUso } from './usoDaConta'
 import type { DecisaoDeAprovacao, PedidoSegurado } from './aprovacao'
 import type { LinhaDoTempoDoTime } from './linhaDoTime'
 
@@ -178,7 +179,8 @@ interface ApiTerminal {
    * O cartão passou a ser de outro agente: encerra o processo e abre o novo. A espec nova chega antes, pelo
    * `sincronizar` (as mensagens para o processo principal mantêm a ordem).
    */
-  trocar(id: string): void
+  /** `antes`: agente, motor e comando do cartão ANTES da mudança (só a troca de modelo/esforço manda); sem ele o principal faz a troca completa (a segura). */
+  trocar(id: string, antes?: { agente: string; motor?: string; comando?: string }): void
 }
 
 /** O processo principal lê a tela espelhada; sem rodapé reconhecível, `contexto` fica nulo. */
@@ -214,7 +216,7 @@ export type PedidoDoAgente =
        * está fora já põe o filho fora, com corda ("o time mora onde o Maestro mora").
        */
       fora?: boolean
-      /** 1.9.14: motor do cartão novo (só Claude). Ausente = terminal (filho de Maestro em chat nasce em terminal, decisão 09/12). */
+      /** 1.9.14: motor do cartão novo (Claude e Codex). Ausente = terminal (filho de Maestro em chat nasce em terminal, decisão 09/12). */
       motor?: MotorDoCartao
     }
   /** As funções (papéis) guardadas nas preferências desta janela. */
@@ -1201,8 +1203,19 @@ export const CANAIS_ORK_PAGINA = {
   evento: 'pagina:evento'
 } as const
 
+/** 1.9.16: a lista de modelos que o menu e a Nova conversa mostram (o cache do Codex, o override do usuário, ou o padrão). */
+export const CANAIS_MODELOS = { ler: 'modelos:ler' } as const
+export interface ApiModelos {
+  ler(): Promise<ListaDeModelos>
+}
+
 export interface ApiOrkester {
+  modelos: ApiModelos
   terminal: ApiTerminal
+  /** 1.9.16 (frente C): foto de cada função. */
+  funcoes: ApiFuncoes
+  /** 1.9.16 (frente B): uso da conta (5 h e semana) de Claude e Codex. */
+  uso: ApiUso
   /** 1.9.13: o chat (modo sem tela) dos cartões de Claude. */
   chat: ApiChat
   dados: ApiDados
@@ -1567,6 +1580,8 @@ export const CANAIS = {
 
 /** 1.9.13: canais do chat. `evento` e `mudou` vão do principal para a janela (1º argumento: id do cartão). */
 export const CANAIS_CHAT = {
+  /** 1.9.16: `chat:disponivel` (agente) → `DisponibilidadeDoChat` */
+  disponivel: 'chat:disponivel',
   ligar: 'chat:ligar',
   desligar: 'chat:desligar',
   enviar: 'chat:enviar',
@@ -1633,6 +1648,19 @@ export const CANAIS_PORTAL = {
 } as const
 
 /** O cofre das chaves de usuário (ver shared/chaves.ts): a aba de configurações fala por aqui. */
+/** 1.9.16 (frente C): foto da função. `escolherFoto` abre o seletor do sistema (png/jpg/webp, ≤ 5 MB, lado ≤ 4096), recorta ao centro e grava 128×128. */
+export type ResultadoDaFoto = { ok: true; foto: string } | { ok: false; motivo: string } | { ok: false; cancelou: true }
+export interface ApiFuncoes {
+  /** Grava a foto nova (apaga a anterior) e devolve o nome do arquivo; o principal também atualiza `Funcao.foto` na config. */
+  escolherFoto(idDaFuncao: string): Promise<ResultadoDaFoto>
+  /** Tira a foto: apaga o arquivo e limpa `Funcao.foto`. */
+  tirarFoto(idDaFuncao: string): Promise<boolean>
+}
+export const CANAIS_FUNCOES = {
+  escolherFoto: 'funcoes:escolherFoto',
+  tirarFoto: 'funcoes:tirarFoto'
+} as const
+
 export const CANAIS_CHAVES = {
   listar: 'chaves:listar',
   criar: 'chaves:criar',

@@ -10,7 +10,7 @@ import { aplicarModelo } from './modelos.ts'
 
 // ---------- motor e modo ----------
 
-/** Como o cartão de Claude abre: terminal (pty, o de sempre) ou chat (processo sem tela). Ausente = terminal. */
+/** Como o cartão de Claude ou Codex abre (1.9.16: Codex também): terminal (pty, o de sempre) ou chat (processo sem tela). Ausente = terminal. */
 export type MotorDoCartao = 'terminal' | 'chat'
 export const MOTORES_DO_CARTAO: readonly MotorDoCartao[] = ['terminal', 'chat']
 export const motorValido = (m: unknown): m is MotorDoCartao => m === 'terminal' || m === 'chat'
@@ -35,7 +35,7 @@ export const NOTA_DENY_INTERROMPEU = 'Negado: o usuário interrompeu.'
 export interface PedidoDePermissao {
   /** `request_id` do pedido: é com ele que a resposta volta. */
   id: string
-  /** `tool_use_id` da ferramenta (liga o pedido ao cartão da ferramenta na conversa). */
+  /** `tool_use_id` da ferramenta (liga o pedido ao cartão da ferramenta na conversa). Codex: o `itemId`. */
   usoId: string
   /** Nome da ferramenta como o Claude manda: `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash`, `PowerShell`… */
   ferramenta: string
@@ -44,6 +44,12 @@ export interface PedidoDePermissao {
   descricao?: string
   /** `permission_suggestions` como vieram (ex.: `setMode acceptEdits`); só a frente B interpreta. */
   sugestoes: unknown[]
+  /**
+   * 1.9.16 (Codex): as decisões que o motor aceita para este pedido (`availableDecisions` do app-server, ex.: `accept`,
+   * `acceptWithExecpolicyAmendment`, `cancel`). A tela mostra só os botões que cabem nelas. Ausente = o Claude de hoje
+   * (Aceitar / Rejeitar / Aceitar e não perguntar mais).
+   */
+  decisoes?: string[]
 }
 
 /** O que o usuário decidiu. Só a janela responde; `ork` e MCP nunca (1.9.11 §7). */
@@ -56,7 +62,11 @@ export interface RespostaDePermissao {
   comFala?: boolean
   /** `allow` com entrada trocada (`updatedInput`). */
   entradaNova?: Record<string, unknown>
-  /** "Aceitar e não perguntar mais nesta conversa": muda o modo junto. */
+  /**
+   * "Aceitar e não perguntar mais nesta conversa": muda o modo junto. No Codex (1.9.16, E0.2b) isto é o ÚNICO jeito:
+   * aceita este pedido (`accept`) e o motor troca o modo para o próximo `turn/start`; `acceptForSession` NÃO evita o
+   * próximo pedido no Windows e `acceptWithExecpolicyAmendment` grava regra no config do usuário: nenhum dos dois é usado.
+   */
   modo?: ModoDePermissao
 }
 
@@ -67,7 +77,7 @@ export interface EstadoDoChat {
   /** `encerrado` = sem processo; `trabalhando` = rodada aberta; `pergunta` = permissão pendente; `livre` = ocioso. */
   situacao: SituacaoDoAgente
   modo: ModoDePermissao
-  /** Id da conversa do Claude (o mesmo do terminal). */
+  /** Id da conversa (o mesmo do terminal: Claude = id da sessão; Codex = `threadId`, o de `codex resume`). */
   sessao?: string
   modelo?: string
   /** Pedidos de permissão esperando o usuário, em ordem. */
@@ -76,11 +86,14 @@ export interface EstadoDoChat {
   dormente?: true
   /** Troca de motor armada ("quando terminar"). */
   trocaArmada?: MotorDoCartao
-  /** Versão da CLI que abriu (do `system/init`). */
+  /** Versão da CLI que abriu (Claude: do `system/init`; Codex, 1.9.16: do `initialize.userAgent`, ex. `0.177.4`). */
   versao?: string
   /** O chat não abriu e por quê: pasta que o Claude não confia, Claude fora do PATH, ou a CLI não fala o modo chat. */
-  bloqueio?: 'sem-confianca' | 'sem-claude' | 'sem-suporte'
+  bloqueio?: BloqueioDoChat
 }
+
+/** Por que o chat não abriu. `sem-codex` (1.9.16): Codex fora do PATH ou sem o `codex.exe` do pacote. `sem-confianca` vale para os dois motores. */
+export type BloqueioDoChat = 'sem-confianca' | 'sem-claude' | 'sem-codex' | 'sem-suporte'
 
 export type ResultadoDaRodada = 'ok' | 'erro' | 'interrompida'
 
@@ -137,7 +150,12 @@ export type ResultadoDaTroca =
   | { ok: true; /** `armada` = vai trocar quando o agente terminar */ quando: 'feita' | 'armada' }
   | { ok: false; motivo: string; /** o chat não abre porque o Claude não confia na pasta: oferecer Confiar ou ficar em terminal */ bloqueio?: 'sem-confianca'; /** por que recusou: `ocupado` = o menu "quando terminar / interromper"; `rascunho` = só um aviso */ recusa?: 'ocupado' | 'rascunho' }
 
+/** Resposta de `chat.disponivel(agente)`: o programa do chat existe nesta máquina? (1.9.16, item 13: a Nova conversa diz logo.) */
+export type DisponibilidadeDoChat = { ok: true; versao?: string } | { ok: false; bloqueio: 'sem-claude' | 'sem-codex'; motivo: string }
+
 export interface ApiChat {
+  /** 1.9.16: o programa do chat do agente (`claude` ou `codex`) foi achado? Sem abrir processo de conversa. */
+  disponivel(agente: 'claude' | 'codex'): Promise<DisponibilidadeDoChat>
   /** Liga o cartão à conversa: devolve o retrato e passa a receber os eventos (`aoEvento`). */
   ligar(id: string): Promise<RetratoDoChat | null>
   desligar(id: string): void
@@ -147,7 +165,7 @@ export interface ApiChat {
   interromper(id: string): Promise<boolean>
   /** `set_permission_mode`: vale na hora, sem reabrir. */
   mudarModo(id: string, modo: ModoDePermissao): Promise<boolean>
-  /** Chat ⇄ Terminal. Só Claude. */
+  /** Chat ⇄ Terminal. Claude e Codex. */
   trocarMotor(id: string, alvo: MotorDoCartao, quando: QuandoTrocar): Promise<ResultadoDaTroca>
   /** Desarma a troca "quando terminar". */
   desarmarTroca(id: string): void
@@ -175,6 +193,38 @@ export interface ProcessoDoCartao {
   kill(): void
   resize?(colunas: number, linhas: number): void
 }
+
+// ---------- o motor atrás da Sessao (1.9.16) ----------
+
+/** O que `enviar` diz: `saiu` = o eco voltou; `incerto` = escrito sem eco; `encerrado` = sem processo. (Igual ao `ResultadoDoEnvio` de `main/motorChat.ts`.) */
+export type ResultadoDoEnvioDoMotor = 'saiu' | 'incerto' | 'encerrado'
+
+/**
+ * A superfície que a Sessao e o `terminais.ts` usam de um cartão em chat. `MotorDoChat` (Claude, `main/motorChat.ts`) já a
+ * cumpre; `MotorDoCodex` (`main/motorCodex.ts`, frente A) a imita. `motorDe` passa a checar `ehMotorDeConversa`, não `instanceof`.
+ */
+export interface MotorDeConversa extends ProcessoDoCartao {
+  /** Qual CLI está por trás (linha de retomada, confiança, mensagens). Ausente = Claude (o \`MotorDoChat\` de hoje não declara). */
+  readonly agente?: 'claude' | 'codex'
+  readonly vivo: boolean
+  readonly rodadaAberta: boolean
+  estado(): EstadoDoChat
+  /** Entrada crua do app: o `control_response` da fila de permissão (o Codex o traduz para o id JSON-RPC). */
+  escreverBruto(objeto: unknown): boolean
+  /** Mensagem do usuário (`de` = recado de outro agente). Codex com o turno aberto vira `turn/steer`, sem fila. */
+  enviar(texto: string, de?: string, prazo?: number): Promise<ResultadoDoEnvioDoMotor>
+  interromper(): boolean
+  /** Vale já (Claude: `set_permission_mode`); no Codex vale no PRÓXIMO `turn/start`. */
+  mudarModo(modo: ModoDePermissao): Promise<boolean>
+  definirModo(modo: ModoDePermissao): void
+  fecharEntrada(): void
+  aguardarSaida(ms: number): Promise<boolean>
+  aguardarLivre(ms: number): Promise<boolean>
+}
+
+/** Só o formato: um objeto com a superfície do motor (as provas e o `motorDe` usam; não confere os tipos dos corpos). */
+export const ehMotorDeConversa = (p: unknown): p is MotorDeConversa =>
+  !!p && typeof p === 'object' && typeof (p as MotorDeConversa).enviar === 'function' && typeof (p as MotorDeConversa).escreverBruto === 'function' && typeof (p as MotorDeConversa).estado === 'function'
 
 // ---------- a linha do chat ----------
 
@@ -240,8 +290,8 @@ export function modoDoCartao(espec: Pick<EspecTerminal, 'modoChat' | 'comando'>)
   return MODO_INICIAL_DO_CHAT
 }
 
-/** Qual motor o cartão usa: só Claude abre em chat; ausente ou desconhecido = terminal (dados antigos abrem iguais). */
-export const motorDoCartao = (espec: Pick<EspecTerminal, 'motor' | 'agente'>): MotorDoCartao => (espec.agente === 'claude' && espec.motor === 'chat' ? 'chat' : 'terminal')
+/** Qual motor o cartão usa: Claude e Codex (1.9.16) abrem em chat; shell, ausente ou desconhecido = terminal (dados antigos abrem iguais). */
+export const motorDoCartao = (espec: Pick<EspecTerminal, 'motor' | 'agente'>): MotorDoCartao => ((espec.agente === 'claude' || espec.agente === 'codex') && espec.motor === 'chat' ? 'chat' : 'terminal')
 
 /** Põe `--permission-mode <modo>` numa linha de comando do Claude (tira a flag velha, sem empilhar). Outro motor: igual. */
 export function comModoDePermissao(comando: string, modo: ModoDePermissao): string {

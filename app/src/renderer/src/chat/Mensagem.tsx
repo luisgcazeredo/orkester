@@ -1,5 +1,5 @@
 import hljs from 'highlight.js/lib/core'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Mail } from 'lucide-react'
 import { renderizarMarkdown } from '../../../shared/markdown'
 import '../arquivos/realce' // registra as línguas no highlight.js (o núcleo vem vazio)
@@ -29,6 +29,15 @@ function htmlDe(texto: string, guardar: boolean): string {
 export function TextoMd({ texto, classe, parcial }: { texto: string; classe?: string; /** Fala ainda chegando: muda a cada instante, não guarda. */ parcial?: boolean }) {
   const html = useMemo(() => htmlDe(texto, !parcial), [texto, parcial])
   const espacoId = usarLoja((e) => e.espaco?.id)
+  // P2 (1.9.16): o clique num caminho sempre responde algo na tela (antes só o .md fazia algo visível; o resto abria o Explorer fora do app e a recusa sumia)
+  const [recado, setRecado] = useState<string | null>(null)
+  const relogio = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dizer = (texto: string): void => {
+    setRecado(texto)
+    if (relogio.current) clearTimeout(relogio.current)
+    relogio.current = setTimeout(() => setRecado(null), 7000)
+  }
+  useEffect(() => () => void (relogio.current && clearTimeout(relogio.current)), [])
   const clique = (e: React.MouseEvent): void => {
     const a = (e.target as HTMLElement).closest('a')
     if (!a) return
@@ -37,9 +46,21 @@ export function TextoMd({ texto, classe, parcial }: { texto: string; classe?: st
     if (externo) return void window.ork.leitor.externo(externo)
     const arquivo = a.getAttribute('data-arquivo')
     // o principal confere o caminho (dentro da pasta do espaço) e responde; .md abre no Leitor, o resto só aparece na pasta
-    if (arquivo && espacoId) void window.ork.kanban.abrirCaminho(espacoId, arquivo).then((r) => r.ok && r.acao === 'leitor' && pedirEIr({ de: r.de }, irParaPagina))
+    if (arquivo && !espacoId) return dizer('Abra um espaço para abrir caminhos.')
+    if (arquivo && espacoId) {
+      void window.ork.kanban.abrirCaminho(espacoId, arquivo).then((r) => {
+        if (!r.ok) return dizer(r.erro)
+        if (r.acao === 'leitor') return pedirEIr({ de: r.de }, irParaPagina)
+        dizer(`Mostrei ${arquivo} na pasta, numa janela do Explorador de Arquivos.`)
+      }).catch(() => dizer('Não deu para abrir esse caminho agora.'))
+    }
   }
-  return <div className={`md-corpo chat-md ${classe ?? ''}`} onClick={clique} dangerouslySetInnerHTML={{ __html: html }} />
+  return (
+    <>
+      <div className={`md-corpo chat-md ${classe ?? ''}`} onClick={clique} dangerouslySetInnerHTML={{ __html: html }} />
+      {recado && <p className="chat-caminho-recado" role="status" data-teste="chat-caminho-recado">{recado}</p>}
+    </>
+  )
 }
 
 const LINHAS_DA_MENSAGEM = 8

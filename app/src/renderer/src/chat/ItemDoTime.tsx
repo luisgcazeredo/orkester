@@ -1,14 +1,63 @@
-import { memo, useId, useState } from 'react'
+import { memo, useEffect, useId, useState, type ReactNode } from 'react'
 import { CircleX, ChevronRight, Hash, Mail, Package, Plus, X } from 'lucide-react'
 import type { ItemDoTime } from '../../../shared/linhaDoTime'
+import type { Espaco, Funcao } from '../../../shared/modelo'
+import { planosComTerminais } from '../../../shared/planos'
+import { usarLoja } from '../estado/loja'
+import { fotoDaFuncao, urlDaFoto } from '../ui/fotoDaFuncao'
 import { TextoMd } from './Mensagem'
 import { siglaDoAgente } from './siglaDoAgente'
+import { fotoDoAgente, mapaDeFotos, type MapaDeFotos } from './dadosDoTime'
 import { horaCurta, LINHAS_DO_RECADO_DOBRADO, recadoEmUmaLinha, type FiltroDaConversa, type LinhaDeAcoes, type PedacoDoTime } from './linhaDoTempo'
 
 // 1.9.15 (F1): o que o time faz, desenhado na conversa de quem coordena. Desenho: tela C (.contexto/1914-desenho/c-maestro-time.html).
 // Só falas (recado, entrega, comentário) e linhas curtas de ação; nada que já esteja na conversa como mensagem (isso o filtra `pedacosDoTime`).
 
 const LINHAS_DA_ENTREGA = 6
+
+// ---------- 1.9.16 D14: a foto da função no lugar da sigla, dentro do mesmo círculo ----------
+
+const SEM_FUNCOES: readonly Funcao[] = []
+const SEM_FOTOS: MapaDeFotos = { porId: new Map(), porNome: new Map() }
+// o mapa cartão→foto, uma vez por (espaço, funções): 600 recados não refazem a conta a cada mudança do espaço
+const mapasDeFotos = new WeakMap<object, WeakMap<object, MapaDeFotos>>()
+
+function mapaDeFotosDe(espaco: Espaco | null | undefined, funcoes: readonly Funcao[] | undefined): MapaDeFotos {
+  if (!espaco) return SEM_FOTOS
+  const f = funcoes ?? SEM_FUNCOES
+  let porFuncoes = mapasDeFotos.get(espaco)
+  if (!porFuncoes) mapasDeFotos.set(espaco, (porFuncoes = new WeakMap()))
+  let mapa = porFuncoes.get(f)
+  if (!mapa) {
+    const nos: Array<{ id: string; nome: string; funcao?: string }> = []
+    for (const p of planosComTerminais(espaco)) for (const n of p.nos) if (n.tipo === 'terminal') nos.push(n)
+    mapa = mapaDeFotos(nos, (nome) => fotoDaFuncao(f, nome))
+    porFuncoes.set(f, mapa)
+  }
+  return mapa
+}
+
+/** A foto da função de um cartão (achado pelo id, ou, sem id, pelo nome). O seletor devolve texto: cada avatar só redesenha se a SUA foto mudar. */
+export function usarFotoDoCartao(id?: string | null, nome?: string): string | undefined {
+  return usarLoja((e) => fotoDoAgente(mapaDeFotosDe(e.espaco, e.preferencias.funcoes), id, nome))
+}
+
+/** A foto de uma função pelo nome (o painel já sabe a função do membro, do pendente e do fechado). */
+export function usarFotoDaFuncao(funcao?: string): string | undefined {
+  return usarLoja((e) => fotoDaFuncao(e.preferencias.funcoes, funcao))
+}
+
+/**
+ * O miolo do círculo do avatar: a foto redonda quando há (e carrega); senão o que vier em `children` (a sigla de sempre, no mesmo DOM).
+ * O círculo, o anel, a bolinha e a marca do Maestro continuam sendo do lugar que o desenha. Decorativo: o nome está escrito ao lado.
+ */
+export function FotoNoAvatar({ foto, children }: { foto?: string; children: ReactNode }) {
+  const [falhou, setFalhou] = useState(false)
+  // trocou a foto: tenta de novo
+  useEffect(() => setFalhou(false), [foto])
+  if (!foto || falhou) return <>{children}</>
+  return <img className="avatar-foto" src={urlDaFoto(foto)} alt="" draggable={false} onError={() => setFalhou(true)} />
+}
 
 
 /** "14 linhas" / "1 linha". */
@@ -30,14 +79,15 @@ function Selo({ item }: { item: ItemDoTime }) {
  * #408 (U5 + E13): o recado numa linha só, "(F) Filho-A → Neto ✉ 10:14  texto". Cabe? mostra o texto; não cabe? a 1ª linha
  * cortada e um ▸ que abre o texto inteiro numa caixa tracejada. É o mesmo desenho para o recado entre agentes e para o que chega à raiz.
  */
-export const RecadoEmLinha = memo(function RecadoEmLinha({ de, para, doMaestro, hora, texto }: { de: string; para?: string | null; doMaestro?: boolean; hora?: number; texto: string }) {
+export const RecadoEmLinha = memo(function RecadoEmLinha({ de, deId, para, doMaestro, hora, texto }: { de: string; /** D14: o cartão de quem mandou (null = você, sem foto); ausente = procura o cartão pelo nome */ deId?: string | null; para?: string | null; doMaestro?: boolean; hora?: number; texto: string }) {
   const [aberto, setAberto] = useState(false)
+  const foto = usarFotoDoCartao(deId === null ? undefined : deId, deId === null ? undefined : de)
   const { primeira, longo } = recadoEmUmaLinha(texto)
   return (
     <div className="linha-time-recado-bloco" data-teste="linha-time-fala" data-tipo="recado">
       <div className="linha-time-recado">
         <span className={`linha-time-av${doMaestro ? ' maestro' : ''}`} aria-hidden="true">
-          {siglaDoAgente(de)}
+          <FotoNoAvatar foto={foto}>{siglaDoAgente(de)}</FotoNoAvatar>
         </span>
         <span className="linha-time-recado-quem" title={para ? `${de} → ${para}` : de}>
           <b>{de}</b>
@@ -71,11 +121,12 @@ export const FalaDoTimeNaConversa = memo(function FalaDoTimeNaConversa({ item, r
   const dobravel = linhas > limite
   const dobrada = dobravel && !aberta
   const nome = item.deId === null ? 'Você' : item.deNome
-  if (recado) return <RecadoEmLinha de={nome} para={item.paraNome} doMaestro={item.deId === raiz} hora={Date.parse(item.em)} texto={item.texto} />
+  const foto = usarFotoDoCartao(item.deId, item.deId === null ? undefined : item.deNome)
+  if (recado) return <RecadoEmLinha de={nome} deId={item.deId} para={item.paraNome} doMaestro={item.deId === raiz} hora={Date.parse(item.em)} texto={item.texto} />
   return (
     <div className={`linha-time-fala ${item.tipo}`} data-teste="linha-time-fala" data-tipo={item.tipo} data-de={item.deId ?? 'usuario'}>
       <span className={`linha-time-av${item.deId === raiz ? ' maestro' : ''}`} aria-hidden="true">
-        {siglaDoAgente(nome)}
+        <FotoNoAvatar foto={foto}>{siglaDoAgente(nome)}</FotoNoAvatar>
       </span>
       <div className="linha-time-conteudo">
         <div className="linha-time-quem">
@@ -99,13 +150,14 @@ export const FalaDoTimeNaConversa = memo(function FalaDoTimeNaConversa({ item, r
   )
 })
 
-/** E2: um ícone por verbo — ＋ abriu, × fechou/saiu, ＃ criou/moveu, ✗ o que você recusou; o resto não leva ícone (nenhum é melhor que "+" em tudo). */
+/** E2: um ícone por verbo — ＋ abriu, × fechou/saiu, ＃ criou/moveu, ✗ o que você recusou; o resto não leva ícone (nenhum é melhor que "+" em tudo), mas guarda o espaço dele (D8). */
 function IconeDaAcao({ verbo, recusada }: { verbo: string; recusada?: boolean }) {
   if (recusada) return <CircleX size={12} aria-hidden />
   if (verbo === 'fechou' || verbo === 'saiu') return <X size={12} aria-hidden />
   if (verbo === 'criou' || verbo === 'moveu') return <Hash size={12} aria-hidden />
   if (verbo === 'abriu') return <Plus size={12} aria-hidden />
-  return null
+  // D8: sem ícone, o espaço do ícone fica (o texto começa na mesma coluna das outras linhas)
+  return <span className="linha-time-acao-sem-ico" aria-hidden="true" />
 }
 
 const LETRAS_DA_NOTA = 60

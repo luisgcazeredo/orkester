@@ -48,7 +48,7 @@ export const FERRAMENTAS_MCP = {
   trocar_motor: {
     titulo: 'Trocar um cartão entre chat e terminal',
     descricao:
-      'Leva um cartão do Claude do terminal para o chat (sem tela, com a conversa em mensagens) ou de volta, mantendo a mesma conversa. Livre: troca na hora; ocupado: fica armada e troca quando ele terminar, ou, com `quando: interromper`, para a rodada e troca agora. O chat só abre em pasta que o Claude já confia, e o Codex segue só em terminal. Pedido de permissão no chat só o usuário responde, na janela.'
+      'Leva um cartão do Claude ou do Codex do terminal para o chat (sem tela, com a conversa em mensagens) ou de volta, mantendo a mesma conversa. Livre: troca na hora; ocupado: fica armada e troca quando ele terminar, ou, com `quando: interromper`, para a rodada e troca agora. O chat do Claude só abre em pasta que ele já confia; o Codex abre em qualquer pasta (com uma nota se ela não está na lista dele); o shell não tem chat. Pedido de permissão no chat só o usuário responde, na janela.'
   },
   partituras: {
     titulo: 'Listar times salvos',

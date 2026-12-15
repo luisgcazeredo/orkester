@@ -103,10 +103,11 @@ export const partirTexto: PartirTexto = (texto) => {
     cursor = ate
   }
   // `[rótulo com várias palavras](endereço)` ou `[rótulo](<endereço com espaço>)`: só o endereço vira link
-  for (const m of texto.matchAll(/`([^`\n]+)`|\[[^\]\n]*\]\(((?:[^()\s]|\([^()\s]*\))+|<[^>\n]+>|[^()\n]+)\)|\S+/g)) {
+  for (const m of texto.matchAll(/`([^`\n]+)`|\[[^\]\n]*\]\(((?:[^()\s]|\([^()\s]*\))+|<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)|\S+/g)) {
     const inicio = m.index
     if (m[1] !== undefined) {
-      if (m[1] === m[1].trim()) ligar(inicio + 1, inicio + 1 + m[1].length, true)
+      // exemplo de link escrito em código (`[c](C:\x)`) fica como foi escrito
+      if (m[1] === m[1].trim() && !/^\[[^\]]*\]\(/.test(m[1])) ligar(inicio + 1, inicio + 1 + m[1].length, true)
       continue
     }
     if (m[2] !== undefined) {

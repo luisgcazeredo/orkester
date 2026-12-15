@@ -67,7 +67,7 @@ still the permission.
 | `ork fechar <name>` | closes a session **you** opened; what it opened is handed to you |
 | `ork passar <name>` | hands your whole role to a living successor: the sessions you opened, the code trees and the Pede aprovação key, all your strings (not only your children's), the messages waiting in your inbox and the deliveries you were waiting for (an `ork entregar` without `--para` now reaches the successor). Works with no children too. Only inside one space: it is refused, before anything changes, when the successor is in another space or when you have sessions open in another space (close those first with `ork fechar`). A message or delivery aimed at a card that no longer exists goes to the space's coordinator instead, with a line saying so. All or nothing — if anything fails, nothing changes and you should not `ork sair` |
 | `ork sair` | closes your own card; with `--com-as-minhas`, takes the tree you opened with it |
-| `ork motor <name> [chat|terminal] [--quando terminar|interromper]` | switches a Claude card **you** opened between chat (no screen) and terminal, with the same conversation. Idle: switches at once. Busy: armed, switches when it finishes; with `--quando interromper`, stops the turn and switches. Without the engine, it says the current one. Never your own card; a card you did not open is switched only by the user (from the window or MCP) |
+| `ork motor <name> [chat|terminal] [--quando terminar|interromper]` | (1.9.16) switches a Claude **or Codex** card **you** opened (shell has no chat); Codex goes to chat in any folder; it used to be Claude only. Switches a Claude card **you** opened between chat (no screen) and terminal, with the same conversation. Idle: switches at once. Busy: armed, switches when it finishes; with `--quando interromper`, stops the turn and switches. Without the engine, it says the current one. Never your own card; a card you did not open is switched only by the user (from the window or MCP) |
 
 Options for `ork abrir`:
 
@@ -90,6 +90,13 @@ Options for `ork abrir`:
 `ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`. An agent that runs in the Auto column (see the kanban section) also takes `ork entregar --duvida "question"`, which puts the question to the user and leaves the task where it is; outside the Auto it is refused.
 
 **A conversation outside the canvas (1.9.14).** `ork abrir --fora` opens a Claude conversation with no card and no place on the canvas: it lives only on the Chat page, and only Claude has chat. Whoever is in one of them opens its children outside too, linked to it and in terminal. `ork quem` marks them `· fora do quadro`, `ork quadro` lists them under **Fora do quadro**, and the canvas verbs (move, arrange, delete, name, link, annotate, band, score, tree) refuse them and say so. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` and `ork passar` work as usual.
+
+**Codex in chat (1.9.16).** `ork motor` accepts Codex in chat (proven only by unit tests; `ork pedir` reaches a Codex in chat). A Codex card in chat asks for the same
+approval as Claude, with Accept and Refuse. Changing the model or effort (`ork modelo`) of a Codex card in chat does not reopen
+the process: it applies from the next message. A Codex folder not on its trusted list does not block: Codex runs there, and the card shows the note once. Trust applies to Claude only.
+
+**Child in its opener's folder (1.9.16).** An agent opened by another card inherits the folder of whoever opened it. If you pass
+`--pasta`, or the role has a folder, those win. Whoever has no folder passes no inheritance.
 
 **Ask for approval first (1.9.15).** If the approving conversation (the root) has the **Pede aprovação** key on, these verbs
 wait for the user's decision: `ork abrir` (and `ork trocar`, `ork partitura usar`); `ork fechar` (and `ork sair

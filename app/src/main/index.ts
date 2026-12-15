@@ -2,7 +2,9 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, type
 import { statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { CANAIS_APP, CANAIS_LEITOR } from '../shared/api'
+import { CANAIS_APP, CANAIS_LEITOR, CANAIS_MODELOS } from '../shared/api'
+import { lerModelos } from './modelos'
+import { registrarUsoDaConta } from './usoDaConta'
 import { mdsDoArgv } from './abrirCom'
 import { lerRespostaAoFechar, perguntaAoFechar, type Fechamento } from './fecharJanela'
 import { registrarAndares } from './andares'
@@ -14,6 +16,7 @@ import { registrarMcpFora } from './mcpFora/registro'
 import { registrarPanorama } from './panorama'
 import { esquecerAprovacoesDoEspaco, registrarAprovacao } from './aprovacao'
 import { registrarArea, registrarEsquemas, servirImagens } from './area'
+import { registrarFotosDasFuncoes } from './fotosDasFuncoes'
 import { instalarIpcSeguro } from './ipcSeguro'
 import { anexarPagina, ehParticaoDePagina, guardarPagina, paginaAnexada, paginasQueUsamCredencial, registrarPaginas } from './paginas'
 import { registrarChaves } from './chaves'
@@ -433,6 +436,9 @@ if (!autoteste && !medindo && !app.requestSingleInstanceLock()) {
     registrarPanorama()
     registrarAprovacao()
     registrarPaginas()
+    registrarUsoDaConta(ipcMain)
+    ipcMain.handle(CANAIS_MODELOS.ler, () => lerModelos())
+    registrarFotosDasFuncoes()
     quandoApagarEspaco((id) => {
       encerrarDoEspaco(id)
       esquecerAprovacoesDoEspaco(id)

@@ -365,6 +365,20 @@ export function nomeDoModelo(id: string | undefined, conhecidos: readonly (strin
   return [familia, versao, lido.contexto1m ? '(1M)' : ''].filter(Boolean).join(' ')
 }
 
+/** A lista de modelos do menu e da Nova conversa para o motor. Shell não tem. */
+export function modelosDoMotor(agente: Agente, lista: ListaDeModelos = MODELOS_PADRAO): ModeloDisponivel[] {
+  return agente === 'shell' ? [] : lista[agente]
+}
+
+/**
+ * 1.9.16: qual item do menu do Codex é o modelo em uso: o dito no cartão (campo ou `-m` da linha) ou, no padrão, o que o
+ * servidor disse ao abrir (`real`). Id que a lista não tem: nada marcado (o menu mostra o item extra).
+ */
+export function idMarcadoDoCodex(dito: string | undefined, real: string | undefined, ids: readonly string[]): string | undefined {
+  const alvo = dito || real
+  return alvo ? ids.find((id) => id === alvo) : undefined
+}
+
 /** O nome no menu e na Nova conversa: `Haiku 5.5 (o mais novo)` para os apelidos do Claude; os outros, o nome da lista. */
 export function nomeNoMenu(m: ModeloDisponivel, conhecidos: readonly (string | undefined)[] = []): string {
   const lido = lerModeloDoClaude(m.id)
@@ -398,7 +412,8 @@ export function rotuloDoModelo(
   const padraoDe = (x?: string): string => (x ? `${TEXTO_PADRAO} (${x})` : TEXTO_PADRAO)
   const junto = (m: ParteDoRotulo, e: ParteDoRotulo): RotuloDoModelo => ({ modelo: m, esforco: e, texto: `${m.texto} · ${e.texto}` })
   const esforcoDoPadrao: ParteDoRotulo = { texto: padraoDe(esforcoLegivel(dele.esforco) || undefined), padrao: true }
-  const doProcesso = real && lerModeloDoClaude(real) ? nomeDoModelo(real) : ''
+  // Codex (1.9.16): o id que o servidor disse ao abrir já é o nome (não há apelido nem versão a completar)
+  const doProcesso = real && lerModeloDoClaude(real) ? nomeDoModelo(real) : no.agente === 'codex' && real ? real : ''
   if (!modelo && !esforco) {
     // nada escolhido: o processo diz qual roda ("Haiku 5.5 · padrão"); sem ele, um `padrão` só, com o que o config diz
     if (doProcesso) return junto({ texto: doProcesso, padrao: true }, esforcoDoPadrao)

@@ -6,6 +6,7 @@ import { DialogoAceite } from '../paginas/extra/DialogoAceite'
 import { usarPaginas } from '../paginas/extra/estado'
 import { abrirPainelDePaginas, PainelDePaginas } from '../paginas/extra/PainelMais'
 import { iniciarPaginasExtras } from '../paginas/extra/PaginaExtra'
+import { SeloDoUso } from '../ui/UsoDaConta'
 import { abrirConfiguracoes, PAGINA_CONFIGURACOES } from '../paginas/configuracoes/abrir'
 
 function IconeNaBarra({ pagina: { icone: Icone, imagem, inicial } }: { pagina: Pagina }) {
@@ -83,6 +84,7 @@ export function BarraPaginas() {
           <Plus size={18} strokeWidth={1.8} />
         </button>
       )}
+      <SeloDoUso />
       <button
         type="button"
         className={`barra-pagina barra-engrenagem ${ativa === PAGINA_CONFIGURACOES ? 'ativo' : ''}`}

@@ -5,6 +5,7 @@ import type { CartaoDePermissao } from '../../../shared/permissaoDoChat'
 import { NOTA_PADRAO_DO_DENY } from '../../../shared/chat'
 import { realcarLinhas } from '../arquivos/realce'
 import { TextoMd } from './Mensagem'
+import { botoesDoPedido, ehPedidoDoCodex } from './decisoesDoPedido'
 import {
   arquivoDaAcao,
   caminhoCurto,
@@ -90,6 +91,8 @@ export function PedidoPreso({ pedido, cartao, posicao, total, modoAtual, aoRespo
   const comandoTexto = String(pedido.entrada.command ?? '').trim()
   const descricaoTexto = String(pedido.descricao ?? pedido.entrada.description ?? '').trim()
   const descricaoDoComando = descricaoTexto && descricaoTexto !== comandoTexto ? descricaoTexto : ''
+  // 1.9.16: os botões vêm das decisões que o motor aceita (Codex); sem a lista (Claude) são os de sempre
+  const botoes = botoesDoPedido(pedido.decisoes)
   const responder = (aceitar: boolean, extra: Partial<RespostaDePermissao> = {}): void =>
     void resposta({ id: pedido.id, aceitar, ...(aceitar ? {} : { nota: nota.trim() || NOTA_PADRAO_DO_DENY, ...(comNota && nota.trim() ? { comFala: true } : {}) }), ...extra })
 
@@ -143,12 +146,12 @@ export function PedidoPreso({ pedido, cartao, posicao, total, modoAtual, aoRespo
             </div>
           ) : (
             <div className="chat-botoes">
-              <button className="chat-botao primario" data-teste="chat-aceitar" disabled={trava} onClick={() => responder(true)}>Aceitar</button>
+              {botoes.aceitar && <button className="chat-botao primario" data-teste="chat-aceitar" disabled={trava} onClick={() => responder(true)}>Aceitar</button>}
               <button className="chat-botao" data-teste="chat-rejeitar" disabled={enviado} onClick={() => responder(false)}>Rejeitar</button>
               <button className="chat-link" data-teste="chat-rejeitar-com-nota" onClick={() => setComNota(true)}>Rejeitar com nota…</button>
               {/* L2: sempre texto, à direita, e diz que muda o modo */}
-              {tipo === 'edicao' && (cartao?.sugereAceitarEdicoes ?? true) && modoAtual !== 'acceptEdits' && modoAtual !== 'bypassPermissions' && (
-                <button className="chat-link pequeno chat-aceitar-sempre" data-teste="chat-aceitar-sempre" disabled={trava} title="Muda o modo desta conversa para “Aceitar edições”" onClick={() => responder(true, { modo: 'acceptEdits' })}>
+              {botoes.aceitarSempre && (ehPedidoDoCodex(pedido.decisoes) ? tipo === 'edicao' || tipo === 'comando' : tipo === 'edicao') && (cartao?.sugereAceitarEdicoes ?? true) && modoAtual !== 'acceptEdits' && modoAtual !== 'bypassPermissions' && (
+                <button className="chat-botao chat-aceitar-sempre" data-teste="chat-aceitar-sempre" disabled={trava} title="Muda o modo desta conversa para “Aceitar edições”" onClick={() => responder(true, { modo: 'acceptEdits' })}>
                   Aceitar e não perguntar mais (muda para Aceitar edições)
                 </button>
               )}
