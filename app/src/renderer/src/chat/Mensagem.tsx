@@ -118,7 +118,7 @@ export function MensagemDoUsuario({ texto, de, para, aviso, hora }: { texto: str
     {aviso && <LinhaDeAviso aviso={aviso} />}
     <div className={`chat-usuario${de ? ' recado' : ''}`} data-teste={de ? 'chat-recado' : 'chat-usuario'}>
       {para && (
-        <span className="chat-selo-recado" data-teste="chat-voce-para" title="Você escreveu direto a este agente; o Maestro vê">Você → {para}</span>
+        <span className="chat-selo-recado" data-teste="chat-voce-para" title="Você escreveu direto a este agente; o coordenador do time vê">Você → {para}</span>
       )}
       {de && (
         <span className="chat-selo-recado" title="Recado de outro agente, entregue pela caixa de entrada">

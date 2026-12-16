@@ -437,7 +437,7 @@ function DaConversa({ item, alvo, voltarParaRaiz, funcoes, time }: { item: ItemD
           <p className="chat-dica">Reabrir continua de onde parou.</p>
         </div>
       ) : emChat ? (
-        <Conversa no={no} variante="pagina" ativo paraTime={ehRaiz ? undefined : { raiz: raiz.id, aviso: avisoDaBarraDoTime({ nivel: 1 }) }} />
+        <Conversa no={no} variante="pagina" ativo paraTime={ehRaiz ? undefined : { raiz: raiz.id, aviso: avisoDaBarraDoTime({ nivel: 1 }, raiz.nome ? `o ${raiz.nome}` : undefined) }} />
       ) : (
         <div className="chat-terminal-pagina" data-teste="chat-terminal-pagina">
           <div className="chat-terminal-aviso">

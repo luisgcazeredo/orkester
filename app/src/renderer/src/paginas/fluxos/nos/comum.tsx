@@ -121,7 +121,7 @@ export function SeletorDeCartao({ valor, mudar, ctx, rotulo, qualquer, maestro, 
   const todos = [...ctx.agentes, ...ctx.shells]
   const escolher = (id: string): void => {
     if (!id) return mudar(undefined)
-    if (id === REF_COORDENADOR) return mudar({ id: REF_COORDENADOR, nome: 'Maestro' })
+    if (id === REF_COORDENADOR) return mudar({ id: REF_COORDENADOR, nome: 'coordenador do espaço' })
     const nomeDaFuncao = nomeDaOpcaoDeFuncao(id)
     if (nomeDaFuncao !== undefined) return mudar({ id: REF_FUNCAO, nome: nomeDaFuncao })
     if (id.startsWith('?')) return

@@ -110,7 +110,7 @@ function recusaDaCurta(sub: SubcomandoGit, arg: string): string | null {
 export function conferirPedidoGit(pasta: string, pedido: readonly string[]): { args: string[] } | { erro: string } {
   if (!pedido.length || !pedido[0]) return { erro: `diga o que ler: ${USO}` }
   const sub = pedido[0].toLowerCase() as SubcomandoGit
-  if (!SUBCOMANDOS_GIT.includes(sub)) return { erro: `ork git só lê: ${SUBCOMANDOS_GIT.join(', ')}. "${pedido[0].slice(0, 40)}" não vale (escrita é com o usuário ou o Publicador)` }
+  if (!SUBCOMANDOS_GIT.includes(sub)) return { erro: `ork git só lê: ${SUBCOMANDOS_GIT.join(', ')}. "${pedido[0].slice(0, 40)}" não vale (escrita é com o usuário)` }
   const resto = pedido.slice(1)
   if (resto.length > MAX_ARGUMENTOS) return { erro: `no máximo ${MAX_ARGUMENTOS} argumentos` }
   let soCaminhos = false

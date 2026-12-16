@@ -145,7 +145,7 @@ function Geral() {
               <input type="checkbox" role="switch" checked={mostrarUso} onChange={(e) => definirMostrarUso(e.target.checked)} />
               <span>Mostrar o uso da conta na barra</span>
             </label>
-            <p className="suave">Mostra quanto da cota de 5 horas e da semana do Claude e do Codex já foi usado. O número vem das conversas que você já faz; o Orkester não abre nenhum programa escondido para medir.</p>
+            <p className="suave">Mostra quanto das janelas de uso que a conta informa já foi usado. O número vem das conversas que você já faz; o Orkester não abre nenhum programa escondido para medir.</p>
           </Cartao>
           <Cartao titulo="Aparência" icone={<Palette size={15} />} dado="aparencia">
             <p>

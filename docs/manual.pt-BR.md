@@ -36,7 +36,7 @@ vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando
 
 ## O que é
 
-O Orkester é um quadro infinito em que cada terminal vira um cartão. Claude Code, Codex e PowerShell rodam de
+O Orkester é um quadro infinito em que cada terminal vira um cartão. Claude Code, Codex e um terminal comum rodam de
 verdade dentro dos cartões, ao lado de post-its, arquivos, navegador e desenhos. Três ideias seguram o resto:
 
 - **O quadro é o estado.** Posição, nome, grupo e ligação decidem quem alcança quem. Arrastar um agente para dentro
@@ -46,7 +46,7 @@ verdade dentro dos cartões, ao lado de post-its, arquivos, navegador e desenhos
   agentes, delega, lê a tela de quem está ligado a ele e organiza o quadro.
 
 Precisa de Windows 11 x64. O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
-Sem eles, os cartões de PowerShell funcionam igual.
+Sem eles, os cartões de terminal funcionam igual.
 
 ## Primeiros passos
 
@@ -114,7 +114,8 @@ Clicar de novo numa ferramenta ativa volta para Selecionar, e depois de criar um
 
 **Menu do terminal:**
 
-- **Agentes**: um botão por preset (de fábrica: Claude Code, Codex, PowerShell). Cria o terminal no centro da tela.
+- **Agentes**: um botão por preset (de fábrica: Claude Code, Codex, Só o terminal). Cria o terminal no centro da tela.
+- **Teclas durante a subida (1.9.18)**: o que você digita enquanto o agente ainda está abrindo fica guardado e chega quando ele fica pronto (antes sumia). Se o agente não subir em 25 s, o que ficou guardado é entregue do mesmo jeito.
 - **Funções**: um botão por função (papel salvo com prompt). O agente nasce com o nome da função e recebe o prompt
   dela como primeiro pedido. Com mais de 8 funções aparece "Filtrar funções…" (Enter abre a primeira).
 - **Times salvos (partituras)**: as partituras. Clicar sobe o time inteiro.
@@ -354,7 +355,7 @@ traz o cartão de volta, e o terminal abre de novo.
 
 ### Funções, presets, modelo e esforço
 
-- **Preset**: o que aparece no botão Terminal. Nome, motor e o comando digitado no PowerShell quando o terminal abre.
+- **Preset**: o que aparece no botão Terminal. Nome, motor e o comando digitado no terminal quando ele abre.
 - **Função**: um papel escrito uma vez. Nome, prompt (vai como primeiro pedido), pasta opcional, modelo e esforço.
 - **Modelo e esforço**: escolhidos nos presets e nas funções (a função vence o preset), na página Agentes. Não se
   escolhem pelo cartão. Esforços: `low`, `medium`, `high`, `xhigh`, `max` e `ultra` (o `ultra` só no Codex).
@@ -722,11 +723,12 @@ No canto inferior direito do quadro, dois botões:
 
 Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação: não bloqueia nada.
 
-- **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. Claude aparece como "conta compartilhada". A cor fica âmbar a partir de 80% e vermelha a partir de 95%. (Na 1.9.17 o selo da barra de páginas saiu.)
+- **Resumo**: o velocímetro mostra só os agentes que já deram número. Quem não informa não aparece como 0%.
+- **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. A cor fica âmbar a partir de 80% e vermelha a partir de 95%. (Na 1.9.17 o selo da barra de páginas saiu.)
 - **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o uso da conta na barra** (ligada por padrão).
 - **Claude**: a janela de **semana**; a de **5 h** pela linha de status, só em terminal (abaixo). A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
 - **Codex**: a janela de **5 h** e a de **semana**.
-- **Janela de 5 h do Claude, pela linha de status (1.9.17, só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. Sem dado: **o Claude não informa**. Quando a linha de status confirma que a conta não tem a janela: **não se aplica**, nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
+- **Janela de 5 h do Claude, pela linha de status (1.9.17, só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. A linha de 5 h **só aparece com dado** ou, quando a linha de status confirma que a conta não tem a janela, com **não se aplica**. Sem nenhum dos dois, ela não aparece; nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
 - **"Não sei"**: valor fora de 0 a 100, negativo ou ausente aparece como "?" e nunca como 0%. Janela cujo horário de
   reset já passou some.
 - **Como é lido**: o Claude informa pelo próprio processo; o Codex pelos cartões em chat e pelas últimas sessões do
@@ -981,7 +983,7 @@ Sem foto (ou se o arquivo sumiu), o círculo mostra a sigla e a cor da função.
 recados e entregas do chat. Na lista larga (1100 px ou mais, ou sem time) ainda não aparece. Funções apagadas e fotos que
 sobram são limpas ao abrir o app. **Não verificado na tela:** o seletor do Windows e o visual da foto.
 
-**Presets**: Nome, Motor (Claude Code, Codex, Só o PowerShell), Comando digitado no PowerShell, Modelo, Esforço.
+**Presets**: Nome, Motor (Claude Code, Codex, Só o terminal), Comando digitado no terminal, Modelo, Esforço.
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. De 1 a 50 presets; comando de uma linha.
 
 **Partituras**: a lista dos times salvos, com **Subir**, **Renomear** e **Apagar**.

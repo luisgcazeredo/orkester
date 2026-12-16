@@ -36,6 +36,7 @@ import { depsReaisDaStatusline, linhaDeTerminalComStatusline } from './statuslin
 import { criarPermissoesDoChat } from './permissoesDoChatLigacao'
 import { definirTrocadorDeMotor, registrarChat, tirarChat, type PonteDoChat } from './chatDoCartao'
 import { programaNoPath } from './andaresGit'
+import { destinoDaEscrita, LIMITE_DA_SUBIDA_MS, agenteSubindo } from './teclasDaSubida.puro'
 import { arquivoDoClaude, confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
 import { confiancaDoCartao, type DepsDaConfianca } from './permissoesDoChat'
 import { cancelarPedidosDe } from './aprovacao'
@@ -95,6 +96,8 @@ export interface Sessao {
   usuario: EntradaDoUsuario
   /** O app digitou o comando de um agente neste processo: se a tela voltar ao prompt do PowerShell, o agente saiu. */
   lancouAgente?: boolean
+  /** #420: teclas do usuário dadas enquanto o agente subia (o PowerShell as descartaria); saem quando ele liga a colagem. */
+  retidas?: { texto: string; limite: ReturnType<typeof setTimeout> }
   /** A pasta gravada no cartão sumiu: o terminal é só um shell na casa e o agente NÃO foi aberto (o cartão conta como parado). */
   pastaSumida?: string
   /** Codex: resolve quando a oferta de atualização foi pulada (ou não veio); a ficha só é olhada depois disso. */
@@ -211,6 +214,21 @@ function ambiente(s: Sessao): Record<string, string> {
   return { ...env, ...variaveis, ...doAgente, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
 }
 
+/** O agente está subindo? (ver teclasDaSubida.puro) */
+function subidaDe(s: Sessao): Parameters<typeof agenteSubindo>[0] {
+  return { lancouAgente: !!s.lancouAgente, agente: s.espec.agente, colagemLigada: s.espelho.modes.bracketedPasteMode, idadeMs: Date.now() - (s.iniciadoEm ?? 0) }
+}
+
+/** Entrega (ou joga fora) as teclas guardadas na subida. `entregar` sem `forcar` só entrega se o agente já subiu. */
+function soltarRetidas(s: Sessao, entregar: boolean, forcar = false): void {
+  const r = s.retidas
+  if (!r) return
+  if (entregar && !forcar && agenteSubindo(subidaDe(s))) return
+  clearTimeout(r.limite)
+  s.retidas = undefined
+  if (entregar) s.processo?.write(r.texto)
+}
+
 function avisarVistas(s: Sessao, canal: string, valor: unknown): void {
   for (const vista of s.vistas) if (!vista.isDestroyed()) vista.send(canal, s.id, valor)
 }
@@ -271,15 +289,17 @@ function iniciarProcesso(s: Sessao): void {
   s.saiu = null
   s.usuario = entradaVazia()
   s.iniciadoEm = s.ultimaSaida = Date.now()
+  soltarRetidas(s, false)
   processo.onData((dados) => {
     if (s.processo !== processo) return
     s.ultimaSaida = Date.now()
-    s.espelho.write(dados)
+    s.espelho.write(dados, s.retidas ? () => soltarRetidas(s, true) : undefined)
     for (const fila of s.chegando.values()) fila.push(dados)
     avisarVistas(s, CANAIS.dados, dados)
   })
   processo.onExit(({ exitCode }) => {
     if (s.processo !== processo) return
+    soltarRetidas(s, false)
     s.processo = null
     s.saiu = exitCode
     s.cracha = ''
@@ -1464,6 +1484,13 @@ export function registrarTerminais(): void {
     // tudo o que vem da janela é o usuário (teclado, colagem, anexar caminho) ou resposta automática do
     // terminal, que `lerEntradaDoUsuario` separa: a caixa de entrada não entrega por cima do que ele escreve
     s.usuario = lerEntradaDoUsuario(s.usuario, dados, Date.now())
+    if (destinoDaEscrita(subidaDe(s), dados, s.retidas?.texto ?? '') === 'reter') {
+      const limite = s.retidas?.limite ?? setTimeout(() => soltarRetidas(s, true, true), LIMITE_DA_SUBIDA_MS)
+      s.retidas = { texto: (s.retidas?.texto ?? '') + dados, limite }
+      return
+    }
+    // o que passa na frente de teclas guardadas as leva junto, na ordem em que foram dadas
+    soltarRetidas(s, true, true)
     s.processo.write(dados)
   })
 

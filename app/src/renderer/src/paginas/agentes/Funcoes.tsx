@@ -39,7 +39,7 @@ export function EditorDeFuncoes() {
     if (!f.nome.trim()) return 'sem nome'
     if (nomes.filter((n) => n === f.nome.trim().toLowerCase()).length > 1) return 'nome repetido'
     if (!f.prompt.trim()) return 'prompt vazio'
-    if (semMotor(f)) return null // modelo e esforço não valem no PowerShell: o Salvar os limpa
+    if (semMotor(f)) return null // modelo e esforço não valem no terminal puro: o Salvar os limpa
     if (f.modelo !== undefined && !modeloValido(f.modelo)) return 'modelo inválido'
     if (!esforcoOk(f)) return 'esforço não vale para este modelo/motor'
     return null
@@ -47,7 +47,7 @@ export function EditorDeFuncoes() {
   // motivo da última foto recusada, por função (≤ 5 MB, lado ≤ 4096, PNG/JPG/WebP)
   const [recusas, setRecusas] = useState<Record<string, string>>({})
   const mudou = JSON.stringify(lista) !== JSON.stringify(base)
-  // função de um preset "Só o PowerShell": modelo e esforço não valem
+  // função de um preset "Só o terminal": modelo e esforço não valem
   const semMotor = (f: Funcao): boolean => presets.find((p) => p.id === f.preset)?.agente === 'shell'
   const culpada = lista.find((f) => problema(f) !== null)
   const valida = !culpada

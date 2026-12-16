@@ -63,12 +63,12 @@ export function textoDaFonte(u: UsoDaConta): string {
 }
 
 /**
- * A linha da janela de 5 h quando a conta do Claude não tem número para ela (nunca "0 %"): `não se aplica` se a statusline
- * CONFIRMOU que a conta não tem esse limite; senão `o Claude não informa`. Outras contas e janelas com número: `undefined`.
+ * A linha da janela de 5 h da conta do Claude: só `não se aplica`, e só quando a statusline CONFIRMOU que a conta não tem
+ * esse limite. Sem confirmação e sem número, não há linha (conta por API não tem janela). Outras contas e janelas com número: `undefined`.
  */
 export function textoDaCincoH(u: UsoDaConta): string | undefined {
   if (u.motor !== 'claude' || u.janelas.some((j) => j.janela === '5h')) return undefined
-  return u.naoSeAplica?.includes('5h') ? 'não se aplica' : 'o Claude não informa'
+  return u.naoSeAplica?.includes('5h') ? 'não se aplica' : undefined
 }
 
 /** O que dizer de uma conta sem nenhum número. */
@@ -76,12 +76,16 @@ export function textoSemDado(motor: MotorDaConta): string {
   return motor === 'claude' ? 'Ainda não sei. O número chega depois da primeira conversa do Claude em chat.' : 'Ainda não sei. O número chega depois de uma conversa do Codex (em chat ou no terminal).'
 }
 
-/** O texto do selo e da dica: "Claude 4 % · Codex ?". */
-export function resumoDoSelo(estado: UsoDaConta[]): string {
+/**
+ * O texto do selo e da dica: "Claude 4 %", "Claude 4 % · Codex 10 %". Só entra o motor que já deu número ou que está em
+ * `instalados` (aí "não sei"); nenhum → "" (sem resumo).
+ */
+export function resumoDoSelo(estado: UsoDaConta[], instalados: ReadonlyArray<MotorDaConta> = []): string {
   return (['claude', 'codex'] as const)
-    .map((m) => {
+    .flatMap((m) => {
       const j = janelaMaisCheia(estado.find((u) => u.motor === m))
-      return `${NOME_DA_CONTA[m]} ${j ? porcento(j.usado) : 'não sei'}`
+      if (!j && !instalados.includes(m)) return []
+      return [`${NOME_DA_CONTA[m]} ${j ? porcento(j.usado) : 'não sei'}`]
     })
     .join(' · ')
 }

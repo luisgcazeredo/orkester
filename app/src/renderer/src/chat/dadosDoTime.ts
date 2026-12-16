@@ -82,9 +82,9 @@ export function tempoNoEstado(desde: string | null | undefined, agora: number): 
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`
 }
 
-/** Aviso da barra quando se escreve direto a um agente (não ao Maestro). */
-export function avisoDaBarraDoTime(alvo: Pick<MembroDoTime, 'nivel'> | null | undefined): string {
-  return alvo && alvo.nivel > 0 ? '(o Maestro vê o que você mandar)' : ''
+/** Aviso da barra quando se escreve direto a um agente (não ao coordenador, que leva o nome real do cartão dele). */
+export function avisoDaBarraDoTime(alvo: Pick<MembroDoTime, 'nivel'> | null | undefined, coordenador = 'o coordenador'): string {
+  return alvo && alvo.nivel > 0 ? `(${coordenador} vê o que você mandar)` : ''
 }
 
 /** Leitura em voz alta da linha: "Designer, função X, espera você há 3 min, tarefa 365 Título, última ação…". */

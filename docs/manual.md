@@ -36,7 +36,7 @@ and the guide to building your own pages in [`paginas.md`](paginas.md).
 
 ## What it is
 
-Orkester is an infinite canvas where every terminal becomes a card. Claude Code, Codex and PowerShell run for real
+Orkester is an infinite canvas where every terminal becomes a card. Claude Code, Codex and a plain terminal run for real
 inside the cards, next to sticky notes, files, a browser and drawings. Three ideas hold the rest together:
 
 - **The canvas is the state.** Position, name, group and link decide who can reach whom. Dragging an agent into a
@@ -47,7 +47,7 @@ inside the cards, next to sticky notes, files, a browser and drawings. Three ide
   other agents, delegates, reads the screen of whoever is linked to it and arranges the canvas.
 
 It needs Windows 11 x64. Orkester does not ship Claude Code or Codex: install them separately, with your own
-accounts. Without them, PowerShell cards work just the same.
+accounts. Without them, terminal cards work just the same.
 
 ## First steps
 
@@ -65,7 +65,7 @@ accounts. Without them, PowerShell cards work just the same.
    **Pasta do projeto (onde os terminais abrem)** (project folder, where the terminals open) with **Escolher pasta…**
    → **Criar**.
 3. **Open an agent.** In the toolbar at the top, click **Terminal** and choose **Claude Code**, **Codex** or
-   **PowerShell**. The card is born in the middle of the screen, already running in the space's folder.
+   **a plain terminal**. The card is born in the middle of the screen, already running in the space's folder.
 4. **Talk to it.** Click the card to select it on its own: the keyboard now goes to the terminal. Type as you would
    in your usual terminal.
 5. **Open a second agent and link the two.** Hover over an agent card: two dots appear on its sides ("Arraste até
@@ -117,7 +117,9 @@ Clicking an active tool again goes back to Selecionar, and after you create a ca
 
 **Terminal menu:**
 
-- **Agentes**: one button per preset (factory: Claude Code, Codex, PowerShell). Creates the terminal in the middle
+- **Agentes**: one button per preset (factory: Claude Code, Codex, a plain terminal). Creates the terminal in the middle
+  of the screen.
+- **Keys typed while the agent starts (1.9.18)**: what you type while the agent is still opening is kept and delivered when it is ready (before, it was lost). If the agent does not start within 25 s, what was kept is delivered anyway.
   of the screen.
 - **Funções**: one button per role (a saved part with a prompt). The agent is born with the role's name and gets
   its prompt as the first request. With more than 8 roles, "Filtrar funções…" appears (Enter opens the first).
@@ -366,7 +368,7 @@ brings the card back, and the terminal opens again.
 
 ### Roles, presets, model and effort
 
-- **Preset**: what appears on the Terminal button. Name, engine and the command typed into PowerShell when the
+- **Preset**: what appears on the Terminal button. Name, engine and the command typed into the terminal when the
   terminal opens.
 - **Função** (role): a part written once. Name, prompt (goes as the first request), optional folder, model and
   effort.
@@ -745,12 +747,13 @@ In the bottom right corner of the canvas, two buttons:
 
 Shows how much of the Claude and Codex account has been used. It is information only: it blocks nothing.
 
-- **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). Claude shows as "conta compartilhada" (shared account). The colour turns amber from 80% and red from 95%. (In 1.9.17 the badge in the page bar is gone.)
+- **Summary**: the speedometer shows only the agents that already gave a number. An agent that does not report does not show as 0%.
+- **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). The colour turns amber from 80% and red from 95%. (In 1.9.17 the badge in the page bar is gone.)
 - **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o uso da conta na barra** (show
   account usage on the bar), on by default.
 - **Claude**: the **week** window; the **5-hour** window from the status line, terminal only (below). The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
 - **Codex**: the **5-hour** window and the **week** window.
-- **The Claude 5-hour window, from the status line (1.9.17, terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. No data: **o Claude não informa** (the Claude does not report). When the status line confirms the account does not have the window: **não se aplica** (does not apply), never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
+- **The Claude 5-hour window, from the status line (1.9.17, terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. The 5-hour line **only shows with a number**, or with **não se aplica** (does not apply) when the status line confirms the account does not have the window. With neither, it does not show; never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
 - **"Not known"**: a value outside 0 to 100, negative or missing shows as "?", never as 0%. A window whose reset time has
   passed disappears.
 - **How it is read**: Claude reports through its own process; Codex through the cards in chat and the latest sessions on disk
@@ -1019,7 +1022,7 @@ The photo shows in the team panel and in the chat's messages and deliveries. In 
 team) it does not show yet. Deleted functions and leftover photos are cleaned when the app opens. **Not verified on screen:**
 the Windows picker and how the photo looks.
 
-**Presets**: Nome, Motor (Claude Code, Codex, Só o PowerShell), Comando digitado no PowerShell, Modelo, Esforço.
+
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. From 1 to 50 presets; one-line command.
 
 **Partituras**: the list of saved teams, with **Subir**, **Renomear** and **Apagar**.

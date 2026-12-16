@@ -11,7 +11,7 @@ import { COR_AGENTE, ICONE_AGENTE } from '../../nos/icones'
 const AGENTES: Array<[Agente, string]> = [
   ['claude', 'Claude Code'],
   ['codex', 'Codex'],
-  ['shell', 'Só o PowerShell']
+  ['shell', 'Só o terminal']
 ]
 
 /** O comando vai digitado no shell: uma linha só. */
@@ -35,13 +35,13 @@ export function EditorDePresets() {
 
   return (
     <div className="editor-pagina" data-editor="presets">
-      <p className="dialogo-texto suave">O comando é digitado no PowerShell quando o terminal abre, na pasta do espaço.</p>
+      <p className="dialogo-texto suave">O comando é digitado no terminal quando o terminal abre, na pasta do espaço.</p>
       <div className="presets">
         <div className="preset-titulos" aria-hidden>
           <span />
           <span>Nome</span>
           <span>Motor</span>
-          <span>Comando digitado no PowerShell</span>
+          <span>Comando digitado no terminal</span>
           <span>Modelo</span>
           <span>Esforço</span>
           <span />

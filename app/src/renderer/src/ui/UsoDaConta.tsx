@@ -82,7 +82,6 @@ function ContaNoPainel({ motor, uso, agora }: { motor: MotorDaConta; uso: UsoDaC
     <section className="uso-conta" data-uso-conta={motor}>
       <h4 className="uso-conta-titulo">
         {NOME_DA_CONTA[motor]}
-        {motor === 'claude' && <span className="uso-nota"> · conta compartilhada</span>}
         {uso?.plano && <span className="uso-nota"> · plano {uso.plano}</span>}
       </h4>
       {!uso ? (
@@ -164,7 +163,8 @@ function VelocimetroLigado() {
     if (!aberto) void window.ork.uso?.ler(true).catch(() => undefined) // o principal responde pelo `uso:mudou` se achar número novo
     setAberto(!aberto)
   }
-  const resumo = `Uso da conta: ${resumoDoSelo(validos)}`
+  const texto = resumoDoSelo(validos)
+  const resumo = texto ? `Uso da conta: ${texto}` : 'Uso da conta'
   return (
     <>
       <button ref={botao} type="button" className={`botao-redondo ${aberto ? 'ativo' : ''}`} title={resumo} aria-label={resumo} aria-expanded={aberto} data-uso-velocimetro onClick={abrir}>

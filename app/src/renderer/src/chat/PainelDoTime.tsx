@@ -132,7 +132,7 @@ export function PainelDoTime({ raiz, time, carregou, aberto, aoAbrir, aoAbrirTar
     <aside className="time-painel" data-teste="time-painel" aria-label={`Time, ${resumo.total + naoAbriram.length} ${resumo.total + naoAbriram.length === 1 ? 'agente' : 'agentes'}`}>
       <div className="time-topo">
         <strong className="time-titulo"><Users size={13} aria-hidden /> Time <span className="time-total">{resumo.total + naoAbriram.length}</span></strong>
-        <button className="time-parar" data-teste="time-parar" onClick={() => void parar()} disabled={parando || !alguemRoda} title="Interrompe o Maestro e todos os agentes do time. Nada é desfeito e ninguém é fechado.">
+        <button className="time-parar" data-teste="time-parar" onClick={() => void parar()} disabled={parando || !alguemRoda} title={`Interrompe ${maestro?.nome ? `o ${maestro.nome}` : 'o coordenador'} e todos os agentes do time. Nada é desfeito e ninguém é fechado.`}>
           <Square size={9} fill="currentColor" /> Parar todos
         </button>
       </div>

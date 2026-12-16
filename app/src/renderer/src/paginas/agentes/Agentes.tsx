@@ -26,7 +26,7 @@ const ABAS: Array<[AbaAgentes, string]> = [
   ['partituras', 'Partituras']
 ]
 
-const MOTOR: Record<Agente, string> = { claude: 'Claude Code', codex: 'Codex', shell: 'PowerShell' }
+const MOTOR: Record<Agente, string> = { claude: 'Claude Code', codex: 'Codex', shell: 'Terminal' }
 const SITUACAO: Record<AgenteDoPanorama['situacao'], string> = { livre: 'livre', trabalhando: 'ocupado', pergunta: 'numa pergunta', encerrado: 'encerrado' }
 
 const plural = (n: number, palavra: string): string => `${n} ${palavra}${n === 1 ? '' : 's'}`
