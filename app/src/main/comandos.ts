@@ -7,6 +7,7 @@ import { abrirCorreio } from './correio'
 import { registroDoEnvio } from './envio'
 import { acordarSessao, esperarSessao, esquecerRascunho, sessaoPorId, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { PIPE, instalarComando, comandoDoMcp } from './instalarOrk'
+import { sistema } from './so/index'
 import { respostas, janelasProntas, esperar } from './quadroDoAgente'
 import { prontoDepoisDaPergunta, PRAZO_DA_PERGUNTA_DA_ABERTURA } from './respostaDaJanela'
 import { situacaoNaTela, contextoNaTela, aguardarPronto, digitarPedido, registrar, caixa, fecharCartoesDepoisDaResposta } from './espera'
@@ -181,5 +182,8 @@ export function registrarComandos(): void {
 
   servidor.maxConnections = MAX_CONEXOES
   servidor.on('error', (erro) => console.error('ork: o pipe não abriu', erro))
-  servidor.listen(PIPE, publicarCano)
+  servidor.listen(PIPE, () => {
+    sistema.fecharSocket(PIPE) // 0600 só do dono (no Windows não faz nada)
+    publicarCano()
+  })
 }

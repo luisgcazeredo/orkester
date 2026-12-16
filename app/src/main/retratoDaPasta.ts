@@ -73,15 +73,22 @@ export async function varrerPasta(pasta: string, anterior?: Retrato | null, limi
         const velho = anterior?.get(caminho)
         let texto: string | undefined
         if (velho && velho.mtimeMs === st.mtimeMs && velho.tamanho === st.size) texto = velho.texto
-        else if (st.size <= limites.bytesPorArquivo) texto = await lerTexto(caminho, st.size)
+        else if (st.size <= limites.bytesPorArquivo) {
+          try {
+            texto = await lerTexto(caminho, st.size)
+          } catch {
+            texto = undefined // travado (EBUSY/EPERM) ou sumiu na leitura: o arquivo FICA no retrato, sem texto (não vira "Write" depois)
+          }
+        }
         if (texto !== undefined) {
-          if (bytes + texto.length > limites.bytesNoTotal) texto = undefined // sem orçamento: o arquivo fica, o texto não
-          else bytes += texto.length
+          const tam = Buffer.byteLength(texto, 'utf8') // o teto é em bytes, não em caracteres
+          if (bytes + tam > limites.bytesNoTotal) texto = undefined // sem orçamento: o arquivo fica, o texto não
+          else bytes += tam
         }
         const entrada: ArquivoDoRetrato = { mtimeMs: st.mtimeMs, tamanho: st.size, ...(texto !== undefined ? { texto } : {}) }
         retrato.set(caminho, entrada)
       } catch {
-        // arquivo que sumiu entre o `readdir` e o `stat`, ou travado: fica de fora
+        // arquivo que sumiu entre o `readdir` e o `stat`: fica de fora
       }
     }
   }

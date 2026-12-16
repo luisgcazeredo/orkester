@@ -2,7 +2,7 @@
 // PURO: sem Electron, sem ler disco por conta própria (as dependências vêm de quem chama; a prova passa as dela).
 // Regras 8 e 9 do A0: o app-server NÃO confere a confiança da pasta, então o Orkester faz a porta; o binário é achado
 // SEM shell e SEM caminho fixo; sempre `app-server` por stdio, nunca `daemon`/`proxy`. O `config.toml` só é LIDO.
-import { dirname, join, sep } from 'node:path'
+import { posix, win32 } from 'node:path'
 
 // Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
@@ -35,10 +35,14 @@ const ALVOS: Record<string, { pacote: string; alvo: string }> = {
   'linux-arm64': { pacote: 'codex-linux-arm64', alvo: 'aarch64-unknown-linux-musl' }
 }
 
+/** Caminhos da plataforma ALVO (não da máquina que roda): a prova simula os 4 alvos em qualquer sistema. */
+const caminhosDe = (plataforma: string): typeof posix => (plataforma === 'win32' ? win32 : posix)
+
 /** Onde o `codex` nativo mora dentro do pacote (e ao lado dele), na ordem em que se procura. */
 export function candidatosDoBinario(pacote: string, plataforma: string, arquitetura: string): string[] {
   const a = ALVOS[`${plataforma}-${arquitetura}`]
   if (!a) return []
+  const { join, dirname } = caminhosDe(plataforma)
   const exe = plataforma === 'win32' ? 'codex.exe' : 'codex'
   return [
     join(pacote, 'node_modules', '@openai', a.pacote, 'vendor', a.alvo, 'bin', exe), // medido no E0 (Windows x64)
@@ -49,6 +53,7 @@ export function candidatosDoBinario(pacote: string, plataforma: string, arquitet
 
 /** A pasta do pacote `@openai/codex` a partir do que o PATH achou (o atalho do npm), ou `null`. */
 function pacoteDoAtalho(achado: string, d: DepsDoPrograma): string | null {
+  const { join, dirname } = caminhosDe(d.plataforma)
   const direto = (base: string): string | null => {
     const pacote = join(base, 'node_modules', '@openai', 'codex')
     return d.ehArquivo(join(pacote, 'package.json')) ? pacote : null
@@ -56,8 +61,21 @@ function pacoteDoAtalho(achado: string, d: DepsDoPrograma): string | null {
   if (d.plataforma === 'win32') return direto(dirname(achado))
   // mac/linux: `codex` é um link para `…/node_modules/@openai/codex/bin/codex.js`
   const real = d.realpath(achado) ?? achado
-  const m = real.split(sep).join('/').match(/^(.*\/@openai\/codex)\/bin\/[^/]+$/)
+  const m = real.replace(/\\/g, '/').match(/^(.*\/@openai\/codex)\/bin\/[^/]+$/)
   return m && d.ehArquivo(join(m[1], 'package.json')) ? m[1] : null
+}
+
+/**
+ * Mac/Linux: o app aberto pelo Finder/menu não herda o PATH do shell (vem só `/usr/bin:/bin…`), então o `codex` do npm ou
+ * do Homebrew não aparece. Procura também nas pastas usuais de instalação global (sem usuário fixo: parte do HOME).
+ */
+export function pathDoCodex(env: NodeJS.ProcessEnv, plataforma: NodeJS.Platform): string {
+  const base = env.PATH ?? env.Path ?? ''
+  if (plataforma === 'win32') return base
+  const casa = (env.HOME ?? '').replace(/\/+$/, '')
+  const extras = ['/opt/homebrew/bin', '/usr/local/bin', ...(casa ? [`${casa}/.local/bin`, `${casa}/.npm-global/bin`, `${casa}/.bun/bin`] : [])]
+  const ja = new Set(base.split(':').filter(Boolean))
+  return [base, ...extras.filter((e) => !ja.has(e))].filter(Boolean).join(':')
 }
 
 const SEM_CODEX = 'O Codex não está instalado neste computador (não achei "codex" no PATH). Instale o Codex CLI ou abra em terminal.'
@@ -69,7 +87,7 @@ const SEM_CODEX = 'O Codex não está instalado neste computador (não achei "co
  */
 export function programaDoCodex(d: DepsDoPrograma): ProgramaDoCodex {
   if (d.falso) return { arquivo: d.node, prefixo: [d.falso, 'app-server'], falso: true }
-  const path = d.env.PATH ?? d.env.Path ?? ''
+  const path = pathDoCodex(d.env, d.plataforma)
   const pathext = d.plataforma === 'win32' ? (d.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : undefined
   const achado = acharNoPath('codex', path, pathext, d.ehArquivo) as string | null
   if (!achado) return { erro: SEM_CODEX, bloqueio: 'sem-codex' }
@@ -77,6 +95,8 @@ export function programaDoCodex(d: DepsDoPrograma): ProgramaDoCodex {
   const pacote = pacoteDoAtalho(achado, d)
   const nativo = pacote ? candidatosDoBinario(pacote, d.plataforma, d.arquitetura).find((c) => d.ehArquivo(c)) : undefined
   if (nativo) return { arquivo: nativo, prefixo: ['app-server'], falso: false }
+  // mac/linux: instalação que não é a do npm (Homebrew, binário baixado): o `codex` do PATH já é o executável nativo.
+  if (d.plataforma !== 'win32' && !pacote && !/\.[cm]?js$/i.test(d.realpath(achado) ?? achado)) return { arquivo: achado, prefixo: ['app-server'], falso: false }
   return {
     erro: `Achei o Codex (${achado}), mas não o programa nativo dele (@openai/codex-${d.plataforma}-${d.arquitetura}). Reinstale o Codex CLI ou abra em terminal.`,
     bloqueio: 'sem-codex'

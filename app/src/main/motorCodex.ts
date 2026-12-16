@@ -144,8 +144,10 @@ export class MotorDoCodex implements MotorDeConversa {
   private fechandoEntrada = false
   private readonly aoSaidaFinal: Array<() => void> = []
   private readonly pronto: Promise<boolean>
-  /** Retrato da pasta (arquivos de texto) de antes do comando em curso; `null` = ainda não tirado. */
-  private retrato: Retrato | null = null
+  /** Retrato da pasta (arquivos de texto) de antes de CADA comando em curso, pelo id do comando (dois comandos ao mesmo tempo não dividem um retrato). Sem entrada = sem retrato válido. */
+  private retratos = new Map<string, { retrato: Retrato; tiradoEm: number; truncado: boolean }>()
+  /** O último conteúdo solto por arquivo: dois comandos que se sobrepõem não soltam duas vezes a mesma mudança. */
+  private soltos = new Map<string, string>()
   /** O último retrato lido, mesmo incompleto: só serve para não reler o que não mudou. */
   private cache: Retrato | null = null
   private get prazoDaLargada(): number {
@@ -498,7 +500,7 @@ export class MotorDoCodex implements MotorDeConversa {
     }
     const comando = this.comandoDoAviso(m)
     if (comando && this.olhaAPasta()) {
-      if (comando.fase === 'started') this.tirarRetrato()
+      if (comando.fase === 'started') this.tirarRetrato(comando.id)
       else if (comando.id) {
         // fim do comando: espera a pasta e solta o código que ele escreveu ANTES do resultado (as linhas seguintes esperam)
         this.segurar(async () => {
@@ -535,17 +537,21 @@ export class MotorDoCodex implements MotorDeConversa {
    * (PRAZO_DO_RETRATO): passou, o retrato fica incompleto e NÃO vale (`retrato = null`: o comando sai sem diff); o que já foi lido
    * fica no `cache` para a próxima varredura andar mais depressa.
    */
-  private tirarRetrato(): void {
+  private tirarRetrato(id: string): void {
     this.varredura = this.varredura.then(async () => {
-      const limite = Date.now() + this.prazoDoRetrato
+      const tiradoEm = Date.now()
+      const limite = tiradoEm + this.prazoDoRetrato
+      this.retratos.delete(id)
       try {
         const r = await varrerPasta(this.o.cwd, this.cache, undefined, () => Date.now() > limite)
         this.cache = r.retrato
         const completa = Date.now() <= limite
-        this.retrato = completa ? r.retrato : null
-        if (completa) this.avisarPastaGrande(r.truncado)
+        if (completa) {
+          this.retratos.set(id, { retrato: r.retrato, tiradoEm, truncado: r.truncado })
+          this.avisarPastaGrande(r.truncado)
+        }
       } catch {
-        this.retrato = null // sem retrato não há diff; o comando segue
+        // sem retrato não há diff; o comando segue
       }
     })
   }
@@ -571,18 +577,18 @@ export class MotorDoCodex implements MotorDeConversa {
       })
     ])
     clearTimeout(vencido)
-    const antes = this.retrato
+    const guardado = this.retratos.get(id)
+    this.retratos.delete(id)
+    const antes = guardado?.retrato
     if (!acabou || !antes || this.saiu) return
     try {
       const r = await varrerPasta(this.o.cwd, antes, undefined, () => Date.now() > limite)
       this.cache = r.retrato
-      if (Date.now() > limite) {
-        this.retrato = null // incompleto: não serve de "antes" do próximo; o próximo começo refaz
-        return
-      }
-      this.retrato = r.retrato
+      if (Date.now() > limite) return // incompleto: sem diff (o próximo começo tira o retrato dele)
       this.avisarPastaGrande(r.truncado)
-      for (const [n, mudanca] of compararRetratos(antes, r.retrato).slice(0, MAX_MUDANCAS_POR_COMANDO).entries()) {
+      const mudancas = compararRetratos(antes, r.retrato, guardado.truncado ? { tiradoEm: guardado.tiradoEm } : undefined).filter((m) => this.soltos.get(m.arquivo) !== m.conteudo)
+      for (const m of mudancas.slice(0, MAX_MUDANCAS_POR_COMANDO)) this.soltos.set(m.arquivo, m.conteudo)
+      for (const [n, mudanca] of mudancas.slice(0, MAX_MUDANCAS_POR_COMANDO).entries()) {
         // 1.9.17 (#449): o `ao-vivo` é só o visor, que some no `fim`; o que fica na conversa (e no histórico) é o cartão "N arquivos
         // mudados", e ele só nasce de uma edição de verdade. Então cada arquivo também vira um Edit/Write (mesmo formato do
         // `apply_patch`: file_path + diff), com id próprio, e o resultado dele logo em seguida.

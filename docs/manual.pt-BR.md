@@ -397,6 +397,14 @@ No cabeçalho do cartão, à direita, fica o seletor **Chat│Terminal** (a part
 O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia do `ork`](ork.pt-BR.md) e
 `trocar_motor` no [guia do MCP](mcp.pt-BR.md).
 
+## Sistemas operacionais (1.9.19)
+
+O Windows não muda nesta versão. Linux e Mac estão **em desenvolvimento**: o app roda só como build de desenvolvimento, sem pacote nem instalador fora do Windows, e não está pronto para uso. Quando o Mac chegar, será sem assinatura.
+
+- **Codex**: o Orkester procura o `codex` no PATH e também em pastas comuns de cada sistema (no Mac, o Homebrew; no Linux e no Mac, `~/.local/bin`, `~/.npm-global/bin` e `~/.bun/bin`).
+- **Terminal no Mac**: o shell abre como shell de login, para o PATH do Homebrew vir do perfil.
+- **Testes**: os testes de processo real rodam no GitHub, em Windows, Linux e Mac. Esse workflow é temporário e sai antes da 2.0.
+
 ## Codex em chat (1.9.16)
 
 O Codex também tem chat, como o Claude. Um cartão de Codex **nasce em chat** (um processo `codex app-server` por cartão), e

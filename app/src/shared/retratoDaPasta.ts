@@ -38,14 +38,16 @@ export const normalizarTexto = (s: string): string => s.replace(/^﻿/, '').repl
  * Os arquivos que `depois` tem de novo ou diferente de `antes`, em ordem do caminho. Só texto dos dois lados: binário e
  * arquivo sem texto guardado ficam de fora. Arquivo apagado não entra (não há código novo a mostrar). Arquivo que só
  * mudou de BOM ou de fim de linha não entra. Arquivo que já existia mas não tinha texto no retrato `antes` não entra
- * (não dá para saber o que mudou nele).
+ * (não dá para saber o que mudou nele). `antesIncompleto` (o retrato de antes parou no teto): arquivo ausente de `antes` só é
+ * novo se foi tocado depois de `tiradoEm`; senão ele só ficou de fora do teto e NÃO vira "Write" falso.
  */
-export function compararRetratos(antes: Retrato, depois: Retrato): MudancaDeArquivo[] {
+export function compararRetratos(antes: Retrato, depois: Retrato, antesIncompleto?: { tiradoEm: number }): MudancaDeArquivo[] {
   const saida: MudancaDeArquivo[] = []
   for (const [arquivo, novo] of [...depois].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     if (novo.texto === undefined) continue
     const velho = antes.get(arquivo)
     if (!velho) {
+      if (antesIncompleto && novo.mtimeMs < antesIncompleto.tiradoEm) continue
       saida.push({ arquivo, conteudo: normalizarTexto(novo.texto) })
       continue
     }

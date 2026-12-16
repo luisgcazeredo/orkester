@@ -1,7 +1,6 @@
 import { app, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { chatDepoisDaTroca } from './trocaDoChat.puro'
 import { eventoDeTurno, idSemRollout } from './sessaoDoCodex.puro'
-import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -15,6 +14,8 @@ import { argumentosDoChat, comModoDePermissao, ehMotorDeConversa, modoDoCartao, 
 import { aplicarModelo, esforcoValido, modeloEfetivo, modeloValido } from '../shared/modelos'
 import { sessaoQueFica } from '../shared/quadro/trocar'
 import { ambienteDoComando } from './instalarOrk'
+import { sistema } from './so/index'
+import { ordenarPorHora } from './ordemDoHistorico.puro'
 import { ofertaDeAtualizacao, resolverOferta } from './codex-regras'
 import { AMBIENTE_DO_CLAUDE, agenteSaiuParaOShell, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
 import { entradaVazia, FechamentosDeProposito, lerEntradaDoUsuario, type EntradaDoUsuario } from './caixa'
@@ -135,12 +136,6 @@ const cordas = new Map<string, Array<[string, string]>>()
 /** Conversa do Codex descoberta: vai também na resposta do próximo `sincronizar` (o espaço pode estar fechado). */
 const descobertas = new Map<string, string>()
 const vigiadas = new WeakSet<WebContents>()
-
-function shellPadrao(): { arquivo: string; argumentos: string[] } {
-  return process.platform === 'win32'
-    ? { arquivo: 'powershell.exe', argumentos: ['-NoLogo'] }
-    : { arquivo: process.env.SHELL || '/bin/bash', argumentos: [] }
-}
 
 function inteiroEntre(valor: unknown, minimo: number, maximo: number): number | null {
   return Number.isInteger(valor) && (valor as number) >= minimo && (valor as number) <= maximo ? (valor as number) : null
@@ -272,7 +267,7 @@ function iniciarProcesso(s: Sessao): void {
     return
   }
   if (motorDoCartao(s.espec) === 'chat') return iniciarChat(s)
-  const { arquivo, argumentos } = shellPadrao()
+  const { arquivo, argumentos } = sistema.shellPadrao()
   // crachá novo a cada processo; o de um processo que saiu deixa de valer
   s.cracha = randomBytes(24).toString('hex')
   s.geracao = ++geracoes
@@ -283,7 +278,7 @@ function iniciarProcesso(s: Sessao): void {
     rows: s.espelho.rows,
     cwd: pastaValida(s.espec.pasta),
     env: ambiente(s),
-    useConpty: true
+    ...sistema.ptyOpcoes()
   })
   s.processo = processo
   s.saiu = null
@@ -607,7 +602,7 @@ function programaDoCodexDaMaquina(): ProgramaDoCodex {
   const falso = AUTOTESTE ? process.env.ORK_CODEX_FALSO : undefined
   return programaDoCodex({
     env: process.env,
-    plataforma: process.platform,
+    plataforma: sistema.plataforma,
     arquitetura: process.arch,
     ehArquivo: ehArquivoLocal,
     realpath: (c) => {
@@ -652,7 +647,7 @@ function iniciarChatDoCodex(s: Sessao): void {
   // C5 (medido): o app-server NÃO confere a confiança da pasta e roda mesmo assim. A porta é nossa (regra 8). O codex de mentira não depende dela.
   if (programa.falso && !configDoCodexFalsa()) return abrirChatDoCodex(s, programa, pasta)
   d.abrindo = true
-  void confiancaDoCodex({ plataforma: process.platform, configToml: lerConfigDoCodex, raizDoRepositorio }, pasta).then(
+  void confiancaDoCodex({ plataforma: sistema.plataforma, configToml: lerConfigDoCodex, raizDoRepositorio }, pasta).then(
     (c) => {
       if (sessoes.get(s.id) !== s || s.processo || motorDoCartao(s.espec) !== 'chat') {
         d.abrindo = false
@@ -781,7 +776,7 @@ async function bloqueioDeConfianca(s: Sessao): Promise<Extract<ResultadoDaTroca,
   let confiavel = false
   try {
     confiavel = codex
-      ? (await confiancaDoCodex({ plataforma: process.platform, configToml: lerConfigDoCodex, raizDoRepositorio }, pastaValida(s.espec.pasta))).confiavel
+      ? (await confiancaDoCodex({ plataforma: sistema.plataforma, configToml: lerConfigDoCodex, raizDoRepositorio }, pastaValida(s.espec.pasta))).confiavel
       : (await confiancaDoCartao(depsDaConfianca, s.id)).confiavel
   } catch {
     confiavel = false
@@ -964,7 +959,7 @@ async function importarSemTrava(s: Sessao): Promise<ResultadoDoHistoricoDoCodex>
     lido = await lerHistoricoComServidorProprio({ programa: programa.arquivo, argumentos: programa.prefixo, cwd: pastaValida(s.espec.pasta), env, threadId: sessao, versaoDoApp: app.getVersion() })
   }
   if (!lido.ok) return { ok: false, motivo: lido.motivo }
-  const doCodex = itensDoCodex(lido.entradas).sort((a, b) => a.t - b.t)
+  const doCodex = ordenarPorHora(itensDoCodex(lido.entradas))
   const todos = mesclarHistorico(historico.ler(s.id), doCodex)
   const recente = todos.length > MAX_ITENS_DO_RETRATO ? todos.slice(-MAX_ITENS_DO_RETRATO) : todos
   const itens = itensDoRetrato(s, recente)
@@ -1632,20 +1627,11 @@ export function encerrarTodos(): void {
  * ("node servers in particular seem to become detached and remain running"). Encontrado na revisão de
  * 10/11/2026.
  *
- * `taskkill /T` resolve pela raiz: mata o shell e tudo o que desceu dele. Só Windows, que é onde o app roda;
- * em outro sistema o kill do node-pty basta.
+ * A camada `so/` resolve pela raiz (Windows: `taskkill /T`, que mata o shell e tudo o que desceu dele; nos outros sistemas o
+ * kill do node-pty basta, por enquanto).
  */
 function matarArvores(pids: number[]): void {
-  if (process.platform !== 'win32' || !pids.length) return
-  try {
-    execFileSync('taskkill', ['/F', '/T', ...pids.flatMap((pid) => ['/PID', String(pid)])], {
-      timeout: 4000,
-      windowsHide: true,
-      stdio: 'ignore'
-    })
-  } catch {
-    // processo que já saiu faz o taskkill devolver erro: é o resultado que queríamos
-  }
+  sistema.encerrarArvores(pids, 4000)
 }
 
 /**

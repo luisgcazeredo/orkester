@@ -15,15 +15,14 @@
 // - **Saída do app (síncrona, R1):** um `taskkill` só para todas as raízes vivas e nossas (prazo curto); a lista do
 //   sistema só se precisar (taskkill falhou, raiz que não é mais filho, restos, conhecido ainda de pé), com prazo
 //   próprio (2,5 s, N2). O pior caso (`PIOR_CASO_NA_SAIDA_MS`, 4,5 s) cabe no prazo duro de 5 s do `sairDoApp`.
-import { execFile, spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { lerListaPs } from '../so/comum.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { sistema, type Processo, type SistemaOperacional } from '../so/index.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { lerListaWindows, soFalhaDeQuemSumiu } from '../so/windows.ts'
 
-export interface Processo {
-  pid: number
-  pai: number
-  /** Quando nasceu, em ms (0 = desconhecido: nunca conta como nosso). */
-  nasceu: number
-}
+export type { Processo }
 
 /** O que o sistema operacional oferece (trocável nas provas). */
 export interface SistemaDeProcessos {
@@ -85,107 +84,22 @@ const ESPERAS_NA_SAIDA_MS = 300 + 500
 export const PIOR_CASO_NA_SAIDA_MS = PRAZO_NA_SAIDA_MS + PRAZO_DA_LISTA_NA_SAIDA_MS + ESPERAS_NA_SAIDA_MS
 const PRAZO_DA_LISTA_MS = 8000
 
-const sistemaRaiz = (): string => process.env.SystemRoot || process.env.windir || 'C:\\Windows'
-const TASKKILL = (): string => join(sistemaRaiz(), 'System32', 'taskkill.exe')
-const POWERSHELL = (): string => join(sistemaRaiz(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-// pid, pai e FILETIME (100 ns desde 1601) de cada processo, um por linha
-const COMANDO_LISTA =
-  'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })" }'
-const ARGS_LISTA = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', COMANDO_LISTA]
-const DE_1601_A_1970_MS = 11_644_473_600_000n
-
 /** Lê a saída da lista (Windows: "pid pai filetime"; outros: "pid pai lstart..."). */
-export function lerLista(texto: string, windows = process.platform === 'win32'): Processo[] | null {
-  const lista: Processo[] = []
-  for (const bruta of texto.split(/\r?\n/)) {
-    const linha = bruta.trim()
-    if (!linha) continue
-    const m = /^(\d+)\s+(\d+)\s*(.*)$/.exec(linha)
-    if (!m) continue
-    let nasceu = 0
-    if (windows) {
-      if (/^\d+$/.test(m[3]) && m[3] !== '0') nasceu = Number(BigInt(m[3]) / 10_000n - DE_1601_A_1970_MS)
-    } else if (m[3]) {
-      const t = Date.parse(m[3])
-      nasceu = Number.isFinite(t) ? t : 0
-    }
-    lista.push({ pid: Number(m[1]), pai: Number(m[2]), nasceu })
-  }
-  return lista.length ? lista : null
+export function lerLista(texto: string, windows = sistema.nome === 'windows'): Processo[] | null {
+  return windows ? lerListaWindows(texto) : lerListaPs(texto)
 }
 
-/**
- * O `taskkill` saiu com erro: foi falha de verdade ou só corrida? O `/T` mata de baixo para cima, e o `cmd /c` raiz
- * sai sozinho quando o filho dele morre; aí o taskkill não acha mais a raiz ("não há ocorrência da tarefa") e sai com
- * 128 (prova #127: sob carga, metade das vezes). O código não separa isso de "acesso negado" (negado + sumido também dá
- * 128), então decide o texto, linha a linha (as linhas sem número, como "Razão: …", não contam):
- * - toda linha com número cita o pid do próprio app como pai ("processo filho de PID <app>"): o taskkill ACHOU a raiz
- *   viva, então o `/T` já tinha varrido a árvore dela, e só a raiz sumiu no meio (R4, Revisor #127). "O processo X não
- *   foi encontrado" não cita pai: a raiz já tinha saído antes, o `/T` não varreu nada e órfãos podem seguir vivos;
- *   erro num descendente também não cita o app. Nos dois casos: falha (lista + reserva);
- * - e todo outro número dessas linhas é de processo que não existe mais (negado: o pid segue vivo → falha).
- * Sem nenhuma linha com número: falha.
- */
-export function soFalhaDeQuemSumiu(saidaDeErro: string, existe: (pid: number) => boolean, proprio = process.pid): boolean {
-  const linhas = saidaDeErro
-    .split(/\r?\n/)
-    .map((l) => [...l.matchAll(/\d+/g)].map((m) => Number(m[0])))
-    .filter((ns) => ns.length > 0)
-  return linhas.length > 0 && linhas.every((ns) => ns.includes(proprio) && ns.every((p) => p === proprio || (p > 0 && !existe(p))))
-}
+export { soFalhaDeQuemSumiu }
 
-export function sistemaDoNode(): SistemaDeProcessos {
-  const windows = process.platform === 'win32'
-  const [prog, args] = windows ? [POWERSHELL(), ARGS_LISTA] : ['ps', ['-A', '-o', 'pid=,ppid=,lstart=']]
+/** O sistema de processos do SO em que o app roda (a lógica de cada SO mora em `main/so/`). */
+export function sistemaDoNode(so: SistemaOperacional = sistema): SistemaDeProcessos {
   return {
-    listar: () =>
-      new Promise((pronto) => {
-        execFile(prog, args, { windowsHide: true, timeout: PRAZO_DA_LISTA_MS, maxBuffer: 8 * 1024 * 1024 }, (erro, saida) => pronto(erro ? null : lerLista(String(saida), windows)))
-      }),
-    listarJa: (prazoMs) => {
-      const r = spawnSync(prog, args, { windowsHide: true, timeout: prazoMs, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' })
-      return r.status === 0 ? lerLista(r.stdout, windows) : null
-    },
-    matarArvore: (raiz) =>
-      new Promise((pronto) => {
-        if (!windows) {
-          pronto(matarPorPid(raiz))
-          return
-        }
-        execFile(TASKKILL(), ['/PID', String(raiz), '/T', '/F'], { windowsHide: true, timeout: 10_000, encoding: 'latin1' }, (erro, _saida, saidaDeErro) =>
-          // erro com código numérico = o taskkill rodou e saiu ≠ 0 (prazo e falha ao abrir não contam)
-          pronto(!erro || (typeof erro.code === 'number' && !erro.killed && soFalhaDeQuemSumiu(String(saidaDeErro), existePid)))
-        )
-      }),
-    matarArvoresJa: (raizes, prazoMs) => {
-      if (!raizes.length) return true
-      if (!windows) return raizes.map(matarPorPid).every(Boolean)
-      const args = [...raizes.flatMap((r) => ['/PID', String(r)]), '/T', '/F']
-      const r = spawnSync(TASKKILL(), args, { windowsHide: true, timeout: prazoMs, killSignal: 'SIGKILL', stdio: ['ignore', 'ignore', 'pipe'], encoding: 'latin1' })
-      if (r.status === 0) return true
-      // passou do prazo (status null) é falha; saiu com código: só corrida se todo pid citado no erro já sumiu
-      return r.status !== null && !r.error && soFalhaDeQuemSumiu(r.stderr, existePid)
-    },
-    matarUm: (pid) => void matarPorPid(pid),
-    existe: existePid
-  }
-}
-
-function existePid(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
-function matarPorPid(pid: number): boolean {
-  try {
-    process.kill(pid, 'SIGKILL')
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'ESRCH'
+    listar: () => so.listarProcessos(PRAZO_DA_LISTA_MS),
+    listarJa: (prazoMs) => so.listarProcessosJa(prazoMs),
+    matarArvore: (raiz) => so.matarArvore(raiz),
+    matarArvoresJa: (raizes, prazoMs) => so.matarArvores(raizes, prazoMs),
+    matarUm: (pid) => so.matarUm(pid),
+    existe: (pid) => so.existe(pid)
   }
 }
 

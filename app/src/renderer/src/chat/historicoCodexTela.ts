@@ -70,7 +70,9 @@ function chaveComId(ev: EventoDoChat): string | undefined {
  */
 export function eventosQueFaltam(ao_vivo: readonly EventoDoChat[], itens: readonly ItemDoRetrato[]): EventoDoChat[] {
   const chaves = new Set(itens.map((i) => chaveComId(i.evento)).filter((k): k is string => !!k))
-  const falasDoHistorico = new Set(itens.flatMap((i) => (i.evento.tipo === 'texto' ? [i.evento.texto] : [])))
+  // 1.9.19 F4: cada fala do histórico cobre UMA fala ao vivo igual (com ou sem delta). Duas iguais ao vivo e uma no histórico: a segunda é rodada nova e entra.
+  const falasDoHistorico = new Map<string, number>()
+  for (const i of itens) if (i.evento.tipo === 'texto') falasDoHistorico.set(i.evento.texto, (falasDoHistorico.get(i.evento.texto) ?? 0) + 1)
   const terminadas = new Set(itens.filter((i) => i.evento.tipo === 'resultado' || i.evento.tipo === 'ferramenta').map((i) => idDaAcao(i.evento)))
   const usadas = new Set<string>()
   const saida: EventoDoChat[] = []
@@ -82,8 +84,10 @@ export function eventosQueFaltam(ao_vivo: readonly EventoDoChat[], itens: readon
       continue
     }
     if (ev.tipo === 'texto') {
-      if (deltas.length && falasDoHistorico.has(ev.texto)) {
-        // a fala inteira já veio no histórico: some ela e o que se escreveu dela
+      const restam = falasDoHistorico.get(ev.texto) ?? 0
+      if (restam > 0) {
+        // a fala inteira já veio no histórico: some ela (com ou sem delta) e o que se escreveu dela
+        falasDoHistorico.set(ev.texto, restam - 1)
         for (const d of deltas) saida.splice(saida.indexOf(d), 1)
         deltas = []
         continue

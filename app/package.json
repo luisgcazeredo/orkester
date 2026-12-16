@@ -1,21 +1,21 @@
 {
   "name": "orkester",
   "productName": "Orkester",
-  "version": "1.9.18",
+  "version": "1.9.19",
   "private": true,
   "description": "Quadro infinito para orquestrar agentes de código",
   "author": "Luís Azeredo",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "set \"ELECTRON_RUN_AS_NODE=\" && electron-vite dev",
+    "dev": "node scripts/sem-run-as-node.mjs \"electron-vite dev\"",
     "build": "electron-vite build",
-    "start": "set \"ELECTRON_RUN_AS_NODE=\" && electron-vite preview",
+    "start": "node scripts/sem-run-as-node.mjs \"electron-vite preview\"",
     "typecheck": "tsc --noEmit",
     "provas": "node --test \"src/**/*.prova.mts\" \"scripts/*.prova.mts\"",
-    "autoteste": "set \"ELECTRON_RUN_AS_NODE=\" && electron-vite build && electron . --autoteste",
+    "autoteste": "node scripts/sem-run-as-node.mjs \"electron-vite build && electron . --autoteste\"",
     "autoteste:curto": "node scripts/cenarios-da-mudanca.mjs --rodar",
-    "medir": "set \"ELECTRON_RUN_AS_NODE=\" && electron-vite build && electron . --medir",
-    "empacotar": "set \"ELECTRON_RUN_AS_NODE=\" && electron-vite build && node scripts/limpar-pacote.mjs && electron-builder --win --x64 && node scripts/conferir-pacote.mjs && node scripts/conferir-saida.mjs",
+    "medir": "node scripts/sem-run-as-node.mjs \"electron-vite build && electron . --medir\"",
+    "empacotar": "node scripts/sem-run-as-node.mjs \"electron-vite build && node scripts/limpar-pacote.mjs && electron-builder --win --x64 && node scripts/conferir-pacote.mjs && node scripts/conferir-saida.mjs\"",
     "instalar": "npm run empacotar && node scripts/instalar.mjs"
   },
   "dependencies": {

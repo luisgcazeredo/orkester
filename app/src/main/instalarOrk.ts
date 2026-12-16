@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import type { ComandoDoMcp } from '../shared/chaves'
+import { sistema } from './so/index'
 import { nodeServe } from '../shared/node-do-sistema'
 import { PASTA_DADOS } from './dados'
 import { pastaDoCorreio } from './correio'
@@ -19,10 +20,7 @@ import { type Sessao } from './terminais'
 // um pode ler o ambiente (e o crachá) de outro. O crachá muda a cada processo e deixa de valer quando ele sai.
 
 const AUTOTESTE = process.argv.includes('--autoteste')
-export const PIPE =
-  process.platform === 'win32'
-    ? `\\\\.\\pipe\\orkester-${randomBytes(12).toString('hex')}`
-    : join(tmpdir(), `orkester-${randomBytes(12).toString('hex')}.sock`)
+export const PIPE = sistema.enderecoDoPipe(randomBytes(12).toString('hex'))
 const PASTA_BIN = join(PASTA_DADOS, 'bin')
 /** O cli.js como o app o tem: fora do app.asar (asarUnpack), dentro da pasta de instalação. */
 function cliDoApp(): string {
@@ -94,29 +92,7 @@ export function instalarComando(): void {
   // o Node do sistema é escolhido aqui, uma vez, e gravado no atalho: decidir isso dentro de um .cmd
   // seria frágil, e o atalho tem de ser burro
   const node = nodeDoSistema()
-  gravarSeMudou(
-    join(PASTA_BIN, 'ork.cmd'),
-    [
-      '@echo off',
-      'rem Orkester: o comando dos agentes (so funciona dentro de um terminal do app)',
-      'if not defined ORK_PIPE (echo ork: so funciona dentro de um terminal do Orkester 1>&2 & exit /b 2)',
-      'setlocal',
-      'set ELECTRON_RUN_AS_NODE=1',
-      node ? `"${node}" "%ORK_CLI%" %*` : '"%ORK_NODE%" "%ORK_CLI%" %*',
-      'exit /b %ERRORLEVEL%',
-      ''
-    ].join('\r\n')
-  )
-  gravarSeMudou(
-    join(PASTA_BIN, 'ork'),
-    [
-      '#!/bin/sh',
-      '# Orkester: o comando dos agentes (so funciona dentro de um terminal do app)',
-      'if [ -z "$ORK_PIPE" ]; then echo "ork: so funciona dentro de um terminal do Orkester" >&2; exit 2; fi',
-      node ? `exec "${node}" "$ORK_CLI" "$@"` : 'ELECTRON_RUN_AS_NODE=1 exec "$ORK_NODE" "$ORK_CLI" "$@"',
-      ''
-    ].join('\n')
-  )
+  for (const atalho of sistema.atalhosDoOrk(PASTA_BIN, node)) gravarSeMudou(atalho.arquivo, atalho.conteudo)
   // o app se chamava Maestri Próprio até 06/11/2026: o comando velho sai do PATH para ninguém chamar os dois
   for (const antigo of ['mpro.cmd', 'mpro']) rmSync(join(PASTA_BIN, antigo), { force: true })
   // o manual vira skill do Claude Code e do Codex (decisão do Luís, 28/10/2026); fora do app ela manda não usar
