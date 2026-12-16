@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useId, useState, type ReactNode } from 'react'
 import { CircleX, ChevronRight, Hash, Mail, Package, Plus, X } from 'lucide-react'
 import type { ItemDoTime } from '../../../shared/linhaDoTime'
 import type { Espaco, Funcao } from '../../../shared/modelo'
@@ -8,7 +8,7 @@ import { fotoDaFuncao, urlDaFoto } from '../ui/fotoDaFuncao'
 import { TextoMd } from './Mensagem'
 import { siglaDoAgente } from './siglaDoAgente'
 import { fotoDoAgente, mapaDeFotos, type MapaDeFotos } from './dadosDoTime'
-import { horaCurta, LINHAS_DO_RECADO_DOBRADO, recadoEmUmaLinha, type FiltroDaConversa, type LinhaDeAcoes, type PedacoDoTime } from './linhaDoTempo'
+import { agruparRecados, horaCurta, LINHAS_DO_RECADO_DOBRADO, recadoEmUmaLinha, type FiltroDaConversa, type GrupoDeRecados, type LinhaDeAcoes, type PedacoDoTime } from './linhaDoTempo'
 
 // 1.9.15 (F1): o que o time faz, desenhado na conversa de quem coordena. Desenho: tela C (.contexto/1914-desenho/c-maestro-time.html).
 // Só falas (recado, entrega, comentário) e linhas curtas de ação; nada que já esteja na conversa como mensagem (isso o filtra `pedacosDoTime`).
@@ -207,12 +207,55 @@ export const LinhaDeAcoesDoTime = memo(function LinhaDeAcoesDoTime({ linha }: { 
   )
 })
 
+/**
+ * 1.9.17 (U5 parte 2): 3 recados seguidos ou mais do mesmo par viram "(F) A → B ✉ N recados ▸"; o ▸ abre a lista, um recado por linha
+ * (cada um com o seu ▸ de ver tudo). A foto é a de quem mandou, como no recado solto.
+ */
+export const GrupoDeRecadosNaConversa = memo(function GrupoDeRecadosNaConversa({ grupo, raiz }: { grupo: GrupoDeRecados; raiz: string }) {
+  const [aberto, setAberto] = useState(false)
+  const nome = grupo.deId === null ? 'Você' : grupo.deNome
+  const foto = usarFotoDoCartao(grupo.deId, grupo.deId === null ? undefined : grupo.deNome)
+  const n = grupo.itens.length
+  const primeira = Date.parse(grupo.itens[0].em)
+  const ultima = Date.parse(grupo.itens[n - 1].em)
+  return (
+    <div className="linha-time-recado-bloco linha-time-grupo" data-teste="linha-time-grupo-recados" data-n={n}>
+      <div className="linha-time-recado">
+        <span className={`linha-time-av${grupo.deId === raiz ? ' maestro' : ''}`} aria-hidden="true">
+          <FotoNoAvatar foto={foto}>{siglaDoAgente(nome)}</FotoNoAvatar>
+        </span>
+        <span className="linha-time-recado-quem" title={grupo.paraNome ? `${nome} → ${grupo.paraNome}` : nome}>
+          <b>{nome}</b>
+          {grupo.paraNome && <span className="linha-time-para"> → {grupo.paraNome}</span>}
+        </span>
+        <span className="linha-time-recado-hora" data-teste="linha-time-tipo" title="recados">
+          <Mail size={11} aria-hidden /> {Number.isFinite(primeira) ? horaCurta(primeira) : ''}
+        </span>
+        <span className="linha-time-recado-texto" data-teste="linha-time-grupo-resumo">
+          {n} recados{Number.isFinite(ultima) && ultima !== primeira ? ` · até ${horaCurta(ultima)}` : ''}
+        </span>
+        <button className={`linha-time-recado-mais${aberto ? ' aberto' : ''}`} data-teste="linha-time-grupo-abrir" aria-expanded={aberto} aria-label={aberto ? 'recolher os recados' : `ver os ${n} recados`} title={aberto ? 'recolher' : 'ver os recados'} onClick={() => setAberto((a) => !a)}>
+          <ChevronRight size={12} aria-hidden />
+        </button>
+      </div>
+      {aberto && (
+        <div className="linha-time-grupo-lista" data-teste="linha-time-grupo-lista">
+          {grupo.itens.map((i) => (
+            <RecadoEmLinha key={i.id} de={nome} deId={i.deId} para={i.paraNome} doMaestro={i.deId === raiz} hora={Date.parse(i.em)} texto={i.texto} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+})
+
 /** Um trecho da linha do tempo (entre duas rodadas da conversa). */
 export function PedacosDoTime({ pedacos, raiz }: { pedacos: readonly PedacoDoTime[]; raiz: string }) {
-  if (pedacos.length === 0) return null
+  const agrupados = useMemo(() => agruparRecados(pedacos), [pedacos])
+  if (agrupados.length === 0) return null
   return (
     <div className="linha-time" data-teste="linha-time">
-      {pedacos.map((p) => (p.tipo === 'fala' ? <FalaDoTimeNaConversa key={p.item.id} item={p.item} raiz={raiz} /> : <LinhaDeAcoesDoTime key={p.id} linha={p} />))}
+      {agrupados.map((p) => (p.tipo === 'recados' ? <GrupoDeRecadosNaConversa key={p.id} grupo={p} raiz={raiz} /> : p.tipo === 'fala' ? <FalaDoTimeNaConversa key={p.item.id} item={p.item} raiz={raiz} /> : <LinhaDeAcoesDoTime key={p.id} linha={p} />))}
     </div>
   )
 }

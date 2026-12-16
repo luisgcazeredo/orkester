@@ -98,6 +98,8 @@ the process: it applies from the next message. A Codex folder not on its trusted
 **Child in its opener's folder (1.9.16).** An agent opened by another card inherits the folder of whoever opened it. If you pass
 `--pasta`, or the role has a folder, those win. Whoever has no folder passes no inheritance.
 
+**Codex in chat, part 2 (1.9.17).** The Pede aprovação key works for Codex too: `ork abrir` with the key turns the gate on, and `ork` can wait up to 100 s for you. A terminal conversation reaches the chat as `carregando…` (loading), without resuming it. Live code: at the end of each command that writes files, up to 5 files. `ork motor` still works for Codex in any folder.
+
 **Ask for approval first (1.9.15).** If the approving conversation (the root) has the **Pede aprovação** key on, these verbs
 wait for the user's decision: `ork abrir` (and `ork trocar`, `ork partitura usar`); `ork fechar` (and `ork sair
 --com-as-minhas` with live agents still open, which becomes a close); `ork kanban criar` and `ork kanban mover`; `ork fluxo

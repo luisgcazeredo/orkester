@@ -157,7 +157,10 @@ function avisarUsuario(espacoId: string, texto: string, tipo?: 'erro'): 'janela'
 // o "O que aconteceu" do recado: `resumoDoItem` (shared/fluxos/fichas.ts), só os campos simples, sem as fichas
 
 /** O nó Código (S4). O main/index.ts usa o `guardar` no web-contents-created. */
-export const motorDoCodigo = criarAcaoCodigo({ BrowserWindow, session, app, webContents })
+// No autoteste a máquina está cheia (build, outros agentes) e o prazo de 5 s para a janela do Código abrir estourava por ambiente
+// ("o Código não abriu em 5 s"); lá a abertura ganha 30 s. O prazo do CÓDIGO (5 s, contado do código carregado) não muda, e é ele
+// que o cenário fluxos-fora confere no while(true). No app de verdade nada muda.
+export const motorDoCodigo = criarAcaoCodigo({ BrowserWindow, session, app, webContents, prazoDeAberturaMs: process.argv.includes('--autoteste') ? 30_000 : undefined })
 
 function acoesDoFluxo(espacoId: string, fluxo: FluxoGravado, cadeia: string[]): Partial<AcoesDoFluxo> {
   const nomeDoFluxo = nomeNoCabecalho(fluxo.nome)

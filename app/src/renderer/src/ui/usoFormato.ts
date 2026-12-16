@@ -58,7 +58,17 @@ export function resetaEm(reseta: number | undefined, agora: number): string {
 /** De onde veio o número, em palavras do Luís. */
 export function textoDaFonte(u: UsoDaConta): string {
   if (u.fonte === 'sessao') return 'lido das conversas do Codex neste computador'
+  if (u.fonte === 'statusline') return 'enviado pelo Claude no terminal (linha de status)'
   return u.motor === 'claude' ? 'enviado pelo Claude na última conversa em chat' : 'enviado pelo Codex na conversa em chat'
+}
+
+/**
+ * A linha da janela de 5 h quando a conta do Claude não tem número para ela (nunca "0 %"): `não se aplica` se a statusline
+ * CONFIRMOU que a conta não tem esse limite; senão `o Claude não informa`. Outras contas e janelas com número: `undefined`.
+ */
+export function textoDaCincoH(u: UsoDaConta): string | undefined {
+  if (u.motor !== 'claude' || u.janelas.some((j) => j.janela === '5h')) return undefined
+  return u.naoSeAplica?.includes('5h') ? 'não se aplica' : 'o Claude não informa'
 }
 
 /** O que dizer de uma conta sem nenhum número. */

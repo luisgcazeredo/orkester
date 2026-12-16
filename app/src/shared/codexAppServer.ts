@@ -6,6 +6,8 @@ import type { EventoDoChat, ModoDePermissao, ResultadoDaRodada } from './chat'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { separarAviso } from './chat.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { conteudoDoDiff } from './conteudoDoDiff.ts'
 
 /** Versão em que o formato foi medido. A frente A testa com o `codex-falso` gravado desta versão. */
 export const CODEX_VERSAO_MEDIDA = '0.177.4'
@@ -126,6 +128,31 @@ export const pedidoThreadResume = (id: IdRpc, o: { threadId: string; modelo?: st
   params: { threadId: o.threadId, ...(o.modelo ? { model: o.modelo } : {}), excludeTurns: true }
 })
 
+/**
+ * 1.9.17: `thread/items/list` (medido no E0.2, 0.177.4): uma página do histórico da thread, SEM `thread/resume` e sem gravar nada
+ * nela. `cursor` ausente = a 1ª página. O servidor corta em ~100 por página mesmo pedindo mais.
+ */
+export const pedidoThreadItemsList = (id: IdRpc, o: { threadId: string; cursor?: string | null; limite?: number; /** `sortDirection: 'desc'` (medido no 0.177.4; sem ele vem do mais antigo) */ maisNovoPrimeiro?: boolean }): PedidoRpc => ({
+  id,
+  method: 'thread/items/list',
+  params: { threadId: o.threadId, ...(o.limite ? { limit: o.limite } : {}), ...(o.cursor ? { cursor: o.cursor } : {}), ...(o.maisNovoPrimeiro ? { sortDirection: 'desc' } : {}) }
+})
+
+/** A resposta de uma página → as entradas e o cursor da seguinte (`undefined` = acabou). Tolerante: o que não se entende vira nada. */
+export function paginaDeItens(resultado: unknown): { entradas: Array<{ turnId: string; item: unknown; startedAtMs?: number; completedAtMs?: number }>; proximo?: string } {
+  const r = objeto(resultado)
+  const dados = Array.isArray(r?.data) ? r.data : []
+  const entradas = dados.flatMap((d) => {
+    const e = objeto(d)
+    if (!e || e.item === undefined || e.item === null) return []
+    const ini = typeof e.startedAtMs === 'number' ? e.startedAtMs : undefined
+    const fim = typeof e.completedAtMs === 'number' ? e.completedAtMs : undefined
+    return [{ turnId: texto(e.turnId), item: e.item, ...(ini !== undefined ? { startedAtMs: ini } : {}), ...(fim !== undefined ? { completedAtMs: fim } : {}) }]
+  })
+  const proximo = texto(r?.nextCursor)
+  return { entradas, ...(proximo ? { proximo } : {}) }
+}
+
 /** `turn/start`: texto + esforço + o modo de agora (vale a partir deste turno, regras 5 e tabela de modos) + o modelo do cartão. */
 export const pedidoTurnStart = (id: IdRpc, o: OpcoesDoTurno): PedidoRpc => {
   const { approvalPolicy } = modoDoCodex(o.modo)
@@ -204,33 +231,7 @@ function textoDoUsuario(conteudo: unknown): string {
     .join('\n')
 }
 
-/**
- * 1.9.16 (D2): a tela desenha o diff por `content` (Write) ou `old_string`/`new_string` (Edit), como no Claude; o Codex só dá `diff`.
- * Arquivo novo: o `diff` é o conteúdo. Apagado: o conteúdo some (old). Alterado: diff unificado → o que saiu e o que entrou
- * (as linhas de contexto ficam nos dois lados; os cabeçalhos `---`/`+++`/`@@` não entram).
- */
-export function conteudoDoDiff(tipo: string, diff: string): Json {
-  if (!diff) return {}
-  if (tipo === 'add') return { content: diff }
-  if (tipo === 'delete') return { old_string: diff, new_string: '' }
-  let emTrecho = false
-  const velho: string[] = []
-  const novo: string[] = []
-  const linhas = diff.split(/\r?\n/)
-  if (linhas[linhas.length - 1] === '') linhas.pop()
-  for (const l of linhas) {
-    if (l.startsWith('@@')) {
-      emTrecho = true
-      continue
-    }
-    if (l.startsWith('\\') || (!emTrecho && (l.startsWith('---') || l.startsWith('+++')))) continue
-    if (l.startsWith('+')) novo.push(l.slice(1))
-    else if (l.startsWith('-')) velho.push(l.slice(1))
-    else if (l.startsWith(' ')) (velho.push(l.slice(1)), novo.push(l.slice(1)))
-    else if (emTrecho && l === '') (velho.push(''), novo.push('')) // S2: contexto vazio que perdeu o espaço
-  }
-  return velho.length || novo.length ? { old_string: velho.join('\n'), new_string: novo.join('\n') } : {}
-}
+export { conteudoDoDiff }
 
 /**
  * `fileChange` por ESQUEMA (no Windows o Codex edita por comando do PowerShell, E0.2a; nada disto foi visto ao vivo):
@@ -246,8 +247,7 @@ function ferramentaDeArquivo(item: Json): { nome: string; entrada: Json } {
     nome,
     entrada: {
       file_path: texto(primeira?.path),
-      ...(mudancas.length ? { diff } : {}),
-      ...conteudoDoDiff(tipo, diff),
+      ...(mudancas.length ? { diff, ...(tipo ? { tipo } : {}) } : {}),
       ...(mudancas.length > 1 ? { arquivos: mudancas.map((m) => texto(m.path)).filter(Boolean) } : {})
     }
   }

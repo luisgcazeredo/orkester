@@ -153,7 +153,21 @@ export type ResultadoDaTroca =
 /** Resposta de `chat.disponivel(agente)`: o programa do chat existe nesta máquina? (1.9.16, item 13: a Nova conversa diz logo.) */
 export type DisponibilidadeDoChat = { ok: true; versao?: string } | { ok: false; bloqueio: 'sem-claude' | 'sem-codex'; motivo: string }
 
+/**
+ * 1.9.17 (E0.2): o histórico de uma conversa do Codex que teve rodadas no TERMINAL (TUI), lido pelo app-server
+ * (`thread/items/list`, paginado). Os itens vêm já mesclados com o cache do Orkester (`mesclarHistorico`), marcados
+ * `doTerminal`, como no Claude. `truncado`: a thread passou do teto e só a cauda veio.
+ */
+export type ResultadoDoHistoricoDoCodex =
+  | { ok: true; itens: ItemDoRetrato[]; mensagensDoTerminal: number; truncado?: true }
+  | { ok: false; motivo: string }
+
 export interface ApiChat {
+  /**
+   * 1.9.17: o histórico do Codex do cartão (só Codex com `sessao`). Fora do `ligar` porque pode levar segundos (thread
+   * grande, servidor que sobe): a tela desenha o retrato do cache na hora e troca pelo resultado quando ele chega.
+   */
+  importarHistoricoCodex(id: string): Promise<ResultadoDoHistoricoDoCodex>
   /** 1.9.16: o programa do chat do agente (`claude` ou `codex`) foi achado? Sem abrir processo de conversa. */
   disponivel(agente: 'claude' | 'codex'): Promise<DisponibilidadeDoChat>
   /** Liga o cartão à conversa: devolve o retrato e passa a receber os eventos (`aoEvento`). */

@@ -1582,6 +1582,8 @@ export const CANAIS = {
 export const CANAIS_CHAT = {
   /** 1.9.16: `chat:disponivel` (agente) → `DisponibilidadeDoChat` */
   disponivel: 'chat:disponivel',
+  /** 1.9.17: `chat:importar-historico-codex` (id) → `ResultadoDoHistoricoDoCodex`; a frente A registra em `main/terminais.ts` */
+  importarHistoricoCodex: 'chat:importar-historico-codex',
   ligar: 'chat:ligar',
   desligar: 'chat:desligar',
   enviar: 'chat:enviar',

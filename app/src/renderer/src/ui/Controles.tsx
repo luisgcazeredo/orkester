@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Gauge, Map as IconeMapa, Minus, Moon, PanelLeft, PanelRight, Plus, Scan, Sun } from 'lucide-react'
-import type { ResumoContextoTerminal } from '../../../shared/api'
+import { Activity, Map as IconeMapa, Minus, Moon, PanelLeft, PanelRight, Plus, Scan, Sun } from 'lucide-react'
+import type { AgenteDoPanorama } from '../../../shared/api'
 import { temaEscuro, temaOposto } from '../../../shared/temas'
 import {
   alternarExplorador,
@@ -8,12 +8,18 @@ import {
   alternarMiniMapa,
   definirCamera,
   definirTema,
+  abrirEspaco,
   enquadrarNo,
+  lerEstado,
   planoAtual,
   planoDe,
   usarLoja
 } from '../estado/loja'
-import { COR_AGENTE, ICONE_AGENTE } from '../nos/icones'
+import { IconeDoAgente } from '../nos/IconeDoAgente'
+import { irParaPagina } from '../casca/paginas'
+import { usarPanorama } from '../paginas/panorama'
+import { agentesTrabalhando, haQuantoTrabalha, relerAoVoltar } from './agentesTrabalhando'
+import { VelocimetroDoUso } from './UsoDaConta'
 import { BotaoAndares, IndicadorAndar } from './Andares'
 import {
   caixaDoDesenho,
@@ -116,28 +122,18 @@ function MiniMapa() {
   )
 }
 
-function PainelContexto() {
-  const espacoId = usarLoja((e) => e.espaco?.id)
+function AgentesTrabalhando() {
+  const { panorama, recarregar } = usarPanorama()
+  const espacoAtual = usarLoja((e) => e.espaco?.id)
   const [aberto, definirAberto] = useState(false)
-  const [terminais, definirTerminais] = useState<ResumoContextoTerminal[]>([])
+  const [agora, definirAgora] = useState(() => Date.now())
   const caixa = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!aberto || !espacoId) return
-    let vivo = true
-    const atualizar = (): void => {
-      void window.ork.terminal.contextos(espacoId).then((lista) => vivo && definirTerminais(lista), () => vivo && definirTerminais([]))
-    }
-    atualizar()
-    const relogio = window.setInterval(atualizar, 5000)
-    return () => {
-      vivo = false
-      window.clearInterval(relogio)
-    }
-  }, [aberto, espacoId])
+  const lista = agentesTrabalhando(panorama?.agentes ?? [])
 
   useEffect(() => {
     if (!aberto) return
+    definirAgora(Date.now())
+    const relogio = window.setInterval(() => definirAgora(Date.now()), 30_000)
     const tecla = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         definirAberto(false)
@@ -150,39 +146,56 @@ function PainelContexto() {
     document.addEventListener('keydown', tecla)
     document.addEventListener('pointerdown', fora)
     return () => {
+      window.clearInterval(relogio)
       document.removeEventListener('keydown', tecla)
       document.removeEventListener('pointerdown', fora)
     }
   }, [aberto])
 
+  // janela oculta pausa a leitura: ao voltar (visível/foco) relê já, para não mostrar lista velha
+  useEffect(() => relerAoVoltar(document, window, recarregar), [recarregar])
+
+  // outro espaço: a janela passa para ele (como o seletor do Kanban); se ele abriu em outra janela, aquela vem à frente e aqui não enquadra
+  const ir = async (agente: AgenteDoPanorama): Promise<void> => {
+    definirAberto(false)
+    if (agente.espacoId !== espacoAtual) await abrirEspaco(agente.espacoId)
+    if (lerEstado().espaco?.id !== agente.espacoId) return
+    irParaPagina('quadro')
+    requestAnimationFrame(() => enquadrarNo(agente.id))
+  }
+
   return (
     <div className="contexto-caixa" ref={caixa}>
       {aberto && (
-        <section className="painel-contexto" aria-label="Contexto dos terminais">
-          <header>Memória usada por agente (contexto)</header>
-          {terminais.length ? (
-            terminais.map((terminal) => {
-              const Icone = ICONE_AGENTE[terminal.agente]
-              const titulo = terminal.agente === 'shell' ? 'Um terminal comum (PowerShell) não tem memória de contexto.' : terminal.contexto === null ? 'O cliente não mostrou um rodapé de contexto legível.' : `${terminal.contexto}% restante`
+        <section className="painel-contexto" aria-label="Agentes trabalhando agora" data-agentes-trabalhando-painel>
+          <header>Agentes trabalhando agora</header>
+          {lista.length ? (
+            lista.map((agente) => {
+              const desde = haQuantoTrabalha(agente.desde, agora)
               return (
-                <button className="contexto-terminal" key={terminal.id} title={titulo} onClick={() => enquadrarNo(terminal.id)}>
-                  <Icone size={15} style={{ color: COR_AGENTE[terminal.agente] }} />
-                  <span className="contexto-nome">{terminal.nome}</span>
-                  <span className={`contexto-situacao ${terminal.situacao}`}>{terminal.situacao}</span>
-                  <span className="contexto-valor">{terminal.agente === 'shell' ? 'não se aplica' : terminal.contexto === null ? '—' : `${terminal.contexto}%`}</span>
-                  <span className="contexto-barra" aria-hidden="true">
-                    <span style={{ width: `${terminal.contexto ?? 0}%` }} />
-                  </span>
+                <button className="contexto-terminal" key={agente.id} title={agente.nome} data-agente-trabalhando={agente.id} onClick={() => void ir(agente)}>
+                  <IconeDoAgente agente={agente.agente} />
+                  <span className="contexto-nome">{agente.nome}</span>
+                  <span className="contexto-situacao trabalhando">trabalhando</span>
+                  <span className="contexto-valor">{desde}</span>
                 </button>
               )
             })
           ) : (
-            <p className="contexto-vazio">Nenhum terminal neste espaço.</p>
+            <p className="contexto-vazio">Ninguém trabalhando agora.</p>
           )}
         </section>
       )}
-      <button className={`botao-redondo ${aberto ? 'ativo' : ''}`} title="Contexto dos terminais" onClick={() => definirAberto((valor) => !valor)}>
-        <Gauge size={17} />
+      <button
+        className={`botao-redondo botao-com-selo ${aberto ? 'ativo' : ''}`}
+        title={lista.length ? `Agentes trabalhando agora: ${lista.length}` : 'Agentes trabalhando agora: ninguém'}
+        aria-label="Agentes trabalhando agora"
+        aria-expanded={aberto}
+        data-agentes-trabalhando
+        onClick={() => definirAberto((valor) => !valor)}
+      >
+        <Activity size={17} />
+        {lista.length > 0 && <span className="selo-contagem">{lista.length > 99 ? '99+' : lista.length}</span>}
       </button>
     </div>
   )
@@ -199,7 +212,8 @@ export function CantoInferior() {
         <button className={`botao-redondo ${aberto ? 'ativo' : ''}`} title="Mini-mapa" onClick={alternarMiniMapa}>
           <IconeMapa size={16} />
         </button>
-        <PainelContexto />
+        <VelocimetroDoUso />
+        <AgentesTrabalhando />
         <div className="pilula zoom">
           <button title="Diminuir (Ctrl -)" onClick={() => zoomPeloCentro(1 / 1.2)}>
             <Minus size={16} />

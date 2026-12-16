@@ -43,9 +43,8 @@ export function chaveDoTime(criadorId: string, nos: readonly NoParaAChave[]): { 
 
 export function caixaDaChave(e: { agente: AgenteDaNova; marcada: boolean; noTime?: { de: string; pede: boolean } }): CaixaDaChave {
   if (e.noTime) return { tipo: 'segue', texto: `Segue a chave de ${e.noTime.de} (${e.noTime.pede ? TEXTO_PEDE : TEXTO_SOZINHO})` }
-  // 1.9.16: o Codex tem chat, mas a chave ainda não foi medida nele: segue apagada, com o motivo certo
-  if (e.agente === 'codex') return { tipo: 'apagada', marcada: false, motivo: 'A chave ainda não vale para o Codex' }
-  if (e.agente !== 'claude') return { tipo: 'apagada', marcada: false, motivo: 'Sem chat por enquanto: a chave vale só para conversa em chat' }
+  // 1.9.17: o portão do ork vale para o Codex (E0.3): a caixa fica ativa. Só o terminal comum segue apagado
+  if (e.agente !== 'claude' && e.agente !== 'codex') return { tipo: 'apagada', marcada: false, motivo: 'Sem chat por enquanto: a chave vale só para conversa em chat' }
   return { tipo: 'marcavel', marcada: e.marcada }
 }
 

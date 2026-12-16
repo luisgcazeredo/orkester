@@ -276,6 +276,7 @@ const mcpFora: ApiMcpFora = {
 const eventosDoChat = distribuidor<EventoDoChat>(CANAIS_CHAT.evento)
 const chat: ApiChat = {
   disponivel: (agente) => ipcRenderer.invoke(CANAIS_CHAT.disponivel, agente),
+  importarHistoricoCodex: (id) => ipcRenderer.invoke(CANAIS_CHAT.importarHistoricoCodex, id),
   ligar: (id) => ipcRenderer.invoke(CANAIS_CHAT.ligar, id),
   desligar: (id) => ipcRenderer.send(CANAIS_CHAT.desligar, id),
   enviar: (id, texto) => ipcRenderer.invoke(CANAIS_CHAT.enviar, id, texto),

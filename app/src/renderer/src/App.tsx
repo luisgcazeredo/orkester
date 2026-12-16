@@ -6,6 +6,7 @@ import { aoTeclarCedoNoQuadro, Casca, Dialogos } from './casca/Casca'
 import { BarraPaginas } from './casca/BarraPaginas'
 import { despacharAtalho, haSaidaPendente, nomeDaSaidaPendente, irParaPagina, paginaAtiva, paginasRegistradas, registrarPagina, trocarPaginasExtras } from './casca/paginas'
 import { ehAtalhoDaPaleta } from './casca/atalhoDaPaleta'
+import { ligarConversa, vistaDe } from './chat/usarChat'
 import { pedirEIr } from './paginas/leitor/pedido'
 import { AvisoDeAprovacao } from './ui/AvisoDeAprovacao'
 import { BarraExplorador } from './ui/BarraExplorador'
@@ -51,7 +52,7 @@ export function App() {
     window.addEventListener('keydown', aoTeclarCedoNoQuadro, true)
     // rascunho não salvo (editor de Fluxos): salva o resto e responde o motivo, para o main perguntar antes de fechar
     window.ork.aoPedirFechar(async () => ((await salvarParaFechar()) ? !haSaidaPendente() || { gravou: false, motivo: 'rascunho-de-fluxo', nome: nomeDaSaidaPendente() } : false))
-    if (window.ork.autoteste) window.__teste = { loja, casca: { registrarPagina, irParaPagina, paginaAtiva, paginasRegistradas, trocarPaginasExtras } }
+    if (window.ork.autoteste) window.__teste = { loja, chat: { ligarConversa, vistaDe }, casca: { registrarPagina, irParaPagina, paginaAtiva, paginasRegistradas, trocarPaginasExtras } }
     return () => {
       window.removeEventListener('keydown', aoTeclar)
       window.removeEventListener('keydown', aoTeclarCedoNoQuadro, true)

@@ -1,48 +1,4 @@
-/* Uso da conta (1.9.16, frente B): o selo no pé da barra de páginas e o painel com as janelas de cada conta. */
-
-.uso-selo {
-  margin-top: auto; /* o pé da barra, logo acima da engrenagem */
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  align-items: stretch;
-  width: 100%;
-  padding: 4px 2px;
-  border: 0;
-  border-radius: var(--raio-pequeno);
-  background: transparent;
-  color: var(--texto-suave);
-  cursor: pointer;
-}
-
-.uso-selo + .barra-engrenagem {
-  margin-top: 0;
-}
-
-.uso-selo:hover,
-.uso-selo.ativo {
-  background: var(--hover);
-}
-
-.uso-mini {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.1;
-}
-
-.uso-mini i {
-  font-style: normal;
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  opacity: 0.8;
-}
-
-.uso-mini b {
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
+/* Uso da conta (1.9.16, frente B): o velocímetro no canto de baixo (1.9.17) e o painel com as janelas de cada conta. */
 
 .uso-ok {
   color: var(--texto);

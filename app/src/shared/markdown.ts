@@ -148,7 +148,13 @@ function criarLeitor(opcoes: OpcoesMarkdown): InstanceType<typeof MarkdownIt> {
   md.renderer.rules.table_open = () => '<div class="md-tabela"><table>\n'
   md.renderer.rules.table_close = () => '</table></div>\n'
 
-  if (doKanban) md.core.ruler.push('links_do_kanban', linksDoKanban)
+  if (doKanban) {
+    // 1.9.17 SA1/SA2: o `[rótulo](C:\…)` sai do texto CRU antes do inline (o escape do markdown comeria a barra antes de `_`, e um
+    // rótulo com ênfase partiria as fichas). Vira um link comum para `#ork-disco-N`; depois do inline o N vira o caminho certo.
+    md.core.ruler.before('inline', 'discos_antes', discosAntes)
+    md.core.ruler.push('discos_depois', discosDepois)
+    md.core.ruler.push('links_do_kanban', linksDoKanban)
+  }
   return md
 }
 
@@ -157,6 +163,42 @@ type Ficha = Estado['tokens'][number]
 
 /** `[rótulo](C:\\caminho (com parênteses))` ou `[rótulo](<C:\\caminho>)`: disco + barra no destino. */
 const LINK_COM_DISCO = /\[([^\]\n]+)\]\((?:<([A-Za-z]:[\\/][^>\n]*)>|([A-Za-z]:[\\/](?:[^()\n]|\([^()\n]*\))*))\)/g
+
+const DISCO_OU_CODIGO = new RegExp('(`+)[\\s\\S]*?\\1|' + LINK_COM_DISCO.source, 'g')
+
+/** Antes do inline: troca o destino de cada `[rótulo](C:\…)` (fora de `código`) por `#ork-disco-N` e guarda o caminho em `env`. */
+function discosAntes(estado: Estado): void {
+  const guardados: string[] = []
+  // marca que o texto não consegue forjar: um sufixo novo a cada renderização
+  const ficha = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10)
+  for (const bloco of estado.tokens) {
+    if (bloco.type !== 'inline') continue
+    bloco.content = bloco.content.replace(DISCO_OU_CODIGO, (todo: string, _crase: string | undefined, rotulo: string | undefined, angulado: string | undefined, solto: string | undefined, posicao: number, inteiro: string) => {
+      if (rotulo === undefined) return todo // era um trecho de código
+      let barras = 0
+      while (posicao - barras - 1 >= 0 && inteiro[posicao - barras - 1] === '\\') barras++
+      if (barras % 2 === 1) return todo // `\[` escapado: o colchete é literal, não é link
+      guardados.push(angulado ?? solto ?? '')
+      return `[${rotulo}](#ork-disco-${ficha}-${guardados.length - 1})`
+    })
+  }
+  Object.assign(estado.env as object, { discos: guardados, fichaDisco: ficha })
+}
+
+/** Depois do inline: o link `#ork-disco-N` vira `data-arquivo` com o caminho guardado (sem `href`). */
+function discosDepois(estado: Estado): void {
+  const { discos: guardados, fichaDisco } = estado.env as { discos?: string[]; fichaDisco?: string }
+  if (!guardados?.length || !fichaDisco) return
+  const marca = new RegExp(`^#ork-disco-${fichaDisco}-(\\d+)$`)
+  for (const bloco of estado.tokens) {
+    for (const t of bloco.children ?? []) {
+      if (t.type !== 'link_open') continue
+      const m = marca.exec(String(t.attrGet('href') ?? ''))
+      const caminho = m ? guardados[Number(m[1])] : undefined
+      if (caminho !== undefined) t.attrs = [['data-arquivo', caminho]]
+    }
+  }
+}
 
 type PedacoLink = { tipo: string; texto: string; url?: string; caminho?: string }
 
@@ -193,7 +235,6 @@ function linksDoKanban(estado: Estado): void {
         continue
       }
       // `[rótulo](C:\\…)`: o markdown-it não aceita disco como destino; o rótulo vira o link (caminho completo) e some o `[](…)`
-      let resto = 0
       const porTrecho = (de: number, ate: number): void => {
         if (ate <= de) return
         for (const p of partirTexto(t.content.slice(de, ate)) as PedacoLink[]) {
@@ -201,12 +242,7 @@ function linksDoKanban(estado: Estado): void {
           else novos.push(abrir(p.tipo === 'externo' ? 'href' : 'data-arquivo', p.url ?? p.caminho ?? ''), texto(p.texto), new Token('link_close', 'a', -1))
         }
       }
-      for (const m of t.content.matchAll(LINK_COM_DISCO)) {
-        porTrecho(resto, m.index)
-        novos.push(abrir('data-arquivo', m[2] ?? m[3]), texto(m[1]), new Token('link_close', 'a', -1))
-        resto = m.index + m[0].length
-      }
-      porTrecho(resto, t.content.length)
+      porTrecho(0, t.content.length)
     }
     bloco.children = novos
   }

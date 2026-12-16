@@ -256,7 +256,7 @@ export function PaginaChat() {
           pedidos={pedidosDoTime(pedidos, item.no.id, item.time)}
           // U1: a conversa que tem o pedido preso na barra (a raiz dele, ou a de cima quando ela é quem mostra)
           aoVerPedido={(p) => {
-            // D5 (L5): a raiz do pedido não tem chat (terminal, Codex…): não há barra onde focar; leva ao cartão de quem pediu, onde o aviso mostra o pedido inteiro
+            // D5 (L5): a raiz do pedido não tem chat (terminal, shell…): não há barra onde focar; leva ao cartão de quem pediu, onde o aviso mostra o pedido inteiro
             const raizDele = espaco ? acharTerminal(espaco, p.raiz) : undefined
             if (!raizTemChat(raizDele)) {
               const ver = verQuemPediu(espaco, p.deId)
@@ -514,7 +514,7 @@ function CampoDeTitulo({ inicial, aoSalvar, aoCancelar }: { inicial: string; aoS
 }
 
 function SeletorDaVista({ no }: { no: NoTerminal }) {
-  const vista = usarConversa(no.id)
+  const vista = usarConversa(no.id, no.agente)
   return <SeletorDeMotor no={no} vista={vista} />
 }
 

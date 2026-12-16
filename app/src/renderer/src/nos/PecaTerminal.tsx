@@ -59,7 +59,7 @@ function usarMontado(alvo: React.RefObject<HTMLDivElement | null>): boolean {
 
 /** Cabeçalho de um cartão em chat: o estado do agente e o Chat│Terminal. Liga a conversa mesmo com o corpo fora da tela. */
 function SelosDoChat({ no }: { no: NoTerminal }) {
-  const vista = usarConversa(no.id)
+  const vista = usarConversa(no.id, no.agente)
   return (
     <>
       <IconeDoEstado vista={vista} palavra />

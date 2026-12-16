@@ -9,7 +9,7 @@
  */
 import { Menu, Tray, nativeImage, type NativeImage } from 'electron'
 // a imagem vai junto do bundle (out/), então serve no app instalado e no de dev; o .png de build/ não é empacotado
-import caminhoDoIcone from '../../build/icon.png?asset&asarUnpack'
+import caminhoDoIcone from '../../build/tray.png?asset&asarUnpack'
 import { todasAsSessoes } from './terminais'
 import { criarBandeja, type Bandeja, type IconeDaBandeja } from './regrasDaBandeja'
 

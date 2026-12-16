@@ -11,7 +11,7 @@ import { Terminal as Espelho } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { CANAIS, CANAIS_CHAT, type EspecTerminal, type RetratoTerminal, type SaidaDoTerminal, PASTA_SUMIDA } from '../shared/api'
 import { antesDoPedido, trocaSoAjustaModelo, trocaSoGravaEspec } from './trocaDoCartao.puro'
-import { argumentosDoChat, comModoDePermissao, ehMotorDeConversa, modoDoCartao, modoValido, motorDoCartao, motorValido, transcricao, type DisponibilidadeDoChat, type EstadoDoChat, type EventoDoChat, type ModoDePermissao, type MotorDoCartao, type ProcessoDoCartao, type QuandoTrocar, type ResultadoDaTroca, type ItemDoRetrato, type MotorDeConversa, type RetratoDoChat } from '../shared/chat'
+import { argumentosDoChat, comModoDePermissao, ehMotorDeConversa, modoDoCartao, modoValido, motorDoCartao, motorValido, transcricao, type DisponibilidadeDoChat, type EstadoDoChat, type EventoDoChat, type ModoDePermissao, type MotorDoCartao, type ProcessoDoCartao, type QuandoTrocar, type ResultadoDaTroca, type ItemDoRetrato, type MotorDeConversa, type RetratoDoChat, type ResultadoDoHistoricoDoCodex } from '../shared/chat'
 import { aplicarModelo, esforcoValido, modeloEfetivo, modeloValido } from '../shared/modelos'
 import { sessaoQueFica } from '../shared/quadro/trocar'
 import { ambienteDoComando } from './instalarOrk'
@@ -24,12 +24,15 @@ import { deveDormir, marcaDeDormente, parouNoMeio, TEXTO_PAROU_AQUI } from './co
 import { acaoDoEvento, anotarAcao, esquecerAcao } from './ultimaAcao'
 import { comAviso, devolverAviso, ehComandoDeBarra, esquecerAvisos, ligarPublicador, tomarAviso } from './avisoDoTime'
 import { planosComTerminais } from '../shared/planos'
-import { criarHistorico, esquecerLeituraDoClaude, historicoCompletoAsync } from './historicoDoChat'
+import { MAX_ITENS_DO_RETRATO, criarHistorico, esquecerLeituraDoClaude, historicoCompletoAsync } from './historicoDoChat'
+import { contarDoTerminal, mesclarHistorico, type ItemDoHistorico } from '../shared/historicoDoClaude'
+import { itensDoCodex } from '../shared/historicoDoCodex'
 import { ate, fecharChat, fecharTerminal, MOTIVO_RASCUNHO, vigiarTroca } from './trocaDeMotor'
 import { MotorDoChat } from './motorChat'
-import { MotorDoCodex } from './motorCodex'
+import { MotorDoCodex, encerrarLeitoresDoCodex, lerHistoricoComServidorProprio } from './motorCodex'
 import { confiancaDoCodex, NOTA_PASTA_FORA_DA_LISTA_DO_CODEX, programaDoCodex, type ProgramaDoCodex } from './codexLocal'
 import { anotarUso } from './usoDaConta'
+import { depsReaisDaStatusline, linhaDeTerminalComStatusline } from './statuslineDoClaude'
 import { criarPermissoesDoChat } from './permissoesDoChatLigacao'
 import { definirTrocadorDeMotor, registrarChat, tirarChat, type PonteDoChat } from './chatDoCartao'
 import { programaNoPath } from './andaresGit'
@@ -285,7 +288,9 @@ function iniciarProcesso(s: Sessao): void {
   // no autoteste não abre Claude nem Codex de verdade (gastaria a conta), a não ser na checagem opcional
   // ORK_AGENTES_DE_VERDADE, e só nos que ela abre pelo `ork`
   const deVerdade = !AUTOTESTE || s.espec.agente === 'shell' || (!!process.env.ORK_AGENTES_DE_VERDADE && !!s.espec.criadoPor)
-  const linha = deVerdade ? linhaDeComando(s.espec) : ''
+  // 1.9.17 (B): a statusline do Orkester entra só aqui, na linha do Claude em TERMINAL (o chat não passa por aqui); no autoteste nunca
+  const linhaBase = deVerdade ? linhaDeComando(s.espec) : ''
+  const linha = deVerdade && !AUTOTESTE ? linhaDeTerminalComStatusline(s.espec.agente, linhaBase, depsReaisDaStatusline(undefined, pastaValida(s.espec.pasta))) : linhaBase
   s.lancouAgente = !!linha && s.espec.agente !== 'shell'
   s.puloDaAtualizacao = undefined
   if (linha) processo.write(`${linha}\r`)
@@ -892,6 +897,60 @@ export async function trocarMotor(id: string, alvo: MotorDoCartao, quando: Quand
   return executarTroca(s, alvo)
 }
 
+/** O histórico (cache + o que veio do terminal) como a tela o desenha, com os pedidos de permissão abertos agora no fim. */
+function itensDoRetrato(s: Sessao, todos: ItemDoHistorico[]): ItemDoRetrato[] {
+  const itens: ItemDoRetrato[] = todos.map((i) => ({ evento: i.evento, ...(Number.isFinite(i.t) && i.t > 0 ? { em: i.t } : {}), ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
+  for (const pedido of permissoes.fila.pendentes(s.id)) {
+    let cartao
+    try {
+      cartao = permissoes.cartao(s.id, pedido)
+    } catch {
+      cartao = undefined
+    }
+    itens.push({ evento: { tipo: 'permissao', pedido, ...(cartao ? { cartao } : {}) }, em: Date.now() })
+  }
+  return itens
+}
+
+const importacoesDoCodex = new Map<string, Promise<ResultadoDoHistoricoDoCodex>>()
+
+/**
+ * Só Codex com `sessao` (id da thread). Motor vivo: pergunta ao app-server dele; dormente ou em terminal: abre um app-server SÓ para
+ * ler e fecha. Nunca `thread/resume` nem escrita na thread. O resultado passa por `mesclarHistorico` com o cache do cartão (o que o
+ * cache já tem não duplica). Uma importação por cartão de cada vez.
+ */
+function importarHistoricoDoCodex(s: Sessao): Promise<ResultadoDoHistoricoDoCodex> {
+  const andando = importacoesDoCodex.get(s.id)
+  if (andando) return andando
+  const p = importarSemTrava(s).finally(() => importacoesDoCodex.delete(s.id))
+  importacoesDoCodex.set(s.id, p)
+  return p
+}
+
+async function importarSemTrava(s: Sessao): Promise<ResultadoDoHistoricoDoCodex> {
+  const sessao = s.espec.sessao && ID_VALIDO.test(s.espec.sessao) ? s.espec.sessao : undefined
+  if (!sessao) return { ok: false, motivo: 'A conversa ainda não tem id: espere a primeira resposta do Codex.' }
+  let lido: Awaited<ReturnType<typeof lerHistoricoComServidorProprio>> | null = null
+  const motor = s.processo instanceof MotorDoCodex && s.processo.vivo ? s.processo : null
+  if (motor) lido = await motor.lerHistorico()
+  if (!lido || (!lido.ok && !motor?.vivo)) {
+    const programa = programaDoCodexDaMaquina()
+    if ('erro' in programa) return { ok: false, motivo: programa.erro }
+    // no autoteste não abre o Codex de verdade (gastaria a conta), a não ser o de mentira
+    if (AUTOTESTE && !programa.falso && !process.env.ORK_AGENTES_DE_VERDADE) return { ok: false, motivo: 'Autoteste: o Codex de verdade não abre aqui.' }
+    const env: Record<string, string> = {}
+    for (const [chave, valor] of Object.entries(process.env)) if (valor !== undefined) env[chave] = valor
+    if (programa.falso) env.ELECTRON_RUN_AS_NODE = '1'
+    lido = await lerHistoricoComServidorProprio({ programa: programa.arquivo, argumentos: programa.prefixo, cwd: pastaValida(s.espec.pasta), env, threadId: sessao, versaoDoApp: app.getVersion() })
+  }
+  if (!lido.ok) return { ok: false, motivo: lido.motivo }
+  const doCodex = itensDoCodex(lido.entradas).sort((a, b) => a.t - b.t)
+  const todos = mesclarHistorico(historico.ler(s.id), doCodex)
+  const recente = todos.length > MAX_ITENS_DO_RETRATO ? todos.slice(-MAX_ITENS_DO_RETRATO) : todos
+  const itens = itensDoRetrato(s, recente)
+  return { ok: true, itens, mensagensDoTerminal: contarDoTerminal(recente), ...(lido.truncado ? { truncado: true as const } : {}) }
+}
+
 /** Os canais do chat que são do motor (os de permissão e confiança são da frente B, registrados por `permissoes`). */
 function registrarIpcDoChat(): void {
   ipcMain.handle(CANAIS_CHAT.disponivel, (_evento, agente: unknown): DisponibilidadeDoChat => disponibilidadeDoChat(agente))
@@ -902,18 +961,15 @@ function registrarIpcDoChat(): void {
     const d = dadosDoChat(s)
     d.vistas.add(evento.sender)
     // o cache + o que veio do terminal (marcado); pedido de permissão aberto não é gravado, entra do estado de agora
-    const itens: ItemDoRetrato[] = (await historicoCompletoAsync(historico, s.id, s.espec.agente === 'claude' ? s.espec.sessao : undefined, pastaClaude())).map((i) => ({ evento: i.evento, ...(Number.isFinite(i.t) && i.t > 0 ? { em: i.t } : {}), ...(i.doTerminal ? { doTerminal: true as const } : {}) }))
-    for (const pedido of permissoes.fila.pendentes(s.id)) {
-      let cartao
-      try {
-        cartao = permissoes.cartao(s.id, pedido)
-      } catch {
-        cartao = undefined
-      }
-      itens.push({ evento: { tipo: 'permissao', pedido, ...(cartao ? { cartao } : {}) }, em: Date.now() })
-    }
+    const itens = itensDoRetrato(s, await historicoCompletoAsync(historico, s.id, s.espec.agente === 'claude' ? s.espec.sessao : undefined, pastaClaude()))
     const mensagensDoTerminal = itens.filter((i) => i.doTerminal && (i.evento.tipo === 'usuario' || i.evento.tipo === 'texto')).length
     return { itens, mensagensDoTerminal, estado: estadoDoChat(s) }
+  })
+  // 1.9.17: o histórico do Codex feito no terminal (`thread/items/list`), fora do `ligar` porque pode levar segundos
+  ipcMain.handle(CANAIS_CHAT.importarHistoricoCodex, (evento, id: unknown): Promise<ResultadoDoHistoricoDoCodex> => {
+    const s = daJanelaDona(evento, id)
+    if (!s || s.espec.agente !== 'codex') return Promise.resolve({ ok: false, motivo: 'só um cartão de Codex tem esse histórico' })
+    return importarHistoricoDoCodex(s)
   })
   ipcMain.on(CANAIS_CHAT.desligar, (evento, id: unknown) => {
     const s = typeof id === 'string' ? sessoes.get(id) : undefined
@@ -1531,6 +1587,7 @@ export function encerrarDoEspaco(espacoId: string): void {
 }
 
 export function encerrarTodos(): void {
+  encerrarLeitoresDoCodex() // 1.9.17: o app-server aberto só para ler uma conversa não sobrevive ao app
   // os pids antes de encerrar: depois do `encerrar` a sessão já não tem processo para perguntar
   const pids = [...sessoes.values()].flatMap((s) => (s.processo?.pid ? [s.processo.pid] : []))
   // as árvores ANTES: um `kill()` do chat derruba o pai e o `taskkill /T` no pid já morto falha (L6 da revisão)

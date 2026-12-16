@@ -427,6 +427,14 @@ Codex gravar no TEMP do usuário. As flags de permissão do comando do Codex nã
 **Não verificado na tela:** o Codex real dentro do app (a prova usa um Codex de mentira; o Codex real foi testado à parte,
 por script). O visual dos botões e do bloqueio.
 
+### Histórico e código ao vivo (1.9.17)
+
+- **Pede aprovação no Codex**: a chave vale também para o Codex, e a caixa da Nova conversa fica ativa. Enquanto o `ork` espera a sua resposta, ele pode ficar preso até 100 s.
+- **Histórico do terminal**: ao abrir uma conversa do Codex que já tinha conversa no terminal, aparece `── do terminal · carregando… ──` e depois o histórico. Ele é lido sem retomar a conversa e sem gravar nada. Conversa longa: só o fim é carregado, com o aviso **Conversa longa: só o fim do histórico do Codex foi carregado.** Se não der para ler, o aviso diz o motivo e fica à mostra só o que já estava no chat.
+- **Código ao vivo**: quando um comando do Codex grava arquivos, ao fim do comando o chat mostra o diff de cada arquivo que mudou (até 5 arquivos por comando; a pasta é lida até 2.000 arquivos). Troca só de BOM ou de fim de linha (CRLF/LF) não conta. Diff grande: só o começo, com o aviso **arquivo grande: só o começo do diff está à mostra**.
+
+**Não verificado na tela:** o bloco `carregando…` (com o Codex de teste a resposta sai em milissegundos) e os avisos de cortado e de erro.
+
 ### Modo de permissão
 
 O seletor **◇ Auto ▾** fica na barra de escrita. O modo inicial de uma conversa nova é **Auto**. Da mais cuidadosa à mais
@@ -533,7 +541,7 @@ Um selo **coordena** marca a função que coordena o espaço (a que recebe as de
 rodar fluxos** vem entre **Onde fica** e a primeira mensagem. Ela já nasce marcada ou não pelo padrão de Configurações ›
 Chat, e vale só para esta conversa (o link **Configurações › Chat** leva ao padrão e guarda o que você digitou). Com
 **+ Agente**, no lugar da caixa aparece `Segue a chave de <raiz> (Pede aprovação)`, ou `(Sozinho, você vê)`: o agente
-novo segue a chave do time. Com Codex e shell a caixa fica apagada. A chave muda depois no painel do time ou no **⋯**.
+novo segue a chave do time. Com shell a caixa fica apagada; com Codex ela fica ativa (1.9.17). A chave muda depois no painel do time ou no **⋯**.
 
 **Pasta sem confiança.** Se o Claude ainda não confia na pasta, o diálogo fecha e a conversa abre com a faixa **Confiar
 nesta pasta** (ou **Confiar no repositório**) em foco, com **Escolher outra pasta** ao lado. A primeira mensagem fica
@@ -696,16 +704,29 @@ aparece `12 mensagens no terminal — abra em terminal para ver`, com o botão *
 
 Apagar o cartão, ou a conversa, apaga também a cópia que o Orkester guarda. A conversa em si fica com o Claude, como antes.
 
+## Velocímetro, agentes trabalhando e ícones (1.9.17)
+
+No canto inferior direito do quadro, dois botões:
+
+- **Velocímetro** (embaixo à direita): abre o uso de cada conta, o mesmo painel de **Uso da conta**. O selo da barra de páginas saiu.
+- **Agentes trabalhando agora**: mostra quantos agentes trabalham agora, em todos os espaços (sem número, ninguém trabalha). Clicar abre a lista, com nome, ícone, situação e há quanto tempo; clicar num agente troca de espaço se for preciso, vai ao cartão e o enquadra. Com ninguém trabalhando, a lista diz **Ninguém trabalhando agora.** Ele ocupou o lugar da antiga "memória usada por agente", que saiu.
+- **Ícones**: o Claude tem o mascote em pixel art e o Codex, o prompt `>_`, na cor do tema.
+- **Bandeja**: o ícone da bandeja saiu da placa branca. A prova foi uma simulação em fundo escuro; a bandeja real ainda não foi vista.
+- **Caminhos e links**: caminho de arquivo vira link clicável com ênfase. **Copiar** avisa quando não consegue copiar.
+- **Entrega com foto**: a entrega de um agente com foto de função mostra a foto no cartão; sem foto, fica a cartinha de sempre.
+- **Recados agrupados**: três ou mais recados seguidos do mesmo par de agentes viram uma linha **A → B · N recados ▸**, que abre ao clicar.
+
+**Não verificado na tela:** o botão com número real e o velocímetro com dados de conta reais, os menus e a barra de ferramentas.
+
 ## Uso da conta (1.9.16)
 
 Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação: não bloqueia nada.
 
-- **O selo** fica na barra de páginas, logo acima da engrenagem: `CL 4%` (Claude) e `CX ?` (Codex sem dado). A cor fica
-  âmbar a partir de 80% e vermelha a partir de 95%. Clicar abre um painel com **reseta em…** e **atualizado há…**. Claude
-  aparece como "conta compartilhada".
+- **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. Claude aparece como "conta compartilhada". A cor fica âmbar a partir de 80% e vermelha a partir de 95%. (Na 1.9.17 o selo da barra de páginas saiu.)
 - **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o uso da conta na barra** (ligada por padrão).
-- **Claude**: só a janela de **semana**. Não há linha de 5 h para o Claude. A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
+- **Claude**: a janela de **semana**; a de **5 h** pela linha de status, só em terminal (abaixo). A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
 - **Codex**: a janela de **5 h** e a de **semana**.
+- **Janela de 5 h do Claude, pela linha de status (1.9.17, só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. Sem dado: **o Claude não informa**. Quando a linha de status confirma que a conta não tem a janela: **não se aplica**, nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
 - **"Não sei"**: valor fora de 0 a 100, negativo ou ausente aparece como "?" e nunca como 0%. Janela cujo horário de
   reset já passou some.
 - **Como é lido**: o Claude informa pelo próprio processo; o Codex pelos cartões em chat e pelas últimas sessões do

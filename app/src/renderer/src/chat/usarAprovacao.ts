@@ -133,12 +133,12 @@ export function pedidosDoTime(todos: readonly PedidoSegurado[], raiz: string, ti
   return todos.filter((p) => ids.has(p.raiz)).sort((a, b) => a.em.localeCompare(b.em))
 }
 
-/** A raiz é conversa em chat aberta (o pedido aparece na barra dela)? Senão, vai para o aviso da janela (D1.7). */
+/** A raiz é conversa em chat aberta (Claude ou, desde a 1.9.16, Codex: o pedido aparece na barra dela e SÓ nela)? Senão, vai para o aviso da janela (D1.7). */
 export function raizTemChat(no: Pick<NoTerminal, 'agente' | 'motor' | 'fechada'> | undefined): boolean {
-  return !!no && no.agente === 'claude' && no.motor === 'chat' && !no.fechada
+  return !!no && (no.agente === 'claude' || no.agente === 'codex') && no.motor === 'chat' && !no.fechada
 }
 
-/** Os pedidos cuja raiz NÃO é conversa em chat (terminal, Codex, shell, fechada ou fora desta janela): os do aviso da janela. */
+/** Os pedidos cuja raiz NÃO é conversa em chat (terminal, shell, fechada ou fora desta janela): os do aviso da janela. */
 export function pedidosForaDoChat(todos: readonly PedidoSegurado[], espaco: Espaco | null | undefined): PedidoSegurado[] {
   if (!espaco) return []
   const nos = new Map<string, NoTerminal>()

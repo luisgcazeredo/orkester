@@ -441,6 +441,14 @@ write to the user's TEMP folder. The permission flags of a Codex command do not 
 **Not verified on screen:** the real Codex inside the app (the test uses a fake Codex; the real one was tested separately, by
 script). The look of the buttons and of the block.
 
+### History and live code (1.9.17)
+
+- **Ask for approval with Codex**: the key works for Codex too, and the Nova conversa box is active. While `ork` waits for your answer, it can stay blocked for up to 100 s.
+- **Terminal history**: when you open a Codex conversation that already had a conversation in the terminal, the block `── do terminal · carregando… ──` (from the terminal · loading…) appears, then the history. It is read without resuming the conversation and without writing anything. A long conversation: only the end is loaded, with the notice **Conversa longa: só o fim do histórico do Codex foi carregado.** (Long conversation: only the end of the Codex history was loaded.) If it cannot be read, the notice gives the reason and only what was already in the chat stays visible.
+- **Live code**: when a Codex command writes files, at the end of the command the chat shows the diff of each file that changed (up to 5 files per command; the folder is read up to 2,000 files). A change only of BOM or of line ending (CRLF/LF) does not count. A big diff: only the start, with the notice **arquivo grande: só o começo do diff está à mostra** (big file: only the start of the diff is shown).
+
+**Not verified on screen:** the `carregando…` block (with the test Codex the answer comes in milliseconds) and the cut-off and error notices.
+
 ### Permission mode
 
 The **◇ Auto ▾** selector sits in the input bar. A new conversation starts in **Auto**. From most careful to most
@@ -551,7 +559,7 @@ rodar fluxos** (Ask my approval before opening or closing agents, creating or mo
 flows) sits between **Onde fica** and the first message. It starts checked or not from the default in Settings › Chat, and
 holds only for this conversation (the **Configurações › Chat** link goes to the default and keeps what you typed). With
 **+ Agent**, the box is replaced by `Segue a chave de <root> (Pede aprovação)`, or `(Sozinho, você vê)`: the new agent
-follows the team's key. With shell the box is greyed out, and with Codex it is greyed out too in this version ("The key does not work with Codex yet"). The key changes later in the team panel or the **⋯**.
+follows the team's key. With shell the box is greyed out; with Codex it is active since 1.9.17. The key changes later in the team panel or the **⋯**.
 
 **Folder without trust.** If Claude does not trust the folder yet, the dialog closes and the conversation opens with the
 **Confiar nesta pasta** (or **Confiar no repositório**) strip in focus, next to **Escolher outra pasta**. The first
@@ -719,17 +727,30 @@ When you reopen Orkester, the conversation is as you left it. Turns done in the 
 
 Deleting the card, or the conversation, also deletes the copy Orkester keeps. The conversation itself stays with Claude, as before.
 
+## Speedometer, agents working and icons (1.9.17)
+
+In the bottom right corner of the canvas, two buttons:
+
+- **Speedometer** (bottom right): opens the usage of each account, the same **Account usage** panel. The badge in the page bar is gone.
+- **Agents working now**: shows how many agents are working now, in all spaces (no number, nobody is working). Clicking opens the list, with name, icon, state and how long ago; clicking an agent switches space if needed, goes to its card and frames it. With nobody working, the list says **Ninguém trabalhando agora.** (Nobody working now.) It took the place of the old "memória usada por agente" (memory used per agent), which is gone.
+- **Icons**: Claude has the pixel-art mascot and Codex the `>_` prompt, in the theme colour.
+- **Tray**: the tray icon no longer has a white plate. The proof was a simulation on a dark background; the real tray has not been seen yet.
+- **Paths and links**: a file path becomes a clickable link with emphasis. **Copiar** (Copy) warns when it cannot copy.
+- **Delivery with photo**: a delivery from an agent with a function photo shows the photo on the card; without one, the usual small card.
+- **Grouped messages**: three or more messages in a row between the same pair of agents become one line **A → B · N recados ▸** (N messages), which opens on click.
+
+**Not verified on screen:** the button with a real number and the speedometer with real account data, the menus and the toolbar.
+
 ## Account usage (1.9.16)
 
 Shows how much of the Claude and Codex account has been used. It is information only: it blocks nothing.
 
-- **The badge** sits in the page bar, just above the gear: `CL 4%` (Claude) and `CX ?` (Codex, no data yet). It turns amber
-  from 80% and red from 95%. Clicking opens a panel with **reseta em…** (resets in) and **atualizado há…** (updated ago).
-  Claude shows as "conta compartilhada" (shared account).
+- **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). Claude shows as "conta compartilhada" (shared account). The colour turns amber from 80% and red from 95%. (In 1.9.17 the badge in the page bar is gone.)
 - **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o uso da conta na barra** (show
   account usage on the bar), on by default.
-- **Claude**: only the **week** window. There is no 5-hour line for Claude. The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
+- **Claude**: the **week** window; the **5-hour** window from the status line, terminal only (below). The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
 - **Codex**: the **5-hour** window and the **week** window.
+- **The Claude 5-hour window, from the status line (1.9.17, terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. No data: **o Claude não informa** (the Claude does not report). When the status line confirms the account does not have the window: **não se aplica** (does not apply), never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
 - **"Not known"**: a value outside 0 to 100, negative or missing shows as "?", never as 0%. A window whose reset time has
   passed disappears.
 - **How it is read**: Claude reports through its own process; Codex through the cards in chat and the latest sessions on disk

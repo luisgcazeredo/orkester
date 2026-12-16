@@ -5,14 +5,14 @@
 //    `rate_limits` nas sessões em `~/.codex/sessions` (SÓ LEITURA; cobre o Codex de terminal), lido ao abrir o app e ao abrir
 //    o painel (no máximo 1 vez por minuto). Do arquivo sai só o `rate_limits`: nenhum texto de conversa é guardado nem copiado.
 // O último número de cada conta fica em `~/.orkester/uso.json` (sem id de conta, sem e-mail). Sem dado = "não sei", nunca 0 %.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IpcMain } from 'electron'
 // Node executa as provas TypeScript direto e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo.
-import { CANAIS_USO, chaveDaJanela, doCodex, doEventoDoClaude, type EstadoDoUso, type JanelaDeUso, type MotorDaConta, type UsoDaConta } from '../shared/usoDaConta.ts'
+import { ARQUIVO_DA_STATUSLINE, CANAIS_USO, chaveDaJanela, doCodex, doEventoDoClaude, doStatusline, type EstadoDoUso, type JanelaDeUso, type JanelaDoUso, type MotorDaConta, type UsoDaConta } from '../shared/usoDaConta.ts'
 
 const UM_MINUTO = 60_000
 /** Quanto do FIM de cada sessão do Codex se lê procurando o último `token_count` (o arquivo pode ter dezenas de MB). */
@@ -121,25 +121,36 @@ export function semVencidas(uso: EstadoDoUso, agora: number): EstadoDoUso {
   const saida: EstadoDoUso = []
   for (const u of uso) {
     const janelas = u.janelas.filter((j) => j.reseta === undefined || j.reseta > agora)
-    if (janelas.length > 0) saida.push({ ...u, janelas })
+    if (janelas.length > 0 || u.naoSeAplica?.length) saida.push({ ...u, janelas })
   }
   return saida
 }
 
-/** Junta uma leitura nova à guardada: cada janela nova toma o lugar da velha de mesma chave; as outras ficam. */
+/**
+ * Junta duas leituras da mesma conta: para cada janela vence a leitura MAIS NOVA (`em`; empate = a nova). As outras ficam.
+ * `naoSeAplica` = o que alguma das duas confirmou, menos a janela que a leitura vencedora trouxe (um `five_hour` que chega
+ * depois tira a 5 h da lista).
+ */
 export function juntar(velho: UsoDaConta | undefined, novo: UsoDaConta): UsoDaConta {
   if (!velho) return novo
+  const [a, b] = novo.em >= velho.em ? [velho, novo] : [novo, velho] // b = a mais nova
   const porChave = new Map<string, JanelaDeUso>()
-  for (const j of velho.janelas) porChave.set(chaveDaJanela(j), j)
-  for (const j of novo.janelas) porChave.set(chaveDaJanela(j), j)
-  return { ...novo, janelas: [...porChave.values()], plano: novo.plano ?? velho.plano }
+  for (const j of a.janelas) porChave.set(chaveDaJanela(j), j)
+  for (const j of b.janelas) porChave.set(chaveDaJanela(j), j)
+  const janelas = [...porChave.values()]
+  const presentes = new Set<JanelaDoUso>(janelas.map((j) => j.janela))
+  const nao = [...new Set([...(a.naoSeAplica ?? []), ...(b.naoSeAplica ?? [])])].filter((j) => !presentes.has(j))
+  const saida: UsoDaConta = { ...b, janelas, plano: b.plano ?? a.plano }
+  if (nao.length) saida.naoSeAplica = nao
+  else delete saida.naoSeAplica
+  return saida
 }
 
 /** Relê o `uso.json` com desconfiança: só os campos conhecidos, no formato certo. */
 export function sanearUso(bruto: unknown): UsoDaConta | null {
   if (!ehObjeto(bruto) || !MOTORES.includes(bruto.motor as MotorDaConta) || !Array.isArray(bruto.janelas)) return null
   if (typeof bruto.em !== 'number' || !Number.isFinite(bruto.em)) return null
-  const fonte = bruto.fonte === 'app-server' || bruto.fonte === 'sessao' ? bruto.fonte : 'chat'
+  const fonte = bruto.fonte === 'app-server' || bruto.fonte === 'sessao' || bruto.fonte === 'statusline' ? bruto.fonte : 'chat'
   const janelas: JanelaDeUso[] = []
   for (const j of bruto.janelas) {
     if (!ehObjeto(j) || (j.janela !== '5h' && j.janela !== 'semana')) continue
@@ -149,8 +160,10 @@ export function sanearUso(bruto: unknown): UsoDaConta | null {
     if (typeof j.modelo === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(j.modelo)) nova.modelo = j.modelo
     janelas.push(nova)
   }
-  if (janelas.length === 0) return null
+  const nao: JanelaDoUso[] = Array.isArray(bruto.naoSeAplica) ? [...new Set((bruto.naoSeAplica as unknown[]).filter((j): j is JanelaDoUso => j === '5h' || j === 'semana'))].filter((j) => !janelas.some((x) => x.janela === j)) : []
+  if (janelas.length === 0 && nao.length === 0) return null
   const uso: UsoDaConta = { motor: bruto.motor as MotorDaConta, janelas, em: bruto.em, fonte }
+  if (nao.length) uso.naoSeAplica = nao
   if (typeof bruto.plano === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(bruto.plano)) uso.plano = bruto.plano
   return uso
 }
@@ -158,6 +171,8 @@ export function sanearUso(bruto: unknown): UsoDaConta | null {
 export interface DepsDoUso {
   /** Onde mora o `uso.json`; `undefined` = não guarda (autoteste sem pasta). */
   arquivo?: string
+  /** O `statusline-claude.json` que o script da statusline grava; `undefined` = não lê. */
+  arquivoDaStatusline?: string
   /** A pasta `sessions` do Codex; `undefined` = não lê (autoteste: não mexe no que é da máquina). */
   sessoesDoCodex?: string
   agora(): number
@@ -171,6 +186,8 @@ export interface Uso {
   estado(): EstadoDoUso
   /** Lê o Codex das sessões; no máximo 1 vez por minuto. `true` = leu de fato. */
   lerSessoes(): Promise<boolean>
+  /** Lê o arquivo da statusline do Claude (barato, sem limite de frequência). `true` = achou uma leitura válida. */
+  lerStatusline(): boolean
 }
 
 export function criarUso(d: DepsDoUso): Uso {
@@ -202,8 +219,17 @@ export function criarUso(d: DepsDoUso): Uso {
       try {
         mkdirSync(join(d.arquivo, '..'), { recursive: true })
         const temp = `${d.arquivo}.${process.pid}.tmp`
-        writeFileSync(temp, JSON.stringify({ versao: 1, uso: atual }, null, 2), 'utf8')
-        renameSync(temp, d.arquivo)
+        try {
+          writeFileSync(temp, JSON.stringify({ versao: 1, uso: atual }, null, 2), 'utf8')
+          renameSync(temp, d.arquivo)
+        } catch (e) {
+          try {
+            unlinkSync(temp)
+          } catch {
+            // nada a apagar
+          }
+          throw e
+        }
       } catch {
         // sem disco: o número vale até fechar o app
       }
@@ -229,6 +255,22 @@ export function criarUso(d: DepsDoUso): Uso {
       }
     },
     estado,
+    lerStatusline() {
+      if (!d.arquivoDaStatusline) return false
+      try {
+        const bruto: unknown = JSON.parse(readFileSync(d.arquivoDaStatusline, 'utf8').replace(/^\uFEFF/, ''))
+        const agora = d.agora()
+        const gravadoEm = ehObjeto(bruto) && typeof bruto.em === 'number' && Number.isFinite(bruto.em) ? bruto.em : statSync(d.arquivoDaStatusline).mtimeMs
+        const novo = doStatusline(bruto, Math.min(gravadoEm, agora))
+        if (!novo) return false
+        const antes = JSON.stringify(contas.get('claude'))
+        contas.set('claude', juntar(contas.get('claude'), novo))
+        if (JSON.stringify(contas.get('claude')) !== antes) depoisDeMudar()
+        return true
+      } catch {
+        return false // sem arquivo, estragado ou sem permissão: fica o que havia
+      }
+    },
     async lerSessoes() {
       if (!d.sessoesDoCodex || d.agora() - ultimaLeitura < UM_MINUTO) return false
       ultimaLeitura = d.agora()
@@ -250,6 +292,9 @@ export function criarUso(d: DepsDoUso): Uso {
 
 // ---------- a instância do app ----------
 
+/** Onde o script da statusline grava: `<dados do Orkester>/uso/statusline-claude.json`. */
+export const caminhoDaStatusline = (raiz: string = process.env.ORK_DADOS || join(homedir(), '.orkester')): string => join(raiz, 'uso', ARQUIVO_DA_STATUSLINE)
+
 function depsReais(): DepsDoUso {
   const autoteste = process.argv.includes('--autoteste')
   const raiz = autoteste ? join(tmpdir(), 'orkester-autoteste') : process.env.ORK_DADOS || join(homedir(), '.orkester')
@@ -257,6 +302,7 @@ function depsReais(): DepsDoUso {
   const sessoes = join(casaDoCodex, 'sessions')
   return {
     arquivo: join(raiz, 'uso.json'),
+    arquivoDaStatusline: autoteste ? undefined : caminhoDaStatusline(raiz),
     sessoesDoCodex: !autoteste && existsSync(sessoes) ? sessoes : undefined,
     agora: () => Date.now(),
     avisar: (estado) => {
@@ -286,8 +332,10 @@ export function anotarUso(motor: MotorDaConta, bruto: unknown): void {
 export function registrarUsoDaConta(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(CANAIS_USO.ler, async (_evento, atualizar?: unknown): Promise<EstadoDoUso> => {
     const uso = doApp()
+    uso.lerStatusline()
     if (atualizar === true) await uso.lerSessoes()
     return uso.estado()
   })
+  doApp().lerStatusline()
   void doApp().lerSessoes()
 }

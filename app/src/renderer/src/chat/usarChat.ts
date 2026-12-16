@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ApiChat, BloqueioDoChat, EstadoDoChat, EventoDoChat, MotorDoCartao, QuandoTrocar, RespostaDePermissao, ResultadoDaTroca } from '../../../shared/chat'
 import type { CartaoDePermissao } from '../../../shared/permissaoDoChat'
 import { aplicar, aplicarItens, MODELO_VAZIO, type ModeloDaConversa } from './linhaDoTempo'
+import { decidirHistorico, devePedirQuandoOEstadoChega, deveImportarHistoricoCodex, eventosQueFaltam, type SituacaoDoHistorico } from './historicoCodexTela'
 
 // O estado de cada conversa na janela (1.9.13, frente D). Uma conversa é ligada por quantas telas a mostram (cartão do
 // Quadro, página Chat): a primeira liga ao processo principal, a última desliga. O processo continua rodando sem a janela.
@@ -19,6 +20,12 @@ export interface VistaDaConversa {
   /** `ligar` voltou nulo: o cartão não tem conversa (processo fechado, motor em terminal). */
   semConversa: boolean
   carregando: boolean
+  /** 1.9.17: o histórico do Codex (app-server) chegando; o retrato do cache já está na tela. */
+  historicoCodex: SituacaoDoHistorico
+  /** O histórico passou do teto: só a cauda veio. */
+  historicoTruncado: boolean
+  /** Por que o histórico não veio (o retrato do cache fica). */
+  historicoMotivo: string
   /** Deu `fim` com ninguém olhando. */
   naoLida: boolean
 }
@@ -33,6 +40,12 @@ interface Interno {
   vistosAteOFim: number
   /** Quando a última mensagem da fila foi mandada e o agente ainda não mostrou `trabalhando` (M6: uma por vez). */
   enviandoDesde: number
+  /** Eventos que chegaram enquanto o histórico do Codex vinha: reaplicados por cima dele. */
+  durante?: EventoDoChat[]
+  /** Quem liga disse qual é o agente (só o Codex tem histórico a importar). */
+  agente?: string
+  /** O retrato inicial já foi aplicado: a importação do `ligar` cuida do 1º pedido; um estado que chega antes dele não pede por conta própria. */
+  retratoAplicado?: boolean
 }
 
 /** O que você estava escrevendo em cada barra (a barra desmonta quando o cartão sai da tela). Também recebe de volta a fila que não saiu. */
@@ -49,7 +62,7 @@ function api(): ApiChat {
   return (window.ork.autoteste ? (window as unknown as { __chatDeTeste?: ApiChat }).__chatDeTeste : undefined) ?? window.ork.chat
 }
 
-const vazia = (): VistaDaConversa => ({ modelo: MODELO_VAZIO, estado: null, cartoes: {}, mensagensDoTerminal: 0, fila: [], semConversa: false, carregando: true, naoLida: false })
+const vazia = (): VistaDaConversa => ({ modelo: MODELO_VAZIO, estado: null, cartoes: {}, mensagensDoTerminal: 0, fila: [], semConversa: false, carregando: true, historicoCodex: 'nenhum', historicoTruncado: false, historicoMotivo: '', naoLida: false })
 
 let versaoGeral = 0
 
@@ -82,8 +95,10 @@ function receber(id: string, ev: EventoDoChat): void {
     if (ev.estado.situacao !== 'livre') c.enviandoDesde = 0 // ele começou: a próxima da fila pode esperar a vez dela
     mudar(id, { estado: ev.estado })
     void drenarFila(id)
+    if (c.retratoAplicado && devePedirQuandoOEstadoChega(c.vista.historicoCodex, ev.estado, c.agente)) void importarHistoricoDoCodex(id, c, ev.estado, c.agente)
     return
   }
+  c.durante?.push(ev)
   const modelo = aplicar(c.vista.modelo, ev, Date.now())
   const cartoes = ev.tipo === 'permissao' && ev.cartao ? { ...c.vista.cartoes, [ev.pedido.id]: ev.cartao } : ev.tipo === 'permissao-resolvida' && c.vista.cartoes[ev.id] ? Object.fromEntries(Object.entries(c.vista.cartoes).filter(([k]) => k !== ev.id)) : c.vista.cartoes
   const naoLida = ev.tipo === 'fim' && c.vendo === 0 ? true : c.vista.naoLida
@@ -133,8 +148,28 @@ export function religarDepoisDaTroca(id: string): void {
   void religarConversa(id)
 }
 
-/** Liga uma tela à conversa. Devolve a função que a solta. */
-export function ligarConversa(id: string): () => void {
+
+/**
+ * 1.9.17: depois do retrato, o histórico do Codex. O cache já está na tela; troca pelo resultado quando ele chega, e o que
+ * chegou ao vivo nesse meio tempo é reaplicado por cima. Falha: o retrato fica e o motivo vai na vista.
+ */
+async function importarHistoricoDoCodex(id: string, c: Interno, estado: EstadoDoChat | null, agente?: string): Promise<void> {
+  if (!deveImportarHistoricoCodex(estado, agente) || c.vista.historicoCodex === 'carregando') return
+  c.durante = []
+  mudar(id, { historicoCodex: 'carregando', historicoMotivo: '' })
+  const r = await api().importarHistoricoCodex(id).catch(() => null)
+  const guardados = c.durante ?? []
+  c.durante = undefined
+  if (conversas.get(id) !== c) return
+  const d = decidirHistorico(r)
+  if (!d.trocar || !r || !r.ok) return mudar(id, { historicoCodex: d.situacao, historicoMotivo: d.motivo })
+  const base = aplicarItens(r.itens, Date.now())
+  const modelo = eventosQueFaltam(guardados, r.itens).reduce((m, ev) => (ev.tipo === 'estado' ? m : aplicar(m, ev, Date.now())), base)
+  mudar(id, { modelo, mensagensDoTerminal: d.mensagensDoTerminal ?? 0, historicoCodex: 'pronto', historicoTruncado: d.truncado, historicoMotivo: '' })
+}
+
+/** Liga uma tela à conversa. Devolve a função que a solta. `agente` (opcional) evita pedir o histórico do Codex a um Claude. */
+export function ligarConversa(id: string, agente?: string): () => void {
   let c = conversas.get(id)
   if (!c) {
     c = { refs: 0, vista: vazia(), vendo: 0, agendado: null, vistosAteOFim: 0, enviandoDesde: 0 }
@@ -143,6 +178,7 @@ export function ligarConversa(id: string): () => void {
   c.refs++
   if (c.refs === 1) {
     const mesmo = c
+    mesmo.agente = agente
     const guardados: EventoDoChat[] = []
     let pronto = false
     mesmo.desligar = api().aoEvento(id, (ev) => (pronto ? receber(id, ev) : guardados.push(ev)))
@@ -160,7 +196,9 @@ export function ligarConversa(id: string): () => void {
           for (const item of retrato.itens) if (item.evento.tipo === 'permissao' && item.evento.cartao) cartoes[item.evento.pedido.id] = item.evento.cartao
           mudar(id, { modelo: aplicarItens(retrato.itens, Date.now()), estado: retrato.estado, cartoes, mensagensDoTerminal: retrato.mensagensDoTerminal, semConversa: false, carregando: false })
           pronto = true
+          mesmo.retratoAplicado = true
           guardados.forEach((g) => receber(id, g))
+          void importarHistoricoDoCodex(id, mesmo, mesmo.vista.estado ?? retrato.estado, agente)
         },
         () => {
           pronto = true

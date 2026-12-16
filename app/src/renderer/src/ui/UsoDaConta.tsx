@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { Gauge } from 'lucide-react'
 import type { EstadoDoUso, MotorDaConta, UsoDaConta } from '../../../shared/usoDaConta'
 import '../estilos/uso.css'
-import { haQuanto, janelaMaisCheia, NOME_DA_CONTA, porcento, resetaEm, resumoDoSelo, rotuloDaJanela, textoDaFonte, textoSemDado, tomDoUso } from './usoFormato'
+import { haQuanto, NOME_DA_CONTA, porcento, resetaEm, resumoDoSelo, rotuloDaJanela, textoDaCincoH, textoDaFonte, textoSemDado, tomDoUso } from './usoFormato'
 
 // ---------- "Mostrar uso da conta" (Configurações › Geral): só desta janela (localStorage), padrão ligado ----------
 
@@ -65,10 +66,8 @@ function usarAgora(passoMs: number): number {
 /** Tira as janelas que já zeraram desde a última vez que o principal olhou. */
 const aindaValem = (u: UsoDaConta, agora: number): UsoDaConta | undefined => {
   const janelas = u.janelas.filter((j) => j.reseta === undefined || j.reseta > agora)
-  return janelas.length > 0 ? { ...u, janelas } : undefined
+  return janelas.length > 0 || u.naoSeAplica?.length ? { ...u, janelas } : undefined
 }
-
-const SIGLA: Record<MotorDaConta, string> = { claude: 'CL', codex: 'CX' }
 
 function Barra({ usado }: { usado: number }) {
   return (
@@ -100,6 +99,12 @@ function ContaNoPainel({ motor, uso, agora }: { motor: MotorDaConta; uso: UsoDaC
               <span className="uso-reseta">{resetaEm(j.reseta, agora)}</span>
             </div>
           ))}
+          {textoDaCincoH(uso) && (
+            <div className="uso-linha" data-uso-janela="5h" data-uso-nao-se-aplica={uso.naoSeAplica?.includes('5h') ? '' : undefined}>
+              <span className="uso-rotulo">5 h</span>
+              <span className="uso-nota">{textoDaCincoH(uso)}</span>
+            </div>
+          )}
           <p className="uso-nota">
             Atualizado {haQuanto(uso.em, agora)} · {textoDaFonte(uso)}
           </p>
@@ -130,7 +135,7 @@ function Painel({ estado, ancora, fechar }: { estado: EstadoDoUso; ancora: HTMLE
   const r = ancora.getBoundingClientRect()
   const validos = estado.map((u) => aindaValem(u, agora)).filter((u): u is UsoDaConta => !!u)
   return createPortal(
-    <div ref={ref} className="uso-painel" role="dialog" aria-label="Uso da conta" data-uso-painel style={{ left: r.right + 6, bottom: Math.max(8, window.innerHeight - r.bottom) }}>
+    <div ref={ref} className="uso-painel" role="dialog" aria-label="Uso da conta" data-uso-painel style={{ right: Math.max(8, window.innerWidth - r.right), bottom: Math.max(8, window.innerHeight - r.top + 8) }}>
       <h3 className="uso-painel-titulo">Uso da conta</h3>
       <ContaNoPainel motor="claude" uso={validos.find((u) => u.motor === 'claude')} agora={agora} />
       <ContaNoPainel motor="codex" uso={validos.find((u) => u.motor === 'codex')} agora={agora} />
@@ -142,15 +147,14 @@ function Painel({ estado, ancora, fechar }: { estado: EstadoDoUso; ancora: HTMLE
 }
 
 /**
- * O selo no pé da barra de páginas: "CL 4 %" e "CX 4 %" (a janela mais cheia de cada conta; 80 % âmbar, 95 % vermelho;
- * sem dado, "?"). O clique abre o painel com as janelas de cada conta e pede ao principal uma releitura do Codex (máx. 1/min).
+ * O velocímetro no canto de baixo à direita (1.9.17, G): abre o painel com as janelas de cada conta (5 h, semana) e pede
+ * ao principal uma releitura do Codex (máx. 1/min). Desligado em Configurações › Geral: nada montado.
  */
-export function SeloDoUso() {
-  // desligado: nada montado (sem inscrição no `aoMudar` e sem timer)
-  return usarMostrarUso() && window.ork.uso ? <SeloLigado /> : null
+export function VelocimetroDoUso() {
+  return usarMostrarUso() && window.ork.uso ? <VelocimetroLigado /> : null
 }
 
-function SeloLigado() {
+function VelocimetroLigado() {
   const estado = usarUso()
   const agora = usarAgora(60_000)
   const [aberto, setAberto] = useState(false)
@@ -160,18 +164,11 @@ function SeloLigado() {
     if (!aberto) void window.ork.uso?.ler(true).catch(() => undefined) // o principal responde pelo `uso:mudou` se achar número novo
     setAberto(!aberto)
   }
+  const resumo = `Uso da conta: ${resumoDoSelo(validos)}`
   return (
     <>
-      <button ref={botao} type="button" className={`uso-selo ${aberto ? 'ativo' : ''}`} title={`Uso da conta: ${resumoDoSelo(validos)}`} aria-label={`Uso da conta: ${resumoDoSelo(validos)}`} aria-expanded={aberto} data-uso-selo onClick={abrir}>
-        {(['claude', 'codex'] as const).map((m) => {
-          const j = janelaMaisCheia(validos.find((u) => u.motor === m))
-          return (
-            <span className="uso-mini" key={m} data-uso-mini={m}>
-              <i>{SIGLA[m]}</i>
-              <b className={j ? `uso-${tomDoUso(j.usado)}` : 'uso-sem'}>{j ? porcento(j.usado).replace(' %', '%') : '?'}</b>
-            </span>
-          )
-        })}
+      <button ref={botao} type="button" className={`botao-redondo ${aberto ? 'ativo' : ''}`} title={resumo} aria-label={resumo} aria-expanded={aberto} data-uso-velocimetro onClick={abrir}>
+        <Gauge size={17} />
       </button>
       {aberto && botao.current && <Painel estado={estado} ancora={botao.current} fechar={() => setAberto(false)} />}
     </>

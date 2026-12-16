@@ -3,6 +3,8 @@
 // (verbos das ações, resumo do grupo, linhas do diff). Desenho: `.contexto/1913-chat-design.md`.
 import type { EventoDoChat, ItemDoRetrato, ModoDePermissao, PedidoDePermissao, ResultadoDaRodada } from '../../../shared/chat'
 import type { ItemDoTime } from '../../../shared/linhaDoTime'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { entradaComConteudo } from '../../../shared/conteudoDoDiff.ts'
 
 // ---------- o modelo ----------
 
@@ -384,6 +386,7 @@ function linhasDoDiffUnificado(diff: string): LinhaDoDiff[] {
 
 /** O que mudou numa edição, só pelo pedido (sem ler o arquivo): o que sai em `-`, o que entra em `+`. */
 export function linhasDoDiff(nome: string, entrada: Record<string, unknown>): LinhaDoDiff[] {
+  if (nome === 'Write' || nome === 'Edit') entrada = entradaComConteudo(nome, entrada)
   const sai = (t: unknown): LinhaDoDiff[] => linhasDe(texto(t)).map((l) => ({ sinal: '-', texto: l }))
   const entra = (t: unknown): LinhaDoDiff[] => linhasDe(texto(t)).map((l) => ({ sinal: '+', texto: l }))
   if (nome === 'Write') return entra(entrada.content)
@@ -693,7 +696,9 @@ export const eFalaInterna = (t: string): boolean => /^\[Request interrupted by u
  * N3 (1.9.16): link markdown com caminho do Windows (`[b.txt](C:\\Users\\x\\b.txt)`) quebra no leitor (espaço, barra invertida) e
  * saía cru. Só na lista/placa (texto puro): fica o nome; na conversa o `renderizarMarkdown` faz o link (caminho completo).
  */
-export const semLinkDeCaminho = (t: string): string => t.replace(/\[([^\]\n]+)\]\(\s*<?[A-Za-z]:[\\/](?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
+// 1.9.17 SA3: o que está entre crases fica como foi escrito (`[c](C:\x)` é código, não link).
+const LINK_DE_CAMINHO_OU_CODIGO = /(`+)[\s\S]*?\1|\[([^\]\n]+)\]\(\s*<?[A-Za-z]:[\\/](?:[^()\n]|\([^()\n]*\))*\)/g
+export const semLinkDeCaminho = (t: string): string => t.replace(LINK_DE_CAMINHO_OU_CODIGO, (todo, _crase: string | undefined, rotulo: string | undefined) => rotulo ?? todo)
 
 export function ultimaFala(m: ModeloDaConversa): string {
   return semLinkDeCaminho(ultimaFalaCrua(m))
@@ -990,6 +995,50 @@ export function repartirPorRodada(
     else lista.push({ antesDe: j, pedacos: [p] })
   }
   return { antes, dentro, depois }
+}
+
+// ---------- 1.9.17 (U5 parte 2): recados seguidos do mesmo par numa linha só ----------
+
+/** A partir de quantos recados seguidos, do mesmo par, a linha do tempo junta tudo numa linha "A → B · N recados ▸". */
+export const RECADOS_PARA_AGRUPAR = 3
+
+/** N recados seguidos de A para B (sem outra fala nem ação no meio): uma linha que abre a lista. */
+export interface GrupoDeRecados {
+  tipo: 'recados'
+  /** Chave estável (a do primeiro recado). */
+  id: string
+  deId: string | null
+  deNome: string
+  paraId: string | null
+  paraNome: string | null
+  itens: FalaDoTime['item'][]
+}
+
+/** Depois do `pedacosDoTime`: `RECADOS_PARA_AGRUPAR` ou mais recados seguidos do mesmo par (mesmo de, mesmo para) viram um GrupoDeRecados; o resto passa igual. */
+export function agruparRecados(pedacos: readonly PedacoDoTime[]): Array<PedacoDoTime | GrupoDeRecados> {
+  const saida: Array<PedacoDoTime | GrupoDeRecados> = []
+  let i = 0
+  while (i < pedacos.length) {
+    const p = pedacos[i]
+    if (p.tipo !== 'fala' || p.item.tipo !== 'recado') {
+      saida.push(p)
+      i++
+      continue
+    }
+    const { deId, paraId } = p.item
+    let j = i
+    const itens: FalaDoTime['item'][] = []
+    while (j < pedacos.length) {
+      const q = pedacos[j]
+      if (q.tipo !== 'fala' || q.item.tipo !== 'recado' || q.item.deId !== deId || q.item.paraId !== paraId) break
+      itens.push(q.item)
+      j++
+    }
+    if (itens.length >= RECADOS_PARA_AGRUPAR) saida.push({ tipo: 'recados', id: itens[0].id, deId, deNome: p.item.deNome, paraId, paraNome: p.item.paraNome, itens })
+    else for (let k = i; k < j; k++) saida.push(pedacos[k])
+    i = j
+  }
+  return saida
 }
 
 /** Quantas linhas de texto o recado/entrega mostra dobrado (o desenho: 3). */

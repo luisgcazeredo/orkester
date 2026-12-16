@@ -22,3 +22,12 @@ export function botoesDoPedido(decisoes: readonly string[] | undefined): BotoesD
 
 /** O pedido veio do Codex? (só ele manda `decisoes`.) Vale para "Aceitar e não perguntar mais" também em comando. */
 export const ehPedidoDoCodex = (decisoes: readonly string[] | undefined): boolean => decisoes !== undefined
+
+/**
+ * 1.9.17 (S4): "Aceitar e não perguntar mais" (muda para Aceitar edições) só aparece em EDIÇÃO, Claude ou Codex: aceitar
+ * "sempre" um comando ou outra ação não é o que o modo "Aceitar edições" faz. Some quando o modo já cobre (Aceitar edições,
+ * Sem perguntas) ou o cartão do principal não sugere.
+ */
+export function aceitarSempreCabe(e: { botaoAceitarSempre: boolean; tipo: string; modo: string; cartaoSugere?: boolean }): boolean {
+  return e.botaoAceitarSempre && e.tipo === 'edicao' && (e.cartaoSugere ?? true) && e.modo !== 'acceptEdits' && e.modo !== 'bypassPermissions'
+}

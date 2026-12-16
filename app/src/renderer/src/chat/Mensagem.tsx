@@ -7,6 +7,7 @@ import { irParaPagina } from '../casca/paginas'
 import { usarLoja } from '../estado/loja'
 import { pedirEIr } from '../paginas/leitor/pedido'
 import { horaCurta, recadoDoOrkester } from './linhaDoTempo'
+import { FotoNoAvatar, usarFotoDoCartao } from './ItemDoTime'
 
 const realcar = (codigo: string, lingua: string): string => hljs.highlight(codigo, { language: lingua, ignoreIllegals: true }).value
 
@@ -72,10 +73,18 @@ function CartaoDeRecado({ titulo, corpo, de }: { titulo: string; corpo: string; 
   const [aberto, setAberto] = useState(false)
   const linhas = corpo.split('\n')
   const previa = (linhas.find((l) => l.trim()) ?? '').trim()
+  // 1.9.17: a entrega de um agente com foto de função mostra a foto no lugar da cartinha; sem foto, o desenho de sempre
+  const foto = usarFotoDoCartao(null, de)
   return (
     <div className="chat-recado-cartao" data-teste="chat-recado-cartao" data-aberto={aberto || undefined}>
       <button className="chat-recado-topo" aria-expanded={aberto} onClick={() => setAberto((a) => !a)} title={de ? `Recado de ${de}` : undefined}>
-        <Mail size={11} aria-hidden />
+        {foto ? (
+          <span className="linha-time-av chat-recado-foto" data-teste="chat-recado-foto" aria-hidden="true">
+            <FotoNoAvatar foto={foto}><Mail size={11} aria-hidden /></FotoNoAvatar>
+          </span>
+        ) : (
+          <Mail size={11} aria-hidden />
+        )}
         <b>{titulo}</b>
         {!aberto && <span className="chat-recado-previa">{previa.length > 90 ? `${previa.slice(0, 89).trimEnd()}…` : previa}</span>}
         <span className="chat-recado-mais">{aberto ? 'recolher' : `ver tudo (${linhas.length} ${linhas.length === 1 ? 'linha' : 'linhas'})`}</span>

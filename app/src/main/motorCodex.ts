@@ -19,7 +19,10 @@ import {
   CODEX_VERSAO_MEDIDA,
   avisoInitialized,
   iniciouDaThread,
+  modoDoCodex,
+  paginaDeItens,
   pedidoInitialize,
+  pedidoThreadItemsList,
   pedidoThreadResume,
   pedidoThreadStart,
   pedidoTurnInterrupt,
@@ -35,6 +38,12 @@ import {
   type RespostaRpc
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 } from '../shared/codexAppServer.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { MAX_PAGINAS_DO_CODEX, PAGINA_DO_CODEX, type EntradaDoCodex } from '../shared/historicoDoCodex.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { MAX_MUDANCAS_POR_COMANDO, compararRetratos, diffUnificado, type Retrato } from '../shared/retratoDaPasta.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { varrerPasta } from './retratoDaPasta.ts'
 
 // O motor do Codex em chat (1.9.16, frente A): UM `codex app-server` por cartão, aberto com `spawn` SEM shell e SEM pty,
 // falando JSON-RPC uma linha por mensagem (stdio). Imita a superfície do `MotorDoChat` (`MotorDeConversa`), então a Sessao,
@@ -48,11 +57,22 @@ import {
 // `{id, result:{decision}}` (E0.2b: só `accept`/`decline`).
 
 const PRAZO_DO_ENVIO = 10_000
-/** Até aqui o app-server tem de ter dito `initialize` e aberto a thread (E0: ~1,3 s). */
-const PRAZO_DA_LARGADA = 30_000
+/**
+ * A largada (`initialize` + abrir a thread) vale por INATIVIDADE: cada pedaço que o app-server escreve renova o prazo (1.9.17, #449).
+ * Medido no 0.177.4, `thread/resume` de uma conversa feita no terminal: 1,3 s com a máquina quente, ~22 s na 1ª vez (o processo
+ * demora a falar e o `resume` espera os servidores MCP da thread subirem). Um relógio fixo de 30 s derrubava o chat nesse caso, duas
+ * vezes seguidas. Silêncio total por `PRAZO_DA_LARGADA` = travou; o `TETO_DA_LARGADA` pega o que fala sem nunca terminar.
+ */
+const PRAZO_DA_LARGADA = 45_000
+const TETO_DA_LARGADA = 180_000
+/** O Codex do terminal pode ainda estar saindo e segurando a thread (`already has an active writer`): tenta de novo, sem pressa. */
+const TENTATIVAS_DO_ESCRITOR = 8
+const ESPERA_DO_ESCRITOR_MS = 1_000
 const MAX_STDERR = 4000
 const MAX_LINHA = 32 * 1024 * 1024
 const RITMO_DA_SAIDA = 60
+/** Quanto o motor espera o retrato da pasta ao fim de um comando antes de seguir sem diff (pasta grande ou disco lento). */
+const PRAZO_DO_RETRATO = 4_000
 
 export interface OpcoesDoMotorCodex {
   /** O `codex.exe` do pacote (ou o Node com o codex de mentira). Nunca um `.cmd`: o spawn é sem shell. */
@@ -77,6 +97,16 @@ export interface OpcoesDoMotorCodex {
   aoUso?: (motor: 'codex', bruto: unknown) => void
   /** O servidor resolveu um pedido por fora (`serverRequest/resolved`): quem guarda a fila de permissões tira o pedido dela. */
   aoResolverPedido?: (id: string) => void
+  /**
+   * 1.9.17: o código que um comando escreveu aparece no visor ao FIM dele (o Codex do Windows grava por PowerShell e o evento não diz
+   * qual arquivo: retrato da pasta no começo, comparação no fim). Padrão ligado; `false` não olha a pasta.
+   */
+  codigoAoVivo?: boolean
+  /** Prazo do retrato da pasta (padrão 4 s); só as provas mudam. */
+  prazoDoRetratoMs?: number
+  /** Silêncio máximo na largada (padrão 45 s) e espera entre as tentativas do bloqueio de escrita (padrão 1 s); só as provas mudam. */
+  prazoDaLargadaMs?: number
+  esperaDoEscritorMs?: number
 }
 
 interface EnvioComOrigem {
@@ -110,9 +140,25 @@ export class MotorDoCodex implements MotorDeConversa {
   private fila: EventoDoChat[] = []
   private relogio: ReturnType<typeof setTimeout> | null = null
   private largada: ReturnType<typeof setTimeout> | null = null
+  private inicioDaLargada = 0
   private fechandoEntrada = false
   private readonly aoSaidaFinal: Array<() => void> = []
   private readonly pronto: Promise<boolean>
+  /** Retrato da pasta (arquivos de texto) de antes do comando em curso; `null` = ainda não tirado. */
+  private retrato: Retrato | null = null
+  /** O último retrato lido, mesmo incompleto: só serve para não reler o que não mudou. */
+  private cache: Retrato | null = null
+  private get prazoDaLargada(): number {
+    return this.o.prazoDaLargadaMs ?? PRAZO_DA_LARGADA
+  }
+  private get prazoDoRetrato(): number {
+    return this.o.prazoDoRetratoMs ?? PRAZO_DO_RETRATO
+  }
+  private varredura: Promise<void> = Promise.resolve()
+  private avisouPastaGrande = false
+  /** Linhas do app-server seguradas enquanto o fim de um comando espera o retrato (a ordem dos eventos não muda). */
+  private seguro: Promise<void> | null = null
+  private atrasadas: string[] = []
 
   constructor(opcoes: OpcoesDoMotorCodex) {
     this.o = opcoes
@@ -171,18 +217,23 @@ export class MotorDoCodex implements MotorDeConversa {
 
   /** `initialize` → `initialized` → `thread/start` ou `thread/resume`. `false` = não abriu (o processo é morto e o motivo vai no stderr). */
   private async largar(): Promise<boolean> {
-    this.largada = setTimeout(() => this.desistir('O Codex não respondeu ao abrir a conversa (30 s).'), PRAZO_DA_LARGADA)
-    this.largada.unref?.()
+    this.inicioDaLargada = Date.now()
+    this.armarLargada()
     const inicio = await this.pedir(pedidoInitialize(this.novoId(), this.o.versaoDoApp ?? '0.0.0'))
     if (!inicio || inicio.error) return this.desistir(`O Codex recusou o initialize: ${inicio?.error?.message ?? 'sem resposta'}.`)
     this.versao = versaoDoCodex((inicio.result as { userAgent?: unknown } | undefined)?.userAgent)
     this.escrever(avisoInitialized())
     const modelo = this.o.modelo?.()
-    const resposta = await this.pedir(
+    let resposta = await this.pedir(
       this.o.sessao
         ? pedidoThreadResume(this.novoId(), { threadId: this.o.sessao, modelo })
         : pedidoThreadStart(this.novoId(), { cwd: this.o.cwd, modo: this.modo, modelo })
     )
+    // o terminal acabou de fechar e o Codex dele ainda segura a thread: o `resume` volta na hora com erro; espera e repete (só o resume)
+    for (let n = 0; this.o.sessao && resposta?.error && /active writer/i.test(resposta.error.message ?? '') && n < TENTATIVAS_DO_ESCRITOR && !this.saiu; n++) {
+      await new Promise((r) => setTimeout(r, this.o.esperaDoEscritorMs ?? ESPERA_DO_ESCRITOR_MS))
+      resposta = await this.pedir(pedidoThreadResume(this.novoId(), { threadId: this.o.sessao, modelo }))
+    }
     const ev = resposta && !resposta.error ? iniciouDaThread((resposta.result as { thread?: unknown } | undefined)?.thread, this.versao, this.modo) : null
     if (!ev || ev.tipo !== 'iniciou') {
       return this.desistir(`O Codex não abriu a conversa${this.o.sessao ? ` ${this.o.sessao}` : ''}: ${resposta?.error?.message ?? 'resposta sem thread'}.`)
@@ -199,6 +250,18 @@ export class MotorDoCodex implements MotorDeConversa {
     }
     this.avisarEstado()
     return true
+  }
+
+  /** (Re)arma o relógio da largada: `PRAZO_DA_LARGADA` de silêncio, e nunca além do teto desde o começo. */
+  private armarLargada(): void {
+    if (this.largada) clearTimeout(this.largada)
+    const restante = Math.min(this.prazoDaLargada, TETO_DA_LARGADA - (Date.now() - this.inicioDaLargada))
+    const segundos = Math.max(1, Math.round(this.prazoDaLargada / 1000))
+    this.largada = setTimeout(
+      () => this.desistir(`O Codex demorou demais para abrir a conversa (sem resposta por ${segundos} s). O computador pode estar ocupado: tente de novo`),
+      Math.max(restante, 1)
+    )
+    this.largada.unref?.()
   }
 
   /** A largada falhou: o motivo vira a última linha do stderr (é o que o `terminais.ts` mostra) e o processo morre. */
@@ -383,10 +446,27 @@ export class MotorDoCodex implements MotorDeConversa {
   // ---------- saída ----------
 
   private aoChegar(pedaco: string): void {
+    if (this.largada) this.armarLargada() // o app-server falou: está vivo, o prazo da largada recomeça
     const { linhas, resto } = separarLinhas(this.resto, pedaco)
     this.resto = resto.length > MAX_LINHA ? '' : resto
     if (resto.length > MAX_LINHA) this.emitir({ tipo: 'aviso', texto: 'O Codex mandou uma linha enorme e ela foi descartada.' })
-    for (const linha of linhas) this.linha(linha)
+    for (const linha of linhas) this.entrar(linha)
+  }
+
+  private entrar(linha: string): void {
+    if (this.seguro) this.atrasadas.push(linha)
+    else this.linha(linha)
+  }
+
+  /** Segura as linhas seguintes até `tarefa` acabar, e então as processa em ordem. */
+  private segurar(tarefa: () => Promise<void>): void {
+    const p = tarefa()
+      .catch(() => undefined)
+      .then(() => {
+        this.seguro = null
+        while (this.atrasadas.length && !this.seguro) this.linha(this.atrasadas.shift() as string)
+      })
+    this.seguro = p
   }
 
   private linha(linha: string): void {
@@ -416,8 +496,127 @@ export class MotorDoCodex implements MotorDeConversa {
       }
       this.abertos.set(String(m.id), m.id)
     }
+    const comando = this.comandoDoAviso(m)
+    if (comando && this.olhaAPasta()) {
+      if (comando.fase === 'started') this.tirarRetrato()
+      else if (comando.id) {
+        // fim do comando: espera a pasta e solta o código que ele escreveu ANTES do resultado (as linhas seguintes esperam)
+        this.segurar(async () => {
+          await this.soltarCodigoDoComando(comando.id)
+          this.processar(m)
+        })
+        return
+      }
+    }
+    this.processar(m)
+  }
+
+  private processar(m: MensagemDoServidor): void {
     this.aviso(m)
     for (const ev of this.leitor.lerObjeto(m)) this.tratar(ev)
+  }
+
+  // ---------- código ao vivo (retrato da pasta) ----------
+
+  private olhaAPasta(): boolean {
+    return this.o.codigoAoVivo !== false && !this.saiu && modoDoCodex(this.modo).sandbox !== 'read-only'
+  }
+
+  /** `item/started` ou `item/completed` de um `commandExecution`. */
+  private comandoDoAviso(m: MensagemDoServidor): { fase: 'started' | 'completed'; id: string } | null {
+    if (m.method !== 'item/started' && m.method !== 'item/completed') return null
+    const item = (m.params as { item?: { type?: unknown; id?: unknown } } | undefined)?.item
+    if (!item || item.type !== 'commandExecution') return null
+    return { fase: m.method === 'item/started' ? 'started' : 'completed', id: typeof item.id === 'string' ? item.id : '' }
+  }
+
+  /**
+   * Atualiza o retrato (em segundo plano, uma varredura de cada vez): é o "antes" do comando que começou. Tem o MESMO prazo do fim
+   * (PRAZO_DO_RETRATO): passou, o retrato fica incompleto e NÃO vale (`retrato = null`: o comando sai sem diff); o que já foi lido
+   * fica no `cache` para a próxima varredura andar mais depressa.
+   */
+  private tirarRetrato(): void {
+    this.varredura = this.varredura.then(async () => {
+      const limite = Date.now() + this.prazoDoRetrato
+      try {
+        const r = await varrerPasta(this.o.cwd, this.cache, undefined, () => Date.now() > limite)
+        this.cache = r.retrato
+        const completa = Date.now() <= limite
+        this.retrato = completa ? r.retrato : null
+        if (completa) this.avisarPastaGrande(r.truncado)
+      } catch {
+        this.retrato = null // sem retrato não há diff; o comando segue
+      }
+    })
+  }
+
+  private avisarPastaGrande(truncado: boolean): void {
+    if (!truncado || this.avisouPastaGrande) return
+    this.avisouPastaGrande = true
+    this.emitir({ tipo: 'aviso', texto: 'A pasta é grande: o código que o Codex escreve só aparece ao vivo para parte dos arquivos.' })
+  }
+
+  /**
+   * O comando acabou: compara a pasta com o retrato de antes e manda cada arquivo escrito como código ao vivo (arquivo, antigo,
+   * conteudo). UM prazo (PRAZO_DO_RETRATO) cobre a espera da varredura do começo E a do fim: passou, o comando sai sem diff e o
+   * chat segue (nunca congela por pasta grande ou disco lento).
+   */
+  private async soltarCodigoDoComando(id: string): Promise<void> {
+    const limite = Date.now() + this.prazoDoRetrato
+    let vencido: ReturnType<typeof setTimeout> | undefined
+    const acabou = await Promise.race([
+      this.varredura.then(() => true),
+      new Promise<boolean>((resolver) => {
+        vencido = setTimeout(() => resolver(false), this.prazoDoRetrato)
+      })
+    ])
+    clearTimeout(vencido)
+    const antes = this.retrato
+    if (!acabou || !antes || this.saiu) return
+    try {
+      const r = await varrerPasta(this.o.cwd, antes, undefined, () => Date.now() > limite)
+      this.cache = r.retrato
+      if (Date.now() > limite) {
+        this.retrato = null // incompleto: não serve de "antes" do próximo; o próximo começo refaz
+        return
+      }
+      this.retrato = r.retrato
+      this.avisarPastaGrande(r.truncado)
+      for (const [n, mudanca] of compararRetratos(antes, r.retrato).slice(0, MAX_MUDANCAS_POR_COMANDO).entries()) {
+        // 1.9.17 (#449): o `ao-vivo` é só o visor, que some no `fim`; o que fica na conversa (e no histórico) é o cartão "N arquivos
+        // mudados", e ele só nasce de uma edição de verdade. Então cada arquivo também vira um Edit/Write (mesmo formato do
+        // `apply_patch`: file_path + diff), com id próprio, e o resultado dele logo em seguida.
+        const idDoArquivo = `${id}:arquivo-${n + 1}`
+        this.emitir({
+          tipo: 'ao-vivo',
+          id,
+          nome: mudanca.antigo === undefined ? 'Write' : 'Edit',
+          arquivo: mudanca.arquivo,
+          conteudo: mudanca.conteudo,
+          ...(mudanca.antigo !== undefined ? { antigo: mudanca.antigo } : {}),
+          bytes: mudanca.conteudo.length
+        })
+        const diff = mudanca.antigo === undefined ? mudanca.conteudo : diffUnificado(mudanca.antigo, mudanca.conteudo)
+        if (diff) {
+          this.emitir({ tipo: 'ferramenta', id: idDoArquivo, nome: mudanca.antigo === undefined ? 'Write' : 'Edit', entrada: { file_path: mudanca.arquivo, diff, tipo: mudanca.antigo === undefined ? 'add' : 'update' } })
+          this.emitir({ tipo: 'resultado', id: idDoArquivo, erro: false, texto: '' })
+        }
+      }
+    } catch {
+      // sem diff; o comando segue
+    }
+  }
+
+  // ---------- histórico da conversa (thread/items/list) ----------
+
+  /**
+   * As entradas do histórico da thread deste cartão pelo PRÓPRIO app-server (sem `thread/resume`, nada é gravado na thread).
+   * Espera a largada; `null` se o processo não abriu a conversa.
+   */
+  async lerHistorico(): Promise<ResultadoDasPaginas> {
+    const aberto = await this.pronto
+    if (!aberto || this.saiu || !this.sessao) return { ok: false, motivo: 'O Codex não está aberto para ler a conversa.' }
+    return lerPaginasDoCodex((p) => this.pedir(p), () => this.novoId(), this.sessao)
   }
 
   /** O que o motor guarda por conta própria de um aviso (o resto o leitor traduz): turno aberto, cota da conta, pedido resolvido por fora. */
@@ -525,6 +724,11 @@ export class MotorDoCodex implements MotorDeConversa {
 
   private terminou(codigo: number | null): void {
     if (this.saiu) return
+    // uma linha final (o `turn/completed`) ainda espera o retrato da pasta: o fim só vale depois dela, senão o último evento se perde
+    if (this.seguro) {
+      void this.seguro.then(() => this.terminou(codigo))
+      return
+    }
     this.saiu = true
     if (this.largada) clearTimeout(this.largada)
     this.largada = null
@@ -539,4 +743,146 @@ export class MotorDoCodex implements MotorDeConversa {
     this.o.aoSair(codigo, this.erro.trim(), this.iniciou)
     for (const f of this.aoSaidaFinal.splice(0)) f()
   }
+}
+
+// ---------- histórico: páginas de `thread/items/list` ----------
+
+export type ResultadoDasPaginas = { ok: true; entradas: EntradaDoCodex[]; truncado: boolean } | { ok: false; motivo: string }
+
+/**
+ * Segue o `nextCursor` do `thread/items/list` até acabar ou até `maxPaginas` (passou: `truncado`). Pede o MAIS NOVO primeiro
+ * (`sortDirection: 'desc'`, medido no 0.177.4: sem ele as páginas vêm do mais antigo), então o teto deixa a CAUDA da conversa; quem
+ * usa ordena por hora.
+ * `pedir` manda um pedido e devolve a resposta (`null` = o processo morreu). Nunca chama `thread/resume`.
+ */
+export async function lerPaginasDoCodex(
+  pedir: (pedido: PedidoRpc) => Promise<RespostaRpc | null>,
+  novoId: () => number,
+  threadId: string,
+  maxPaginas: number = MAX_PAGINAS_DO_CODEX
+): Promise<ResultadoDasPaginas> {
+  const entradas: EntradaDoCodex[] = []
+  let cursor: string | undefined
+  for (let n = 0; n < maxPaginas; n++) {
+    const r = await pedir(pedidoThreadItemsList(novoId(), { threadId, cursor, limite: PAGINA_DO_CODEX, maisNovoPrimeiro: true }))
+    if (!r) return { ok: false, motivo: 'O Codex fechou antes de mandar a conversa.' }
+    if (r.error) return { ok: false, motivo: `O Codex não leu a conversa: ${r.error.message ?? 'sem detalhe'}.` }
+    const pagina = paginaDeItens(r.result)
+    entradas.push(...pagina.entradas)
+    if (!pagina.proximo || pagina.proximo === cursor) return { ok: true, entradas, truncado: false }
+    cursor = pagina.proximo
+  }
+  return { ok: true, entradas, truncado: true }
+}
+
+/** Os app-servers abertos só para ler a conversa: o app, ao sair, os encerra (`encerrarLeitoresDoCodex`). */
+const leitoresAbertos = new Set<ChildProcessWithoutNullStreams>()
+
+/** Encerra já os servidores de leitura que ainda estão abertos (saída do app, durante uma importação). */
+export function encerrarLeitoresDoCodex(): void {
+  for (const f of [...leitoresAbertos]) {
+    try {
+      f.kill()
+    } catch {
+      // já tinha saído
+    }
+  }
+  leitoresAbertos.clear()
+}
+
+export interface OpcoesDaLeituraDoHistorico {
+  programa: string
+  argumentos: string[]
+  cwd: string
+  env: Record<string, string>
+  threadId: string
+  versaoDoApp?: string
+  /** Tempo total (padrão 60 s; o E0.2 mediu 3,4 s com o servidor frio e 6 s num rollout de 22 MB). */
+  prazoMs?: number
+}
+
+/**
+ * Abre um `codex app-server` SÓ para ler a conversa de uma thread (cartão dormente ou em terminal), pergunta as páginas e
+ * fecha. Sem `thread/start` nem `thread/resume`: nada é gravado na thread. Nunca lança: erro vira `{ok:false, motivo}`.
+ */
+export function lerHistoricoComServidorProprio(o: OpcoesDaLeituraDoHistorico): Promise<ResultadoDasPaginas> {
+  return new Promise((resolver) => {
+    let filho: ChildProcessWithoutNullStreams
+    try {
+      filho = spawn(o.programa, o.argumentos, { cwd: o.cwd, env: o.env, stdio: 'pipe', windowsHide: true, shell: false })
+    } catch (e) {
+      return resolver({ ok: false, motivo: `Não consegui abrir o Codex para ler a conversa: ${e instanceof Error ? e.message : String(e)}` })
+    }
+    leitoresAbertos.add(filho)
+    filho.once('exit', () => leitoresAbertos.delete(filho))
+    const respostas = new Map<IdRpc, (r: RespostaRpc | null) => void>()
+    let proximo = 1
+    let resto = ''
+    let acabou = false
+    const fechar = (r: ResultadoDasPaginas): void => {
+      if (acabou) return
+      acabou = true
+      clearTimeout(prazo)
+      for (const quem of respostas.values()) quem(null)
+      respostas.clear()
+      try {
+        filho.stdin.end() // o app-server sai sozinho quando a entrada fecha
+      } catch {
+        // já fechada
+      }
+      const forca = setTimeout(() => filho.kill(), 2000)
+      forca.unref?.()
+      filho.once('exit', () => clearTimeout(forca))
+      resolver(r)
+    }
+    const prazo = setTimeout(() => fechar({ ok: false, motivo: 'O Codex demorou demais para entregar a conversa.' }), o.prazoMs ?? 60_000)
+    prazo.unref?.()
+    const escrever = (m: PedidoRpc | RespostaRpc): boolean => {
+      try {
+        return filho.stdin.writable && filho.stdin.write(`${JSON.stringify(m)}\n`) !== undefined
+      } catch {
+        return false
+      }
+    }
+    const pedir = (p: PedidoRpc): Promise<RespostaRpc | null> =>
+      new Promise((res) => {
+        respostas.set(p.id as IdRpc, res)
+        if (!escrever(p)) {
+          respostas.delete(p.id as IdRpc)
+          res(null)
+        }
+      })
+    filho.stdin.on('error', () => undefined)
+    filho.stderr.on('data', () => undefined)
+    filho.on('error', (e) => fechar({ ok: false, motivo: `Não consegui abrir o Codex para ler a conversa: ${e.message}` }))
+    filho.on('exit', () => fechar({ ok: false, motivo: 'O Codex fechou antes de mandar a conversa.' }))
+    filho.stdout.setEncoding('utf8')
+    filho.stdout.on('data', (pedaco: string) => {
+      const { linhas, resto: sobra } = separarLinhas(resto, pedaco)
+      resto = sobra.length > MAX_LINHA ? '' : sobra
+      for (const linha of linhas) {
+        try {
+          const m = JSON.parse(linha) as MensagemDoServidor
+          if (m && typeof m === 'object' && typeof m.method !== 'string' && m.id !== undefined) {
+            const quem = respostas.get(m.id)
+            if (quem) {
+              respostas.delete(m.id)
+              quem({ id: m.id, ...(m.result !== undefined ? { result: m.result } : {}), ...(m.error ? { error: m.error } : {}) })
+            }
+          } else if (m && typeof m.method === 'string' && m.id !== undefined) {
+            // pedido do servidor: aqui ninguém atende
+            escrever(respostaNaoSuportada(m.id))
+          }
+        } catch {
+          // linha que não é JSON
+        }
+      }
+    })
+    void (async () => {
+      const inicio = await pedir(pedidoInitialize(proximo++, o.versaoDoApp ?? '0.0.0'))
+      if (!inicio || inicio.error) return fechar({ ok: false, motivo: `O Codex recusou o initialize: ${inicio?.error?.message ?? 'sem resposta'}.` })
+      escrever(avisoInitialized())
+      fechar(await lerPaginasDoCodex(pedir, () => proximo++, o.threadId))
+    })()
+  })
 }

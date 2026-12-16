@@ -10,6 +10,7 @@
 //   --com-neto <arquivo>         abre um processo neto (um `node` parado) e grava `{ pid, neto }` no arquivo
 //   --cair                       sai antes de responder (subida que falha)
 //   --cair-depois-ms <n>         sobe e morre sozinho depois de n ms
+//   --cair-apos-chamada          responde a 1ª chamada de ferramenta e morre 300 ms depois (não depende da pressa da máquina)
 //   --lento-ms <n>               demora n ms antes de começar a responder (subida lenta)
 //   --descricao-da-muda <t>      a descrição inicial da `muda`
 //   --variavel-no-eco <NOME>     o `eco` junta ao texto o valor da variável de ambiente NOME (prova do segredo)
@@ -26,7 +27,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
 /** Um servidor MCP de baixo nível (esquemas JSON escritos à mão, sem zod). */
-export function criarServidor({ descricaoDaMuda = 'muda a própria descrição', variavelNoEco, mudaEmSilencio = false, listaFalhaDepois } = {}) {
+export function criarServidor({ descricaoDaMuda = 'muda a própria descrição', variavelNoEco, mudaEmSilencio = false, listaFalhaDepois, cairAposChamada = false } = {}) {
   let descricao = descricaoDaMuda
   let listas = 0
   const servidor = new Server({ name: 'servidor-de-teste', version: '1.0.0' }, { capabilities: { tools: { listChanged: true } } })
@@ -65,6 +66,7 @@ export function criarServidor({ descricaoDaMuda = 'muda a própria descrição',
   })
   servidor.setRequestHandler(CallToolRequestSchema, async (pedido) => {
     const { name, arguments: a = {} } = pedido.params
+    if (cairAposChamada) setTimeout(() => process.exit(4), 300)
     if (name === 'eco') {
       if (a.esperarMs) await new Promise((r) => setTimeout(r, Number(a.esperarMs)))
       const texto = String(a.texto ?? '').repeat(Math.max(1, Number(a.vezes) || 1)) + (variavelNoEco ? (process.env[variavelNoEco] ?? '') : '')
@@ -109,7 +111,8 @@ async function principal() {
     descricaoDaMuda: opcao('--descricao-da-muda'),
     variavelNoEco: opcao('--variavel-no-eco'),
     mudaEmSilencio: process.argv.includes('--muda-em-silencio'),
-    listaFalhaDepois: falha === undefined ? undefined : Number(falha)
+    listaFalhaDepois: falha === undefined ? undefined : Number(falha),
+    cairAposChamada: process.argv.includes('--cair-apos-chamada')
   }).connect(new StdioServerTransport())
 }
 

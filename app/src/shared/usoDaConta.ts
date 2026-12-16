@@ -24,9 +24,57 @@ export interface UsoDaConta {
   /** Quando este número foi lido (ms desde 1970): a tela diz "atualizado há…". */
   em: number
   /** De onde veio: o chat do Claude/Codex aberto, o app-server, ou o `token_count` da sessão do Codex (terminal, só leitura). */
-  fonte: 'chat' | 'app-server' | 'sessao'
+  /** 1.9.17: `statusline` = a linha de status de um Claude em TERMINAL (Pro/Max), pelo arquivo `ARQUIVO_DA_STATUSLINE`. */
+  fonte: 'chat' | 'app-server' | 'sessao' | 'statusline'
   /** Plano da conta quando a fonte diz (Codex: `plus`…). Nunca id de conta nem e-mail. */
   plano?: string
+  /**
+   * 1.9.17 (decisão do Luís, 15/12): janelas que a fonte CONFIRMOU que esta conta não tem. A tela diz "não se aplica"
+   * (nunca 0 %, nunca "?" eterno). Só a statusline confirma: uma leitura COM `rate_limits` e sem `five_hour` → `['5h']`.
+   * Uma leitura SEM `rate_limits` (a 1ª, antes da resposta: E0.4 da 1.9.17) não confirma nada. Janela nesta lista não
+   * aparece em `janelas`. Ausente = nada confirmado.
+   */
+  naoSeAplica?: JanelaDoUso[]
+}
+
+/**
+ * 1.9.17: a statusline de teste do Orkester (script em `app/recursos/`, frente B) grava a ENTRADA que o Claude lhe dá
+ * (JSON; dela só sai o `rate_limits`) neste arquivo, dentro de `~/.orkester/uso/`, por troca atômica. O principal lê ao
+ * abrir o painel de uso e a cada `ler(true)`. Sem rede, sem cano, sem processo periódico.
+ */
+export const ARQUIVO_DA_STATUSLINE = 'statusline-claude.json'
+
+/**
+ * 1.9.17 (frente B implementa e prova; STUB no A0): a entrada da statusline do Claude → uso. Formato medido (E0.4, claude
+ * 2.1.347): `rate_limits = { seven_day?: {used_percentage 0–100, resets_at s}, five_hour?: {…} }`. Regras: sem
+ * `rate_limits` → `null`; com `rate_limits` e sem `five_hour` → `naoSeAplica: ['5h']`; `seven_day` → janela `semana`.
+ * Nunca lança.
+ */
+export function doStatusline(bruto: unknown, em: number = Date.now()): UsoDaConta | null {
+  try {
+    if (!ehObjeto(bruto) || !ehObjeto(bruto.rate_limits)) return null
+    const limites = bruto.rate_limits
+    const janelas: JanelaDeUso[] = []
+    const pegar = (nome: string, janela: JanelaDoUso): void => {
+      const w = limites[nome]
+      if (!ehObjeto(w)) return
+      const u = numero(w.used_percentage)
+      const certo = u === undefined ? undefined : limitar(u)
+      if (certo === undefined) return
+      const j: JanelaDeUso = { janela, usado: certo }
+      const reseta = emMs(w.resets_at)
+      if (reseta !== undefined) j.reseta = reseta
+      janelas.push(j)
+    }
+    pegar('five_hour', '5h')
+    pegar('seven_day', 'semana')
+    const uso: UsoDaConta = { motor: 'claude', janelas, em, fonte: 'statusline' }
+    // só a AUSÊNCIA da chave confirma "esta conta não tem 5 h"; um `five_hour` torto não confirma nada
+    if (limites.five_hour === undefined) uso.naoSeAplica = ['5h']
+    return uso
+  } catch {
+    return null
+  }
 }
 
 /** Escala do `utilization` do Claude: `fracao` = 0.04 quer dizer 4 %; `percentual` = 0.04 quer dizer 0,04 %. O Luís confirmou `fracao` (14/12). */

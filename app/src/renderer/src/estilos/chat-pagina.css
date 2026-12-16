@@ -716,3 +716,20 @@
   margin-left: 47px;
   width: calc(100% - 12px - 9px - 38px);
 }
+
+/* 1.9.17: a foto da função na entrega (no lugar da cartinha) */
+.chat-recado-topo .chat-recado-foto {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* 1.9.17 (U5 parte 2): a lista que o ▸ de "N recados" abre, recuada sob o avatar */
+.linha-time-grupo-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 28px;
+  padding-left: 8px;
+  border-left: 2px solid var(--borda);
+}

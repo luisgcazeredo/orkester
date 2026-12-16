@@ -96,6 +96,8 @@ processo: vale a partir da próxima mensagem. Pasta fora da lista de confiáveis
 **Filho na pasta de quem o abriu (1.9.16).** Um agente aberto por outro cartão herda a pasta de quem o abriu. Se você passa
 `--pasta`, ou a função tem pasta, essas valem mais. Quem não tem pasta não passa herança.
 
+**Codex no chat, parte 2 (1.9.17).** A chave Pede aprovação vale também para o Codex: `ork abrir` com a chave liga o portão, e o `ork` pode ficar até 100 s esperando você. Conversa do terminal chega ao chat com `carregando…`, sem retomar a conversa. Código ao vivo: ao fim de cada comando que grava arquivo, até 5 arquivos. `ork motor` segue valendo para o Codex em qualquer pasta.
+
 **Pedir aprovação antes (1.9.15).** Se a conversa que aprova (a raiz) tem a chave **Pede aprovação** ligada, estes verbos
 esperam a decisão do usuário: `ork abrir` (e `ork trocar`, `ork partitura usar`); `ork fechar` (e `ork sair
 --com-as-minhas` com abertos vivos, que vira fechar); `ork kanban criar` e `ork kanban mover`; `ork fluxo ligar` e

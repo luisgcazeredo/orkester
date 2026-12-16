@@ -230,13 +230,17 @@ export interface MapaDeFotos {
 export function mapaDeFotos(nos: Iterable<{ id: string; nome: string; funcao?: string }>, acharFoto: (funcao: string) => string | undefined): MapaDeFotos {
   const porId = new Map<string, string>()
   const porNome = new Map<string, string>()
+  const vezes = new Map<string, number>()
   for (const n of nos) {
+    const chave = n.nome.trim().toLowerCase()
+    vezes.set(chave, (vezes.get(chave) ?? 0) + 1)
     const foto = n.funcao ? acharFoto(n.funcao) : undefined
     if (!foto) continue
     porId.set(n.id, foto)
-    const chave = n.nome.trim().toLowerCase()
-    if (!porNome.has(chave)) porNome.set(chave, foto)
+    porNome.set(chave, foto)
   }
+  // nome repetido (2+ cartões, com ou sem foto): pelo nome não dá para saber quem é → sem foto (1.9.17)
+  for (const [chave, n] of vezes) if (n > 1) porNome.delete(chave)
   return { porId, porNome }
 }
 

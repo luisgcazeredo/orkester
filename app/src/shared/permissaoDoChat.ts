@@ -5,6 +5,8 @@
 // Sem import de VALOR de outro módulo (a prova roda com node --test; o tsc não aceita extensão .ts): as constantes de
 // `chat.ts` que valem aqui são repetidas abaixo e a prova confere que continuam iguais.
 import type { EventoDoChat, PedidoDePermissao, RespostaDePermissao, ModoDePermissao } from './chat'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { entradaComConteudo } from './conteudoDoDiff.ts' // puro e sem imports: a única exceção à regra acima
 
 const NOTA_PADRAO_DO_DENY = 'O usuário rejeitou.'
 /** O `message` do deny quando o usuário escreveu uma nota: a nota em si vai como FALA dele (o Claude ignora texto de erro de ferramenta, medido). */
@@ -230,8 +232,8 @@ function limitar(c: { linhas: LinhaDeDiff[]; mais: number; menos: number }): { l
  * `null` = o arquivo não existe (Write vira "criar"); `undefined` = não consegui ler (só mostra o que entra).
  */
 export function montarCartao(pedido: PedidoDePermissao, arquivoAtual?: string | null): CartaoDePermissao {
-  const e = pedido.entrada ?? {}
   const f = pedido.ferramenta
+  const e = f === 'Write' || f === 'Edit' ? entradaComConteudo(f, pedido.entrada ?? {}) : (pedido.entrada ?? {})
   const comum = { id: pedido.id, usoId: pedido.usoId, ferramenta: f }
   const nome = pedido.nomeExibido?.trim() || f
 

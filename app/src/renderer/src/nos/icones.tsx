@@ -1,9 +1,10 @@
-import { Brain, Sparkle, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { SquareTerminal, type LucideIcon } from 'lucide-react'
 import type { Agente } from '../../../shared/modelo'
+import { IconeClaude, IconeCodex } from './IconesDosAgentes'
 
 export const ICONE_AGENTE: Record<Agente, LucideIcon> = {
-  claude: Sparkle,
-  codex: Brain,
+  claude: IconeClaude,
+  codex: IconeCodex,
   shell: SquareTerminal
 }
 

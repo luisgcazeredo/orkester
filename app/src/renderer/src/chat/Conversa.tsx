@@ -12,6 +12,7 @@ import { AoVivo } from './AoVivo'
 import { CaixaDoChat, FaixaDeTarefas } from './CaixaDoChat'
 import { PedidoPreso } from './CartaoDeDiff'
 import { ArquivosMudados, CabecalhoDoTrabalho, GrupoDeAcoes, usarAgora } from './CartaoDeFerramenta'
+import { AVISO_DE_COPIA_FALHOU, copiarTexto } from './copiarTexto'
 import { LinhaDeRejeicao, MensagemDoUsuario, TextoMd } from './Mensagem'
 import { primeiraEmEspera } from './primeiraEmEspera'
 import { frasePedidoQueEspera, agrupar, arquivosMudados, atividadeAgora, horaDaEntrada, horasDasFalas, idsDoQueEspera, recadoDoOrkester, textoDoQueEspera, linhaDaRejeicao, modeloLegivel, notaDeRejeicao, leLinhaDoTime, mostraAoVivo, mostraAtividade, pedacosDoTime, recolherRodada, repartirPorRodada, rodadasDe, semTrabalhoNoFiltro, tituloDoPedido, ultimaFala, usarPlaca, type Entrada, type FiltroDaConversa, type PedacoDoTime, type Rodada, type TimeDentroDaRodada } from './linhaDoTempo'
@@ -24,13 +25,14 @@ import { usarMenuComTeclado } from './menuTeclado'
 import { tituloDe } from '../paginas/chat/titulo'
 import type { ConfiancaDaPasta } from '../../../shared/permissaoDoChat'
 import { AVISO_DA_DEVOLUCAO, VALIDADE_DO_AVISO_MS, devolucao } from './devolucaoAoCampo'
+import { rotuloDoBlocoDoTerminal } from './historicoCodexTela'
 import { rascunhos, confiarNaPastaDoCartao, desarmarTroca, estouVendo, ligarConversa, pastaConfiavelDoCartao, religarConversa, responderPermissao, trocarMotorDoCartao, usarVista, type VistaDaConversa } from './usarChat'
 
 // ---------- ligação ----------
 
 /** Liga o cartão à conversa enquanto o componente existe (a mesma conversa pode ter duas telas: cartão e página). */
-export function usarConversa(id: string): VistaDaConversa {
-  useEffect(() => ligarConversa(id), [id])
+export function usarConversa(id: string, agente?: string): VistaDaConversa {
+  useEffect(() => ligarConversa(id, agente), [id, agente])
   return usarVista(id)
 }
 
@@ -56,7 +58,7 @@ export function IconeDoEstado({ vista, tamanho = 12, palavra }: { vista: VistaDa
 
 /** M5: o selo do cartão em chat mostra o modelo de verdade (o que o processo disse ao abrir), não "padrão". */
 export function SeloDoModeloNoChat({ no }: { no: NoTerminal }) {
-  const vista = usarConversa(no.id)
+  const vista = usarConversa(no.id, no.agente)
   const real = modeloLegivel(vista.estado?.modelo)
   return (
     <>
@@ -187,6 +189,7 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
   const [devolvidaEm, setDevolvidaEm] = useState<number | null>(() => devolucao.quando(no.id))
   const [, atualizarTexto] = useState(0)
   const [copiado, setCopiado] = useState(false)
+  const [copiaFalhou, setCopiaFalhou] = useState(false)
   useEffect(() => {
     setDevolvidaEm(devolucao.quando(no.id))
     const desouvir = devolucao.ouvir(no.id, () => {
@@ -298,10 +301,11 @@ function CartaoDeBloqueio({ no, bloqueio }: { no: NoTerminal; bloqueio: NonNulla
           <button
             className="chat-botao"
             data-teste="chat-bloqueio-copiar"
-            onClick={() => void navigator.clipboard.writeText(textoDevolvido).then(() => (setCopiado(true), setTimeout(() => setCopiado(false), 2000)), () => undefined)}
+            onClick={() => void copiarTexto(textoDevolvido).then((ok) => { (ok ? setCopiado : setCopiaFalhou)(true); setTimeout(() => (ok ? setCopiado : setCopiaFalhou)(false), ok ? 2000 : 5000) })}
           >
             {copiado ? 'Copiado' : 'Copiar'}
           </button>
+          {copiaFalhou && <p className="chat-dica" data-teste="chat-bloqueio-copia-falhou" role="status">{AVISO_DE_COPIA_FALHOU}</p>}
         </div>
       )}
       {erro && <p className="chat-dica" role="alert">{erro}</p>}
@@ -489,7 +493,7 @@ function ConversaSemMemo(props: Props) {
 
 function CorpoDaConversa({ no, variante, ativo, paraTime, itensDoTime, esperando }: Props & { itensDoTime: readonly ItemDoTime[]; /** #408: "Esperando você aprovar: …" quando o pedido do próprio agente está preso. */ esperando?: string }) {
   const pagina = variante === 'pagina'
-  const vista = usarConversa(no.id)
+  const vista = usarConversa(no.id, no.agente)
   // a pasta de verdade (a do cartão, senão a do espaço): a mesma que o cabeçalho da página mostra
   const pastaDaConversa = usarLoja((e) => no.pasta || (e.espaco ? pastaDoPlano(e.espaco) : '') || 'a pasta do espaço')
   const rolagem = useRef<HTMLDivElement>(null)
@@ -587,6 +591,14 @@ function CorpoDaConversa({ no, variante, ativo, paraTime, itensDoTime, esperando
               </div>
             )}
             <PedacosDoTime pedacos={doTime.antes} raiz={no.id} />
+            {/* 1.9.17: o histórico do Codex ainda vem do app-server; o que o cache tem já está na tela */}
+            {vista.historicoCodex === 'carregando' && !rodadas.some((r) => r.doTerminal) && (
+              <div className="chat-divisor-terminal" data-teste="chat-do-terminal-carregando" role="status">
+                ── {rotuloDoBlocoDoTerminal('carregando', 0)} ──
+              </div>
+            )}
+            {vista.historicoCodex === 'pronto' && vista.historicoTruncado && <p className="chat-dica" data-teste="chat-historico-truncado">Conversa longa: só o fim do histórico do Codex foi carregado.</p>}
+            {vista.historicoCodex === 'erro' && <p className="chat-dica" data-teste="chat-historico-erro">Não consegui ler o histórico do Codex{vista.historicoMotivo ? ` (${vista.historicoMotivo})` : ''}. Está à mostra só o que o Orkester guardou.</p>}
             {rodadas.map((r, i) => (
               <Fragment key={r.usuario ? `${r.usuario.em}` : `r${i}`}>
                 {((): React.ReactNode => {
@@ -596,7 +608,7 @@ function CorpoDaConversa({ no, variante, ativo, paraTime, itensDoTime, esperando
               if (r.doTerminal && !terminalAberto) {
                 return primeiraDoTerminal ? (
                   <button key="do-terminal" className="chat-divisor-terminal" data-teste="chat-do-terminal" aria-expanded={false} onClick={() => setTerminalAberto(true)}>
-                    <ChevronRight size={12} /> {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} no terminal
+                    <ChevronRight size={12} /> {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} no terminal{vista.historicoCodex === 'carregando' ? ' · carregando…' : ''}
                   </button>
                 ) : null
               }
@@ -605,7 +617,7 @@ function CorpoDaConversa({ no, variante, ativo, paraTime, itensDoTime, esperando
                 <div key={r.usuario ? `${r.usuario.em}` : `r${i}`} className={`chat-rodada${r.doTerminal ? ' do-terminal' : ''}${rejeicao ? ' so-rejeicao' : ''}`} data-teste="chat-rodada" data-aberta={ativa}>
                   {primeiraDoTerminal && (
                     <button className="chat-divisor-terminal aberto" data-teste="chat-do-terminal" aria-expanded onClick={() => setTerminalAberto(false)}>
-                      <ChevronRight size={12} /> {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} no terminal
+                      <ChevronRight size={12} /> {falasDoTerminal} {falasDoTerminal === 1 ? 'mensagem' : 'mensagens'} no terminal{vista.historicoCodex === 'carregando' ? ' · carregando…' : ''}
                     </button>
                   )}
                   {r.usuario &&
