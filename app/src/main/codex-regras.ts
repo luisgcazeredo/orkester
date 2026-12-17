@@ -28,6 +28,43 @@ export function acharGitDoPerfil(ambiente: Record<string, string | undefined>, c
   return candidatos.find((c) => existe(c)) ?? null
 }
 
+/**
+ * (1.9.21, C2) Comandos POSIX que mudam dono/permissão em massa, formatam disco, escrevem direto em disco ou
+ * pedem root: a regra pede aprovação (`prompt`), mesmo quando o modo do agente aprovaria sozinho. É PREFIXO: pega
+ * `chmod -R x`, não pega `chmod x -R`. O `rm -r` fica de fora de propósito (rotina de agente; o Windows também não pergunta Remove-Item -Recurse). Por prefixo não dá para dizer `curl … | sh` nem `> /dev/…` (são forma de pipe e de
+ * redirecionamento, não de comando): esses ficam com as regras de sempre do Codex. O `bash -c "…"` é aberto pelo
+ * próprio Codex ao decidir, não por regra nossa (o `codex execpolicy check` não abre, então a prova usa o comando já
+ * aberto). Nos três sistemas o arquivo é o mesmo: no Windows esses comandos nem existem e a regra nunca casa.
+ */
+export const POSIX_PERIGOSOS: readonly { padrao: readonly (string | readonly string[])[]; casa: readonly string[]; naoCasa: readonly string[] }[] = [
+  { padrao: ['sudo'], casa: ['sudo ls'], naoCasa: ['ls'] },
+  { padrao: ['doas'], casa: ['doas ls'], naoCasa: ['ls'] },
+  { padrao: ['su'], casa: ['su root'], naoCasa: ['ls'] },
+  { padrao: ['chmod', ['-R', '--recursive']], casa: ['chmod -R 777 /'], naoCasa: ['chmod +x run.sh'] },
+  { padrao: ['chown', ['-R', '--recursive']], casa: ['chown -R me /'], naoCasa: ['chown me x'] },
+  { padrao: ['dd'], casa: ['dd if=/dev/zero of=/dev/sda'], naoCasa: ['ls'] },
+  { padrao: [['mkfs', 'mkfs.ext4', 'mkfs.ext3', 'mkfs.xfs', 'mkfs.btrfs', 'mkfs.vfat', 'mkfs.ntfs']], casa: ['mkfs /dev/sda', 'mkfs.ext4 /dev/sda1'], naoCasa: ['ls'] },
+  { padrao: [['shutdown', 'reboot', 'halt', 'poweroff']], casa: ['shutdown -h now', 'reboot'], naoCasa: ['ls'] }
+]
+
+const itemDoPadrao = (i: string | readonly string[]): string => (typeof i === 'string' ? JSON.stringify(i) : lista(i))
+const comoComando = (c: string): string => lista(c.split(' '))
+
+function blocoPosix(): string {
+  const regras = POSIX_PERIGOSOS.map((r) =>
+    [
+      'prefix_rule(',
+      `    pattern = [${r.padrao.map(itemDoPadrao).join(', ')}],`,
+      '    decision = "prompt",',
+      '    justification = "comando que apaga, muda permissão em massa, formata ou pede root: pergunta antes",',
+      `    match = [${r.casa.map(comoComando).join(', ')}],`,
+      `    not_match = [${r.naoCasa.map(comoComando).join(', ')}],`,
+      ')'
+    ].join('\n')
+  )
+  return ['# Comandos de shell perigosos (POSIX): pedem aprovação. No Windows nada disto casa.', ...regras].join('\n')
+}
+
 /** O arquivo `orkester.rules`. A barra invertida do Windows é dobrada (é texto Starlark entre aspas). */
 export function regrasDoCodex(gitExe: string | null): string {
   const blocos = [
@@ -69,6 +106,7 @@ export function regrasDoCodex(gitExe: string | null): string {
       ].join('\n')
     )
   }
+  blocos.push(blocoPosix())
   return `${blocos.join('\n\n')}\n`
 }
 

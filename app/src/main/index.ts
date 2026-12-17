@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell, type Rectangle } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, screen, session, shell, type Rectangle } from 'electron'
 import { statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -35,8 +35,9 @@ import { acompanharJanela, configurarJanelas, gravarSessaoAgora, lembrarInicial,
 import { janelasParaAbrir } from '../shared/janelas'
 import { encerrarDoEspaco, encerrarTodos, registrarTerminais } from './terminais'
 import { rodarAutoteste, rodarMedicao } from './ferramentas-dev'
-import { contarAutoCom, iniciarBandeja } from './bandeja'
+import { contarAutoCom, iniciarBandeja, oQueParaAoFechar } from './bandeja'
 import type { Bandeja } from './regrasDaBandeja'
+import { sistema } from './so/index'
 
 /**
  * Endurecimento do executável (fuses, em `package.json` → `build.electronFuses`), decidido em 06/11/2026:
@@ -163,8 +164,13 @@ function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectan
     minWidth: 640,
     minHeight: 420,
     title: previa ? `${tituloDaPrevia} · Orkester` : 'Orkester',
-    // instalado, o ícone vem do próprio .exe
-    icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
+    // Windows e Mac instalados: o ícone vem do próprio .exe / .app. Linux instalado: não há .exe, então a janela
+    // leva o png que o empacotador copia para resources/icon.png (extraResources).
+    icon: app.isPackaged
+      ? sistema.nome === 'linux'
+        ? join(process.resourcesPath, 'icon.png')
+        : undefined
+      : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#1E1E1E',
     autoHideMenuBar: true,
     show: false,
@@ -235,6 +241,13 @@ function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectan
   // Fechar: a janela salva o que estiver pendente e só então fecha; se não conseguir salvar, pergunta.
   let podeFechar = autoteste
   let fechando = false
+  // Saída vinda do sistema (logout/desligar): o aviso de fluxos/Auto do Linux não pode segurar o desligamento
+  let saidaDoSistema = false
+  const marcarSaidaDoSistema = (): void => {
+    saidaDoSistema = true
+  }
+  janela.on('session-end' as never, marcarSaidaDoSistema)
+  if (sistema.nome === 'linux') powerMonitor.once('shutdown', marcarSaidaDoSistema)
   async function tentarFechar(): Promise<void> {
     // falha de salvar ou rascunho de fluxo: o texto e os botões vêm de fecharJanela.ts
     const pergunta = perguntaAoFechar(await pedirFechamento(janela))
@@ -251,6 +264,23 @@ function criarJanela(espacoInicial: string | null = null, caixa?: Partial<Rectan
       const acao = pergunta.botoes[response]?.acao ?? 'ficar'
       if (acao === 'tentar') return tentarFechar()
       if (acao === 'ficar') return
+    }
+    // Linux (1.9.21): a bandeja não segura o app; avisa antes de sair o que vai parar
+    if (!autoteste && !medindo && !saidaDoSistema && janelasDoApp.size === 1 && janelasDoApp.has(janela)) {
+      const para = oQueParaAoFechar()
+      if (para && para.ligados + para.auto > 0) {
+        const partes = [para.ligados > 0 ? 'fluxos ligados' : '', para.auto > 0 ? 'tarefas no Auto' : ''].filter(Boolean).join(' e ')
+        const { response } = await dialog.showMessageBox(janela, {
+          type: 'warning',
+          title: 'Orkester',
+          message: `Há ${partes}; ao fechar, eles param.`,
+          detail: 'Neste sistema o Orkester não fica na bandeja. Feche só se puder parar tudo.',
+          buttons: ['Fechar e parar', 'Voltar'],
+          defaultId: 1,
+          cancelId: 1
+        })
+        if (response !== 0) return
+      }
     }
     podeFechar = true
     // a última janela: o ícone da bandeja nasce **antes** de ela sumir (incidente de 10/11: app vivo sem ícone)

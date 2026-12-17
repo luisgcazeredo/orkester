@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { inflateSync } from 'node:zlib'
 
 const app = join(import.meta.dirname, '..')
 // Onde o electron-builder deixa o pacote desempacotado, por sistema: Windows e Linux em `<so>-unpacked/resources`;
@@ -125,6 +126,63 @@ if (!achouPty) {
   process.exit(1)
 }
 console.log('conferir-pacote: o terminal nativo (node-pty) está no pacote.')
+
+// ---------- o ícone ----------
+// Sem placa e com o arquivo certo por sistema: o .exe do Windows leva o ícone dentro (conferido pelo .ico que o
+// empacotador recebeu), o Mac leva Contents/Resources/<nome>.icns (CFBundleIconFile) e o Linux a janela lê
+// resources/icon.png (extraResources). Cada um tem de existir, ser do formato certo e ter fundo transparente nos cantos.
+const config = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).build
+const erroIcone = (msg) => {
+  console.error(`conferir-pacote: ícone — ${msg}`)
+  process.exit(1)
+}
+const pngDoCanto = (png) => {
+  // PNG RGBA 8 bits que o gerar-icones escreve: confere assinatura, cor RGBA e que o 1º pixel é transparente
+  if (png.length < 33 || png.subarray(1, 4).toString() !== 'PNG' || png[25] !== 6) return null
+  const dados = []
+  for (let o = 8; o < png.length; ) {
+    const len = png.readUInt32BE(o)
+    if (png.subarray(o + 4, o + 8).toString() === 'IDAT') dados.push(png.subarray(o + 8, o + 8 + len))
+    o += 12 + len
+  }
+  const cru = inflateSync(Buffer.concat(dados))
+  // 1ª linha, 1º pixel: filtro 0/1/2 dão o valor direto (nada antes dele)
+  return { lado: png.readUInt32BE(16), alfaDoCanto: cru[1 + 3] }
+}
+const conferirPng = (png, esperado, onde) => {
+  const p = pngDoCanto(png)
+  if (!p) erroIcone(`${onde} não é PNG RGBA.`)
+  if (esperado && p.lado !== esperado) erroIcone(`${onde} tem ${p.lado}px, esperado ${esperado}.`)
+  if (p.alfaDoCanto !== 0) erroIcone(`${onde} tem fundo opaco no canto (placa de volta?).`)
+}
+const iconesDoPlano = [config.win?.icon, config.nsis?.installerIcon, config.nsis?.uninstallerIcon, config.nsis?.installerHeaderIcon, config.mac?.icon, config.linux?.icon]
+for (const rel of iconesDoPlano) if (!rel || !existsSync(join(app, rel))) erroIcone(`o package.json aponta "${rel}", que não existe.`)
+if (process.platform === 'win32') {
+  const ico = readFileSync(join(app, config.win.icon))
+  if (ico.readUInt16LE(2) !== 1) erroIcone(`${config.win.icon} não é .ico.`)
+  const lados = []
+  for (let i = 0; i < ico.readUInt16LE(4); i++) {
+    const o = 6 + 16 * i
+    const lado = ico[o] || 256
+    lados.push(lado)
+    conferirPng(ico.subarray(ico.readUInt32LE(o + 12), ico.readUInt32LE(o + 12) + ico.readUInt32LE(o + 8)), lado, `${lado}px do .ico`)
+  }
+  for (const l of [16, 24, 32, 48, 64, 128, 256]) if (!lados.includes(l)) erroIcone(`o .ico não tem a medida ${l}.`)
+} else if (process.platform === 'darwin') {
+  const plist = readFileSync(join(recursos, '..', 'Info.plist'), 'utf8')
+  const nome = /<key>CFBundleIconFile<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)?.[1]
+  const caminho = nome && join(recursos, nome.endsWith('.icns') ? nome : `${nome}.icns`)
+  if (!caminho || !existsSync(caminho)) erroIcone('o app do Mac não tem o .icns que o Info.plist nomeia.')
+  const icns = readFileSync(caminho)
+  if (icns.subarray(0, 4).toString() !== 'icns' || icns.readUInt32BE(4) !== icns.length) erroIcone('o .icns do pacote está corrompido.')
+  const o = 8
+  conferirPng(icns.subarray(o + 8, o + icns.readUInt32BE(o + 4)), 16, 'primeiro bloco do .icns')
+} else {
+  const png = join(recursos, 'icon.png')
+  if (!existsSync(png)) erroIcone('falta resources/icon.png (extraResources) — a janela do Linux fica sem ícone.')
+  conferirPng(readFileSync(png), 512, 'resources/icon.png')
+}
+console.log('conferir-pacote: o ícone do pacote existe, é do formato do sistema e não tem placa.')
 
 // ---------- Mac: assinatura ----------
 // Sem Developer ID o app sai com assinatura ad-hoc (electronFuses.resetAdHocDarwinSignature, que re-assina ao virar as fuses). No Apple Silicon, sem ela

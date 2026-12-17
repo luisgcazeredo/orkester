@@ -57,7 +57,7 @@ Three ideas hold the rest together:
 
 **[Download the installer →](https://github.com/luisgcazeredo/orkester/releases/latest)**
 
-One file, `Orkester-Instalador-<version>.exe` (about 120 MB). Run it and the app installs for your user only — no admin
+**Windows 11 x64** (the stable one): One file, `Orkester-Instalador-<version>.exe` (about 120 MB). Run it and the app installs for your user only — no admin
 rights — and puts an **Orkester** shortcut on the desktop and in the Start menu. Requires **Windows 11
 x64**; nothing else needs to be installed.
 
@@ -147,8 +147,13 @@ docs/              the user manual, the `ork` and MCP references and the flows a
 
 ## Status
 
-In daily use on Windows. Windows 11 x64 only — nothing in the
-code assumes otherwise on purpose, but nothing was tested elsewhere either.
+In daily use on Windows 11 x64. **Linux and Mac are under test**: there is no installer for them yet, only test packages built by CI.
+
+### Install on Linux and Mac (test builds)
+
+- **Linux (x64)**: download the `.AppImage`, run `chmod +x Orkester-*.AppImage`, then open it. It needs `libfuse2` (on Ubuntu: `sudo apt install libfuse2`).
+- **Mac (universal `.dmg`, no signature)**: open the `.dmg` and drag Orkester to Applications. On the first opening, right-click the app and choose **Open**.
+- On Linux the app has no tray icon: closing the last window stops the running flows and Auto tasks, and Orkester warns you first.
 
 ## License
 

@@ -76,6 +76,32 @@ export function textoDoBalao(agentes = 0, auto = 0, ligados = 1): string {
 /** De quanto em quanto a bandeja reconta os ligados (o ícone e a saída sozinha não dependem de quem desligou). */
 export const PASSO_DA_BANDEJA = 3000
 
+/**
+ * (1.9.21, C1) Como o ícone da bandeja se comporta em cada sistema. Pura, para a prova escolher a plataforma.
+ * - Windows: 16 px em 100%, mais as escalas de 125% a 200%; o aviso é o balão do `Tray`.
+ * - Mac: barra de menus, imagem **template** (o sistema pinta de claro ou escuro) em 16 pt com a versão @2x; o `Tray`
+ *   não tem balão, então o aviso vai por notificação do sistema.
+ * - Linux (e o resto): 22 px com @2x; sem balão, notificação do sistema. Sem AppIndicator o ícone pode não aparecer
+ *   (GNOME sem extensão) e o `Tray` não avisa: por isso `segura: false`, a bandeja não segura o app (decisão do Luís, 17/12).
+ */
+export interface PerfilDaBandeja {
+  /** Lado em px da escala 1. */
+  lado: number
+  escalas: number[]
+  /** `setTemplateImage(true)`: só o Mac. */
+  template: boolean
+  /** Por onde sai o aviso: `balao` (só no Windows) ou `notificacao`. */
+  aviso: 'balao' | 'notificacao'
+  /** A bandeja segura o app com a última janela fechada? No Linux não: não dá para saber se o ícone aparece (GNOME sem AppIndicator), então sai como antes da 1.9.6. */
+  segura: boolean
+}
+
+export function perfilDaBandeja(plataforma: string): PerfilDaBandeja {
+  if (plataforma === 'win32') return { lado: 16, escalas: [1, 1.25, 1.5, 2], template: false, aviso: 'balao', segura: true }
+  if (plataforma === 'darwin') return { lado: 16, escalas: [1, 2], template: true, aviso: 'notificacao', segura: true }
+  return { lado: 22, escalas: [1, 2], template: false, aviso: 'notificacao', segura: false }
+}
+
 /** O ícone, do jeito que a bandeja precisa dele. `bandeja.ts` faz com o `Tray`; a prova, com um falso. */
 export interface IconeDaBandeja {
   mudarTexto(texto: string): void
@@ -99,6 +125,8 @@ export interface DependenciasDaBandeja {
    * `aoAbrir` e `aoSair` são os itens do menu (e o clique no ícone é Abrir).
    */
   criarIcone(texto: string, aoAbrir: () => void, aoSair: () => void): IconeDaBandeja | null
+  /** (1.9.21) false = esta plataforma não segura o app na bandeja (Linux): fechar a última janela sai. Padrão true. */
+  segura?: boolean
   /** Reabre as janelas da sessão. */
   abrir(): void
   /** O caminho de sempre da saída (o do `window-all-closed`, com o prazo duro de 5 s). */
@@ -215,7 +243,7 @@ export function criarBandeja(d: DependenciasDaBandeja): Bandeja {
 
   function decidir(o: { autoteste: boolean; medindo: boolean }): { decisao: DecisaoAoFechar; ligados: number } {
     const ligados = contar()
-    if (ligados === null) return { decisao: 'sair', ligados: 0 }
+    if (ligados === null || d.segura === false) return { decisao: 'sair', ligados: 0 }
     return { decisao: decidirAoFecharUltima({ ligados, auto: contarAuto(), ...o }), ligados }
   }
 

@@ -397,6 +397,15 @@ No cabeçalho do cartão, à direita, fica o seletor **Chat│Terminal** (a part
 O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia do `ork`](ork.pt-BR.md) e
 `trocar_motor` no [guia do MCP](mcp.pt-BR.md).
 
+### Bandeja e aprovação fora do Windows (1.9.21)
+
+- **Ícone sem placa**: o ícone do app (barra, atalho, instalador) é o símbolo sem a chapa branca, em todos os sistemas.
+- **Mac**: a bandeja usa um ícone de modelo: o sistema pinta conforme a barra de menus clara ou escura. Um aviso sai pela notificação do sistema.
+- **Linux**: não há ícone de bandeja, então o app não fica segurando sozinho. Ao fechar a última janela, se há fluxo ligado ou tarefa no Auto, Orkester avisa **"Há fluxos ligados / tarefas no Auto; ao fechar, eles param"** com **Fechar e parar** e **Voltar**.
+- **Aprovação de comandos perigosos no Codex (Linux e Mac)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` e `poweroff` pedem a sua aprovação. Isso vale para o Codex; o Claude não tem essa regra nesta versão.
+- **Ícone antigo depois de instalar no Windows**: é cache de ícones do Explorer. Desafixe e fixe o app de novo na barra, ou reinicie o Explorer (Gerenciador de Tarefas › **Windows Explorer** › **Reiniciar**).
+- **Testes**: rodam nos três sistemas no repositório privado (disparo manual).
+
 ## Sistemas operacionais (1.9.19)
 
 O Windows não muda nesta versão. Linux e Mac estão **em desenvolvimento**: o app roda só como build de desenvolvimento, sem pacote nem instalador fora do Windows, e não está pronto para uso. Quando o Mac chegar, será sem assinatura.

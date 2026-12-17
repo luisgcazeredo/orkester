@@ -1,7 +1,7 @@
 {
   "name": "orkester",
   "productName": "Orkester",
-  "version": "1.9.20",
+  "version": "1.9.21",
   "private": true,
   "description": "Quadro infinito para orquestrar agentes de código",
   "author": "Luís Azeredo",
@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "start": "node scripts/sem-run-as-node.mjs \"electron-vite preview\"",
     "typecheck": "tsc --noEmit",
+    "icones": "node scripts/gerar-icones.mjs",
     "provas": "node --test \"src/**/*.prova.mts\" \"scripts/*.prova.mts\"",
     "autoteste": "node scripts/sem-run-as-node.mjs \"electron-vite build && electron . --autoteste\"",
     "autoteste:curto": "node scripts/cenarios-da-mudanca.mjs --rodar",
@@ -76,6 +77,10 @@
       {
         "from": "recursos",
         "to": "recursos"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
       }
     ],
     "asarUnpack": [
@@ -94,11 +99,14 @@
           ]
         }
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "shortcutName": "Orkester",
       "uninstallDisplayName": "Orkester",
       "createDesktopShortcut": "always",
@@ -140,7 +148,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.icns",
       "category": "public.app-category.developer-tools",
       "identity": null,
       "hardenedRuntime": false,

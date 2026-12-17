@@ -7,11 +7,12 @@
  * sempre, com o prazo de 5 s). Quem conta os ligados é o motor dos Fluxos: `contarLigadosCom(() =>
  * motor.fluxosLigados())`. Até alguém contar, são 0 e o app sai como sempre saiu.
  */
-import { Menu, Tray, nativeImage, type NativeImage } from 'electron'
+import { Menu, Notification, Tray, nativeImage, type NativeImage } from 'electron'
 // a imagem vai junto do bundle (out/), então serve no app instalado e no de dev; o .png de build/ não é empacotado
-import caminhoDoIcone from '../../build/tray.png?asset&asarUnpack'
+import caminhoDoIcone from '../../build/tray-centrada.png?asset&asarUnpack'
 import { todasAsSessoes } from './terminais'
-import { criarBandeja, type Bandeja, type IconeDaBandeja } from './regrasDaBandeja'
+import { criarBandeja, perfilDaBandeja, type Bandeja, type IconeDaBandeja } from './regrasDaBandeja'
+import { sistema } from './so/index'
 
 let contarLigados: () => number = () => 0
 let contarAuto: () => number = () => 0
@@ -29,17 +30,22 @@ export function contarAutoCom(contar: () => number, prontas?: (desde: number) =>
   if (prontas) contarProntas = prontas
 }
 
-/** Imagem do ícone, no tamanho da bandeja. Vazia = sem ícone visível: a regra trata como "não deu" e sai. */
+/**
+ * Imagem do ícone, no tamanho da bandeja do sistema (`perfilDaBandeja`). Vazia = sem ícone visível: a regra trata
+ * como "não deu" e sai. No Mac vira imagem template (o sistema pinta conforme a barra de menus clara ou escura).
+ */
 function imagem(): NativeImage | null {
   const original = nativeImage.createFromPath(caminhoDoIcone)
   if (original.isEmpty()) return null
-  // 16 px em 100%; as outras escalas para não borrar com o Windows em 125% ou 150%
+  const perfil = perfilDaBandeja(sistema.plataforma)
   const img = nativeImage.createEmpty()
-  for (const escala of [1, 1.25, 1.5, 2]) {
-    const lado = Math.round(16 * escala)
+  for (const escala of perfil.escalas) {
+    const lado = Math.round(perfil.lado * escala)
     img.addRepresentation({ scaleFactor: escala, buffer: original.resize({ width: lado, height: lado, quality: 'best' }).toPNG() })
   }
-  return img.isEmpty() ? null : img
+  if (img.isEmpty()) return null
+  if (perfil.template) img.setTemplateImage(true)
+  return img
 }
 
 function criarIcone(texto: string, aoAbrir: () => void, aoSair: () => void): IconeDaBandeja | null {
@@ -57,7 +63,11 @@ function criarIcone(texto: string, aoAbrir: () => void, aoSair: () => void): Ico
   tray.on('click', aoAbrir)
   return {
     mudarTexto: (t) => tray.setToolTip(t),
-    balao: (titulo, conteudo) => tray.displayBalloon({ title: titulo, content: conteudo, iconType: 'info' }),
+    balao: (titulo, conteudo) => {
+      // `displayBalloon` só existe no Windows; no Mac e no Linux o aviso é uma notificação do sistema (se houver)
+      if (perfilDaBandeja(sistema.plataforma).aviso === 'balao') tray.displayBalloon({ title: titulo, content: conteudo, iconType: 'info' })
+      else if (Notification.isSupported()) new Notification({ title: titulo, body: conteudo }).show()
+    },
     destruir: () => {
       if (!tray.isDestroyed()) tray.destroy()
     }
@@ -72,6 +82,7 @@ export function iniciarBandeja(pontas: { abrir: () => void; sair: () => void }):
     // os agentes vivos (claude/codex): é o que "segue aberto" com a janela fechada
     agentes: () => todasAsSessoes().filter((s) => !s.fim && s.espec.agente !== 'shell').length,
     criarIcone,
+    segura: perfilDaBandeja(sistema.plataforma).segura,
     abrir: pontas.abrir,
     sair: pontas.sair,
     repetir: (fn, ms) => {
@@ -82,6 +93,18 @@ export function iniciarBandeja(pontas: { abrir: () => void; sair: () => void }):
     }
   })
   return bandeja
+}
+
+/** (1.9.21) O que ficaria parado ao fechar a última janela onde a bandeja não segura o app (Linux): fluxos ligados e tarefas no Auto. */
+export function oQueParaAoFechar(): { ligados: number; auto: number } | null {
+  if (perfilDaBandeja(sistema.plataforma).segura) return null
+  try {
+    const l = contarLigados()
+    const a = contarAuto()
+    return { ligados: l > 0 ? l : 0, auto: a > 0 ? a : 0 }
+  } catch {
+    return null
+  }
 }
 
 /**

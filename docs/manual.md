@@ -412,6 +412,15 @@ In the card header, on the right, is the **Chat│Terminal** switch (the active 
 `ork` and MCP switch the engine under the same rules: see `ork motor` in the [`ork` guide](ork.md) and `trocar_motor`
 in the [MCP guide](mcp.md).
 
+### Tray and approval outside Windows (1.9.21)
+
+- **Icon without a plate**: the app icon (taskbar, shortcut, installer) is the symbol without the white plate, on every system.
+- **Mac**: the tray uses a template icon: the system tints it for a light or dark menu bar. A notice comes through the system notifications.
+- **Linux**: there is no tray icon, so the app does not keep itself running in the background. When you close the last window and a flow is on or an Auto task is running, Orkester warns **"Há fluxos ligados / tarefas no Auto; ao fechar, eles param"** (Flows are on / Auto tasks are running; when you close, they stop) with **Fechar e parar** (Close and stop) and **Voltar** (Back).
+- **Approval of dangerous commands in Codex (Linux and Mac)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` and `poweroff` ask for your approval. This applies to Codex; Claude has no such rule in this version.
+- **Old icon after installing on Windows**: it is the Explorer's icon cache. Unpin and pin the app again on the taskbar, or restart the Explorer (Task Manager › **Windows Explorer** › **Restart**).
+- **Tests**: they run on the three systems in the private repository (manual dispatch).
+
 ## Operating systems (1.9.19)
 
 Windows does not change in this version. Linux and Mac are **under development**: the app runs only as a development build, with no package or installer outside Windows, and it is not ready for use. When Mac arrives, it will be unsigned.
