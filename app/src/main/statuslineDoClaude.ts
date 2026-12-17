@@ -12,6 +12,8 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { mesclarSettings, type StatusLineDoClaude } from '../shared/statusline.ts'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo.
 import { ARQUIVO_DA_STATUSLINE } from '../shared/usoDaConta.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo.
+import { sistema } from './so/index.ts'
 
 export interface DepsDaStatusline {
   /** `<dados do Orkester>/uso`: onde moram o arquivo de uso e os settings gerados. */
@@ -97,7 +99,7 @@ export const linhaDeTerminalComStatusline = (agente: string, linha: string, d: D
 export const settingsGlobalDoClaude = (): string => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json')
 
 /** O executável está em alguma pasta do PATH? (`PATHEXT` no Windows; nada de caminho fixo.) */
-export function achaNoPath(nome: string, path: string = process.env.PATH ?? process.env.Path ?? '', pathext: string = process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD') : ''): boolean {
+export function achaNoPath(nome: string, path: string = process.env.PATH ?? process.env.Path ?? '', pathext: string = sistema.nome === 'windows' ? (process.env.PATHEXT ?? '.EXE;.CMD') : ''): boolean {
   const exts = ['', ...pathext.split(';').filter(Boolean)]
   for (const pasta of path.split(delimiter).filter(Boolean)) for (const e of exts) if (existsSync(join(pasta.replace(/^"|"$/g, ''), nome + e))) return true
   return false

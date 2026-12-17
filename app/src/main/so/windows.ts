@@ -1,9 +1,12 @@
 // Windows (1.9.19, A0): tudo o que era `process.platform === 'win32'` no app, movido sem mudar o comportamento.
 import { execFile, execFileSync, spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, win32 } from 'node:path'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { atalhosCmdESh, existePid, matarPorPid } from './comum.ts'
-import type { Processo, SistemaOperacional } from './tipos.ts'
+import { acharArquivoNoPath, atalhosCmdESh, existePid, matarPorPid } from './comum.ts'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { criarBarraDeTarefas } from './barraWindows.ts'
+import type { BarraDeTarefas, PastasDoUsuario, Processo, SistemaOperacional } from './tipos.ts'
 
 const sistemaRaiz = (): string => process.env.SystemRoot || process.env.windir || 'C:\\Windows'
 const TASKKILL = (): string => join(sistemaRaiz(), 'System32', 'taskkill.exe')
@@ -49,10 +52,53 @@ export function soFalhaDeQuemSumiu(saidaDeErro: string, existe: (pid: number) =>
   return linhas.length > 0 && linhas.every((ns) => ns.includes(proprio) && ns.every((p) => p === proprio || (p > 0 && !existe(p))))
 }
 
+/** Onde o Windows guarda os dados do usuário (`%LOCALAPPDATA%` e `%APPDATA%`, ou o lugar padrão sob a pasta pessoal). */
+export function pastasWindows(env: NodeJS.ProcessEnv = process.env, casa: string = homedir()): PastasDoUsuario {
+  return { casa, dadosLocais: env.LOCALAPPDATA || win32.join(casa, 'AppData', 'Local'), configuracao: env.APPDATA || win32.join(casa, 'AppData', 'Roaming') }
+}
+
+/** Chrome e Edge instalados do jeito de sempre (o Chrome primeiro; sem a variável, o caminho padrão do Windows). */
+export function navegadoresWindows(env: NodeJS.ProcessEnv = process.env, casa: string = homedir()): string[] {
+  const pf = env.ProgramFiles ?? 'C:\\Program Files'
+  const pf86 = env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
+  const local = pastasWindows(env, casa).dadosLocais
+  return [
+    win32.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    win32.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    win32.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    win32.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    win32.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+  ]
+}
+
+/** O script que fecha, pelo perfil, o Chrome/Edge que ficou de pé (o caminho do perfil vai pela variável ORK_PERFIL). */
+const COMANDO_FECHAR_PERFIL = [
+  `Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'"`,
+  `Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:ORK_PERFIL) }`,
+  `ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+].join(' | ')
+
+let barra: BarraDeTarefas | null = null
+
 export const windows: SistemaOperacional = {
   nome: 'windows',
   plataforma: 'win32',
   caixaInsensivel: true,
+  acharNoPath: (nome, env = process.env) => acharArquivoNoPath(nome, env, env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD'),
+  pastasDoUsuario: pastasWindows,
+  navegadores: navegadoresWindows,
+  nomesIguais: (a, b) => a.toLowerCase() === b.toLowerCase(),
+  comandoLimparTela: () => 'Clear-Host',
+  fecharNavegadorDoPerfil: (perfil) =>
+    new Promise((resolver) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', COMANDO_FECHAR_PERFIL],
+        { windowsHide: true, timeout: 15000, env: { ...process.env, ORK_PERFIL: `--user-data-dir=${perfil}` } },
+        () => resolver()
+      )
+    }),
+  barraDeTarefas: () => (barra ??= criarBarraDeTarefas()),
   shellPadrao: () => ({ arquivo: 'powershell.exe', argumentos: ['-NoLogo'], rotulo: 'Terminal' }),
   ptyOpcoes: () => ({ useConpty: true }),
   listarProcessos: (prazoMs) =>

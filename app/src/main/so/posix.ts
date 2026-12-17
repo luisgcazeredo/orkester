@@ -3,11 +3,12 @@
 // no grupo; quem se desligou dele (setsid/daemon) a gente acha pela lista de processos (pai → filhos).
 import { execFile, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { posix } from 'node:path'
 const { isAbsolute, join } = posix
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { existePid, lerListaPs } from './comum.ts'
-import type { Processo, SistemaOperacional } from './tipos.ts'
+import { acharArquivoNoPath, existePid, lerListaPs } from './comum.ts'
+import type { PastasDoUsuario, Processo, SistemaOperacional } from './tipos.ts'
 
 const PROG = 'ps'
 const ARGS = ['-A', '-o', 'pid=,ppid=,lstart=']
@@ -208,6 +209,37 @@ export interface OpcoesPosix {
   pastaDoSocket(): string
   /** Máximo do caminho do socket: 107 no Linux, 103 no Mac (o sistema reserva o NUL). */
   limiteDoSocket: number
+  /** Onde ficam os dados do usuário (Linux: XDG; Mac: Library/Application Support). */
+  pastasDoUsuario(env: NodeJS.ProcessEnv, casa: string): PastasDoUsuario
+  /** Chrome/Edge/Chromium deste SO, do preferido ao último. */
+  navegadores(env: NodeJS.ProcessEnv, casa: string): string[]
+}
+
+/** Os pids de navegador (do app, ou de qualquer um) que têm este perfil na linha de comando (`ps -A -o pid=,args=`); nunca o `proprio`. */
+export function pidsDoPerfil(textoPs: string, perfil: string, proprio: number = process.pid): number[] {
+  const marca = `--user-data-dir=${perfil}`
+  const pids: number[] = []
+  for (const bruta of textoPs.split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s+(.*)$/.exec(bruta)
+    if (!m) continue
+    const pid = Number(m[1])
+    const args = m[2]
+    const i = args.indexOf(marca)
+    if (i < 0 || pid === proprio || !ehPidMatavel(pid)) continue
+    // a marca é um argumento inteiro: depois dela vem o fim ou um espaço (perfil "/x/nav" não pega "/x/nav2")
+    const antes = i === 0 || args[i - 1] === ' '
+    const resto = args.slice(i + marca.length)
+    if (antes && (resto === '' || resto[0] === ' ') && ehExecutavelDeNavegador(args.slice(0, i))) pids.push(pid)
+  }
+  return pids
+}
+
+const NOMES_DE_NAVEGADOR = /^(chrome|chromium|chromium-browser|google-chrome(-stable)?|msedge|microsoft-edge(-stable)?|brave(-browser)?|Google Chrome|Microsoft Edge|Brave Browser)$/
+
+/** O executável (tudo antes do primeiro argumento "--x"; no Mac o nome pode ter espaço) é de navegador: um `grep --user-data-dir=...` não conta. */
+function ehExecutavelDeNavegador(antesDaMarca: string): boolean {
+  const exe = antesDaMarca.split(' --')[0].trim()
+  return NOMES_DE_NAVEGADOR.test(exe.slice(exe.lastIndexOf('/') + 1))
 }
 
 /** O shell do usuário (`$SHELL`) se existir; senão o que todo Unix tem. */
@@ -230,6 +262,20 @@ export function criarPosix(o: OpcoesPosix): SistemaOperacional {
     nome: o.nome,
     plataforma: o.plataforma,
     caixaInsensivel: o.nome === 'mac',
+    acharNoPath: (nome, env = process.env) => acharArquivoNoPath(nome, env, undefined),
+    pastasDoUsuario: (env = process.env, casa = homedir()) => o.pastasDoUsuario(env, casa),
+    navegadores: (env = process.env, casa = homedir()) => o.navegadores(env, casa),
+    // fora do Windows maiúscula e minúscula contam (o Claude grava a chave do projeto exata)
+    nomesIguais: (a, b) => a === b,
+    comandoLimparTela: () => 'clear',
+    fecharNavegadorDoPerfil: (perfil) =>
+      new Promise((resolver) => {
+        execFile(PROG, ['-A', '-ww', '-o', 'pid=,args='], { timeout: 15000, maxBuffer: 16 * 1024 * 1024, env: AMBIENTE_PS() }, (erro, saida) => {
+          if (!erro) for (const pid of pidsDoPerfil(String(saida), perfil)) matar(pid)
+          resolver()
+        })
+      }),
+    barraDeTarefas: () => null,
     shellPadrao: () => ({ arquivo: escolherShell(), argumentos: [...o.argumentosDoShell], rotulo: 'Terminal' }),
     ptyOpcoes: () => ({}),
     listarProcessos: listar,

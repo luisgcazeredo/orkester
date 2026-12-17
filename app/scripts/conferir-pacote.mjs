@@ -1,4 +1,4 @@
-// Confere o pacote recém-gerado em release/win-unpacked antes de ele virar instalador.
+// Confere o pacote recém-gerado (release/win-unpacked, linux-unpacked ou mac-universal/Orkester.app) antes de ele virar instalador.
 //
 // Existe por causa de um defeito que escapou para a 1.0.0: o `ork` dos agentes é um arquivo fora do .asar
 // (os agentes rodam o Node do Electron, que não lê de dentro do pacote), mas o bundler separa o que o
@@ -13,7 +13,22 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const app = join(import.meta.dirname, '..')
-const pacote = join(app, 'release', 'win-unpacked', 'resources', 'app.asar.unpacked')
+// Onde o electron-builder deixa o pacote desempacotado, por sistema: Windows e Linux em `<so>-unpacked/resources`;
+// Mac universal em `mac-universal/Orkester.app/Contents/Resources` (de uma arquitetura só: `mac/`, `mac-arm64/`).
+const release = join(app, 'release')
+const porSistema = {
+  win32: [join(release, 'win-unpacked', 'resources')],
+  linux: [join(release, 'linux-unpacked', 'resources')],
+  darwin: ['mac-universal', 'mac', 'mac-arm64'].map((d) => join(release, d, 'Orkester.app', 'Contents', 'Resources'))
+}
+// ORK_PACOTE (opcional) aponta direto para a pasta `resources` — para conferir um pacote de outro lugar
+const candidatas = process.env.ORK_PACOTE ? [process.env.ORK_PACOTE] : (porSistema[process.platform] ?? [])
+const recursos = candidatas.find((c) => existsSync(join(c, 'app.asar.unpacked'))) ?? candidatas[0]
+if (!recursos) {
+  console.error(`conferir-pacote: sistema sem pacote conhecido (${process.platform}).`)
+  process.exit(1)
+}
+const pacote = join(recursos, 'app.asar.unpacked')
 const cli = join(pacote, 'out', 'main', 'cli.js')
 
 if (!existsSync(cli)) {
@@ -92,3 +107,35 @@ if (respostaMcp.result.serverInfo.version !== version) {
   process.exit(1)
 }
 console.log(`conferir-pacote: o servidor MCP do pacote carrega e responde ao aperto de mão (versão ${version}).`)
+
+// ---------- o terminal nativo (node-pty) ----------
+// Sem o .node do sistema dentro do pacote o app sobe e todo terminal falha. No Windows e no Mac ele vem em
+// prebuilds/<so>-<arq>; no Linux é compilado na instalação (build/Release). O Mac universal leva as duas arquiteturas.
+const pty = join(pacote, 'node_modules', 'node-pty')
+const tem = (...partes) => existsSync(join(pty, ...partes))
+const achouPty =
+  process.platform === 'win32'
+    ? tem('prebuilds', 'win32-x64', 'pty.node') || tem('build', 'Release', 'pty.node')
+    : process.platform === 'darwin'
+      ? tem('prebuilds', 'darwin-x64', 'pty.node') && tem('prebuilds', 'darwin-arm64', 'pty.node')
+      : tem('build', 'Release', 'pty.node') || tem('prebuilds', `linux-${process.arch}`, 'pty.node')
+if (!achouPty) {
+  console.error(`conferir-pacote: o terminal nativo (node-pty) não está no pacote, em ${pty}.`)
+  console.error('Conserto: confira "**/node_modules/node-pty/**" em build.asarUnpack e se o npm ci compilou o node-pty neste sistema.')
+  process.exit(1)
+}
+console.log('conferir-pacote: o terminal nativo (node-pty) está no pacote.')
+
+// ---------- Mac: assinatura ----------
+// Sem Developer ID o app sai com assinatura ad-hoc (electronFuses.resetAdHocDarwinSignature, que re-assina ao virar as fuses). No Apple Silicon, sem ela
+// o app não abre; aqui só se exige que a assinatura ad-hoc seja válida.
+if (process.platform === 'darwin') {
+  const bundle = join(recursos, '..', '..')
+  const c = spawnSync('codesign', ['--verify', '--deep', '--strict', bundle], { encoding: 'utf8' })
+  if (c.status !== 0) {
+    console.error('conferir-pacote: o app do Mac não tem assinatura (nem ad-hoc) válida.')
+    console.error(`${c.stdout ?? ''}${c.stderr ?? ''}`.trim())
+    process.exit(1)
+  }
+  console.log('conferir-pacote: assinatura do Mac válida.')
+}

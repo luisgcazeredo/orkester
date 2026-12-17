@@ -152,8 +152,8 @@ does not let the context be read (Codex does not expose it).
 **Explorer on the right** ("Arquivos"): the space's (or the floor's) folder always stays pinned; **Abrir uma pasta
 aqui** adds others, each with **Atualizar** and **Tirar do explorador** (the folder on disk is not touched). Right
 click on a file: **Ver o código no quadro**, **Abrir no programa do sistema**, **Pôr o arquivo no quadro**,
-**Anexar ao prompt de** ‹terminal›, **Mostrar no Explorer**. On a folder: **Pôr a árvore no quadro**, **Anexar ao
-prompt de**, **Mostrar no Explorer**.
+**Anexar ao prompt de** ‹terminal›, **Mostrar na pasta**. On a folder: **Pôr a árvore no quadro**, **Anexar ao
+prompt de**, **Mostrar na pasta**.
 
 ### Selection bar
 
@@ -256,7 +256,7 @@ The menus for agent, band, code, floor and space are in the section for each one
 |---|---|---|
 | **Post-it** | **N** and click on empty space; background menu; paste long text | Simple Markdown: `#` headings, `- ` lists, `- [ ]` tasks with a clickable box. Double click edits; Esc or a click outside leaves. Each sticky note is a `.md` file in `~/.orkester/espacos/<id>/notas/`, readable outside the app |
 | **Texto** | **T** and click on empty space; paste short text | Loose text that grows with its content. Menu: **Tamanho** (Pequeno, Médio, Grande, Enorme), **Letra monoespaçada**; the colour is the letter colour. Empty on leaving = deleted |
-| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" in the explorer | Icon by extension and the name. Double click opens it in the system program. Menu: **Abrir**, **Mostrar no Explorer** |
+| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" in the explorer | Icon by extension and the name. Double click opens it in the system program. Menu: **Abrir**, **Mostrar na pasta** |
 | **Imagem** | paste a screenshot (Ctrl+V) | Up to 640×480 when it comes in. Stored in `~/.orkester/espacos/<id>/imagens/` |
 | **Árvore de pasta** | **Árvore de arquivos de uma pasta**; background menu; explorer | The folder's tree, with **Atualizar**. Click opens folders; double click opens the file in the system program |
 | **Portal** | **Portal: navegador no quadro**; background menu; palette | A browser inside the card (see below) |
@@ -420,6 +420,8 @@ Windows does not change in this version. Linux and Mac are **under development**
 - **Terminal on Mac**: the shell opens as a login shell, so the Homebrew PATH comes from the profile.
 - **Tests**: the real-process tests run on GitHub, on Windows, Linux and Mac. That workflow is temporary and goes away before 2.0.
 
+- **Browser** (outside Windows): Orkester no longer uses PowerShell to close the profile browser. Closing it only reaches the app's own profile; your everyday browser is not closed.
+- **Packages in test**: an AppImage for Linux x64 and a universal .dmg for Mac, built by CI, still under test and **with no official installer**. On Mac, without a developer signature: on the first opening, right-click the app and choose **Open**.
 ## Codex in chat (1.9.16)
 
 Codex has a chat too, like Claude. A Codex card **starts in chat** (one `codex app-server` process per card), and the

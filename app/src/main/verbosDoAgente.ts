@@ -15,6 +15,7 @@ import type { Tarefa } from '../shared/kanban'
 import * as kanbanAuto from './kanbanAuto'
 import { BYTES_DO_COMENTARIO_DE_ENTREGA, ERRO_AGENTE_NO_AUTO, PERMISSOES_DO_AUTO, AGENTES_DO_AUTO, nomeDoArquivoDeEntrega } from '../shared/kanbanAuto'
 import { ESFORCOS } from '../shared/modelos'
+import { sistema } from './so/index'
 import { entregarNoAuto, filaSegura, recusaDeTecla, rodarKanbanAuto, type DepsDoAuto } from './kanbanAutoVerbos'
 import { responderAPagina } from './paginas'
 import { servicoDeFluxos } from './fluxos'
@@ -591,7 +592,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     }
     registrar(eu, alvo, 'limpar')
     const comandoLimpar =
-      alvo.espec.agente === 'claude' ? '/clear' : alvo.espec.agente === 'codex' ? '/new' : process.platform === 'win32' ? 'Clear-Host' : 'clear'
+      alvo.espec.agente === 'claude' ? '/clear' : alvo.espec.agente === 'codex' ? '/new' : sistema.comandoLimparTela()
     escreverNoProcesso(alvo, comandoLimpar)
     await esperar(400)
     escreverNoProcesso(alvo, '\r')

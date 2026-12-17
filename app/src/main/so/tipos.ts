@@ -9,6 +9,27 @@ export interface Processo {
   nasceu: number
 }
 
+/** As pastas de dados do usuário de cada SO (caminhos absolutos, sem criar nada). */
+export interface PastasDoUsuario {
+  casa: string
+  /** Dados locais do app (Windows `%LOCALAPPDATA%`; Linux `XDG_DATA_HOME`; Mac `~/Library/Application Support`). */
+  dadosLocais: string
+  /** Configuração do usuário (Windows `%APPDATA%`; Linux `XDG_CONFIG_HOME`; Mac `~/Library/Application Support`). */
+  configuracao: string
+}
+
+/** A barra de tarefas do Windows: o ajudante que esconde da barra as janelas fora da tela do Chrome do app. */
+export interface BarraDeTarefas {
+  /** Marca as janelas fora da tela do processo como "janela de ferramenta" (sem resposta). */
+  ajustar(pid: number): void
+  /** Janelas do processo que ainda aparecem na barra (-1 = o ajudante não respondeu). */
+  contar(pid: number): Promise<number>
+  /** Todas as janelas do Chrome do processo (-1 = o ajudante não respondeu). */
+  total(pid: number): Promise<number>
+  /** Fecha o ajudante. */
+  encerrar(): void
+}
+
 export interface SistemaOperacional {
   nome: 'windows' | 'linux' | 'mac'
   /** O mesmo SO no vocabulário do Node (`win32`, `linux`, `darwin`), para quem já recebe a plataforma por parâmetro. */
@@ -39,4 +60,18 @@ export interface SistemaOperacional {
   atalhosDoOrk(pasta: string, node: string | null): Array<{ arquivo: string; conteudo: string; executavel: boolean }>
   /** Nomes de arquivo não distinguem maiúscula de minúscula. */
   caixaInsensivel: boolean
+  /** O programa (`claude`, `codex`) no PATH de `env` (só olha o disco: arquivo, não pasta); caminho ou `null`. Windows usa o PATHEXT. */
+  acharNoPath(nome: string, env?: NodeJS.ProcessEnv): string | null
+  /** Onde ficam os dados do usuário neste SO (`env` e `casa` só mudam nas provas). */
+  pastasDoUsuario(env?: NodeJS.ProcessEnv, casa?: string): PastasDoUsuario
+  /** Caminhos candidatos do Chrome/Edge/Chromium, do preferido ao último (quem chama vê qual existe). */
+  navegadores(env?: NodeJS.ProcessEnv, casa?: string): string[]
+  /** Dois caminhos são o mesmo neste SO (Windows ignora maiúscula e minúscula; `a` e `b` já normalizados por quem chama). */
+  nomesIguais(a: string, b: string): boolean
+  /** O que se digita num shell para limpar a tela (`Clear-Host` / `clear`). */
+  comandoLimparTela(): string
+  /** Fecha todo navegador que está de pé com este perfil (`--user-data-dir`), por exemplo o que sobrou de uma queda do app. Nunca rejeita. */
+  fecharNavegadorDoPerfil(perfil: string): Promise<void>
+  /** A barra de tarefas do Windows; `null` fora dele (arrumar a barra não faz nada). */
+  barraDeTarefas(): BarraDeTarefas | null
 }

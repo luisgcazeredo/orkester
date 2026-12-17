@@ -1,10 +1,11 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { CANAIS_PORTAL, type AvisoPortal, type EntradaPortal, type EstadoPortal, type NavegacaoPortal } from '../shared/api'
 import { PASTA_DADOS } from './dados'
+import { sistema } from './so/index'
 
 // O Chrome do app: um Chrome de verdade, com perfil próprio em ~/.orkester/navegador (os logins ficam
 // lá, separados do Chrome de uso pessoal), aberto pelo app e com as janelas fora da tela. O app fala com ele
@@ -19,17 +20,7 @@ const ID_NO = /^[0-9a-f-]{36}$/
 const ehWeb = (url: unknown): url is string => typeof url === 'string' && /^https?:\/\//i.test(url) && url.length < 8192
 
 function acharChrome(): string | null {
-  const pf = process.env.ProgramFiles ?? 'C:\\Program Files'
-  const pf86 = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
-  const local = process.env.LOCALAPPDATA ?? ''
-  const candidatos = [
-    join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    join(local, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
-  ]
-  return candidatos.find((c) => existsSync(c)) ?? null
+  return sistema.navegadores().find((c) => existsSync(c)) ?? null
 }
 
 // ---------- conexão CDP com o navegador (por pipe: só o app fala com este Chrome) ----------
@@ -138,19 +129,7 @@ const esperar = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, 
  * só repassaria o pedido e sairia. Fecha esse que sobrou (o caminho do perfil vai por variável de ambiente).
  */
 function fecharSobra(): Promise<void> {
-  const comando = [
-    `Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'"`,
-    `Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:ORK_PERFIL) }`,
-    `ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
-  ].join(' | ')
-  return new Promise((resolver) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', comando],
-      { windowsHide: true, timeout: 15000, env: { ...process.env, ORK_PERFIL: `--user-data-dir=${PERFIL}` } },
-      () => resolver()
-    )
-  })
+  return sistema.fecharNavegadorDoPerfil(PERFIL)
 }
 
 function lancar(exe: string): { filho: ChildProcess; escrita: Writable; leitura: Readable } {
@@ -224,97 +203,7 @@ function garantir(): Promise<Conexao> {
 // ---------- barra de tarefas ----------
 
 // As janelas do Chrome do app ficam fora da tela, mas o Windows mostraria um botão de cada uma na barra de
-// tarefas. Um ajudante (PowerShell que fica aberto, sem janela) marca as janelas fora da tela como "janela de
-// ferramenta", que não aparece na barra nem no Alt+Tab; a que estiver na tela (login) volta ao normal.
-
-const SCRIPT_BARRA = `
-$ErrorActionPreference = 'SilentlyContinue'
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class BarraMP {
-  delegate bool Cada(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(Cada f, IntPtr l);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Ret r);
-  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
-  [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr Ler(IntPtr h, int i);
-  [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr Gravar(IntPtr h, int i, IntPtr v);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-  public struct Ret { public int Esq, Topo, Dir, Base; }
-  const long FERRAMENTA = 0x80, APLICATIVO = 0x40000;
-  static int Passar(uint alvo, bool mudar, bool todas) {
-    int n = 0;
-    EnumWindows((h, l) => {
-      uint pid;
-      GetWindowThreadProcessId(h, out pid);
-      if (pid != alvo || !IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
-      var c = new StringBuilder(64);
-      GetClassName(h, c, 64);
-      if (c.ToString() != "Chrome_WidgetWin_1") return true;
-      Ret r;
-      GetWindowRect(h, out r);
-      bool fora = r.Esq < -10000;
-      if (todas) { n++; return true; }
-      long ex = Ler(h, -20).ToInt64();
-      long novo = fora ? ((ex | FERRAMENTA) & ~APLICATIVO) : (ex & ~FERRAMENTA);
-      if (novo == ex) return true;
-      n++;
-      if (mudar) {
-        ShowWindow(h, 0);
-        Gravar(h, -20, new IntPtr(novo));
-        ShowWindow(h, 4);
-      }
-      return true;
-    }, IntPtr.Zero);
-    return n;
-  }
-  public static int Ajustar(uint alvo) { return Passar(alvo, true, false); }
-  public static int Contar(uint alvo) { return Passar(alvo, false, false); }
-  public static int Total(uint alvo) { return Passar(alvo, false, true); }
-}
-'@
-while ($null -ne ($linha = [Console]::In.ReadLine())) {
-  $p = $linha.Split(' ')
-  if ($p[0] -eq 'a') { [void][BarraMP]::Ajustar([uint32]$p[1]) }
-  elseif ($p[0] -eq 'c') { [Console]::Out.WriteLine([BarraMP]::Contar([uint32]$p[1])); [Console]::Out.Flush() }
-  elseif ($p[0] -eq 't') { [Console]::Out.WriteLine([BarraMP]::Total([uint32]$p[1])); [Console]::Out.Flush() }
-}
-`
-
-let ajudante: ChildProcess | null = null
-let respostas: Array<(linha: string) => void> = []
-
-function ajudanteBarra(): ChildProcess | null {
-  if (process.platform !== 'win32') return null
-  if (ajudante && ajudante.exitCode === null && !ajudante.killed) return ajudante
-  const filho = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(SCRIPT_BARRA, 'utf16le').toString('base64')],
-    { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }
-  )
-  let resto = ''
-  filho.stdout!.on('data', (d: Buffer) => {
-    resto += d.toString('utf8')
-    let fim: number
-    while ((fim = resto.indexOf('\n')) >= 0) {
-      const linha = resto.slice(0, fim).trim()
-      resto = resto.slice(fim + 1)
-      respostas.shift()?.(linha)
-    }
-  })
-  filho.on('exit', () => {
-    if (ajudante === filho) ajudante = null
-    respostas.forEach((r) => r('-1'))
-    respostas = []
-  })
-  filho.stdin!.on('error', () => undefined)
-  ajudante = filho
-  return filho
-}
+// tarefas. O ajudante que as esconde mora na camada `so` (só o Windows tem; nos outros sistemas não há barra a arrumar).
 
 let esperaBarra: ReturnType<typeof setTimeout> | undefined
 let segundaPassada: ReturnType<typeof setTimeout> | undefined
@@ -325,25 +214,22 @@ function arrumarBarra(): void {
   clearTimeout(segundaPassada)
   const passar = (): void => {
     const pid = processo?.pid
-    if (pid) ajudanteBarra()?.stdin!.write(`a ${pid}\n`)
+    if (pid) sistema.barraDeTarefas()?.ajustar(pid)
   }
   esperaBarra = setTimeout(passar, 200)
   segundaPassada = setTimeout(passar, 1500)
 }
 
-function perguntarAjudante(comando: 'c' | 't'): Promise<number> {
+function perguntarAjudante(comando: 'contar' | 'total'): Promise<number> {
   const pid = processo?.pid
-  const h = ajudanteBarra()
-  if (!pid || !h) return Promise.resolve(-1)
-  return new Promise((resolver) => {
-    respostas.push((linha) => resolver(Number(linha)))
-    h.stdin!.write(`${comando} ${pid}\n`)
-  })
+  const barra = sistema.barraDeTarefas()
+  if (!pid || !barra) return Promise.resolve(-1)
+  return barra[comando](pid)
 }
 
 /** Para o autoteste: janelas do Chrome do app que o ajudante enxerga, e quantas delas ainda estão na barra. */
 export async function janelasNaBarra(): Promise<{ total: number; naBarra: number }> {
-  return { total: await perguntarAjudante('t'), naBarra: await perguntarAjudante('c') }
+  return { total: await perguntarAjudante('total'), naBarra: await perguntarAjudante('contar') }
 }
 
 // ---------- abas (uma por cartão) ----------
@@ -592,7 +478,7 @@ export function soltarAbasDaJanela(dono: number): void {
  * de Tarefas, e sem conseguir instalar atualização, que é como o Luís topou com isso.
  */
 export async function encerrarNavegador(): Promise<void> {
-  ajudante?.kill()
+  sistema.barraDeTarefas()?.encerrar()
   if (!conexao || !processo) return
   try {
     const c = await Promise.race([conexao, esperar(1500).then(() => null)])

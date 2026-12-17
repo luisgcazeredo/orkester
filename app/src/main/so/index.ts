@@ -7,7 +7,7 @@ import { linux } from './linux.ts'
 import { mac } from './darwin.ts'
 import type { SistemaOperacional } from './tipos.ts'
 
-export type { Processo, SistemaOperacional } from './tipos.ts'
+export type { BarraDeTarefas, PastasDoUsuario, Processo, SistemaOperacional } from './tipos.ts'
 
 /** O sistema de uma plataforma do Node (as provas escolhem a que querem). Fora Windows e Mac, vale o Linux. */
 export function sistemaDe(plataforma: NodeJS.Platform): SistemaOperacional {

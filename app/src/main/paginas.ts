@@ -79,6 +79,7 @@ import { avisar, avisarTodas, espacoDaJanela } from './janelas'
 import { cordasDoEspaco, sessaoPorId, sessoesDoEspaco, telaDe, type Sessao } from './terminais'
 import { caixa, situacaoNaTela } from './espera'
 import { endurecerSessao } from './sandbox'
+import { sistema } from './so/index'
 
 const AUTOTESTE = process.argv.includes('--autoteste')
 const PASTA_PAGINAS = join(PASTA_DADOS, 'paginas')
@@ -273,7 +274,7 @@ function iconeDaArvore(m: ManifestoDePagina, arvore: Arvore): Resultado<IconeDeP
 const mesmaPasta = (a: string, b: string): boolean => {
   const x = resolve(a)
   const y = resolve(b)
-  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
+  return sistema.nomesIguais(x, y)
 }
 
 const pastaDaCopia = (id: string): string => join(PASTA_PAGINAS, id)

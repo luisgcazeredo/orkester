@@ -146,8 +146,8 @@ quando o cliente não deixa ler o contexto (o Codex não expõe).
 **Explorador da direita** ("Arquivos"): a pasta do espaço (ou do andar) fica sempre fixa; **Abrir uma pasta aqui**
 acrescenta outras, cada uma com **Atualizar** e **Tirar do explorador** (a pasta no disco não é tocada). Botão
 direito num arquivo: **Ver o código no quadro**, **Abrir no programa do sistema**, **Pôr o arquivo no quadro**,
-**Anexar ao prompt de** ‹terminal›, **Mostrar no Explorer**. Numa pasta: **Pôr a árvore no quadro**, **Anexar ao
-prompt de**, **Mostrar no Explorer**.
+**Anexar ao prompt de** ‹terminal›, **Mostrar na pasta**. Numa pasta: **Pôr a árvore no quadro**, **Anexar ao
+prompt de**, **Mostrar na pasta**.
 
 ### Barra de seleção
 
@@ -248,7 +248,7 @@ Os menus de agente, banda, código, andar e espaço estão nas seções de cada 
 |---|---|---|
 | **Post-it** | **N** e clique no vazio; menu do fundo; colar texto longo | Markdown simples: títulos `#`, listas `- `, tarefas `- [ ]` com caixa clicável. Clique duplo edita; Esc ou clique fora sai. Cada post-it é um arquivo `.md` em `~/.orkester/espacos/<id>/notas/`, legível fora do app |
 | **Texto** | **T** e clique no vazio; colar texto curto | Texto solto que cresce com o conteúdo. Menu: **Tamanho** (Pequeno, Médio, Grande, Enorme), **Letra monoespaçada**; a cor é a da letra. Vazio ao sair = apagado |
-| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" no explorador | Ícone pela extensão e o nome. Clique duplo abre no programa do sistema. Menu: **Abrir**, **Mostrar no Explorer** |
+| **Arquivo** | **Anexar arquivo**; "Pôr o arquivo no quadro" no explorador | Ícone pela extensão e o nome. Clique duplo abre no programa do sistema. Menu: **Abrir**, **Mostrar na pasta** |
 | **Imagem** | colar um print (Ctrl+V) | Até 640×480 ao entrar. Fica em `~/.orkester/espacos/<id>/imagens/` |
 | **Árvore de pasta** | **Árvore de arquivos de uma pasta**; menu do fundo; explorador | A árvore da pasta, com **Atualizar**. Clique abre pastas; clique duplo abre o arquivo no programa do sistema |
 | **Portal** | **Portal: navegador no quadro**; menu do fundo; paleta | Um navegador dentro do cartão (veja abaixo) |
@@ -405,6 +405,8 @@ O Windows não muda nesta versão. Linux e Mac estão **em desenvolvimento**: o 
 - **Terminal no Mac**: o shell abre como shell de login, para o PATH do Homebrew vir do perfil.
 - **Testes**: os testes de processo real rodam no GitHub, em Windows, Linux e Mac. Esse workflow é temporário e sai antes da 2.0.
 
+- **Navegador** (fora do Windows): o Orkester não usa mais PowerShell para fechar o navegador de perfil. Fechar o navegador só atinge o perfil do próprio app; o navegador do dia a dia não é fechado.
+- **Pacotes em teste**: AppImage para Linux x64 e .dmg universal para Mac, gerados por CI, ainda em teste e **sem instalador oficial**. No Mac, sem assinatura de desenvolvedor: na 1ª abertura, clique com o botão direito no app e escolha **Abrir**.
 ## Codex em chat (1.9.16)
 
 O Codex também tem chat, como o Claude. Um cartão de Codex **nasce em chat** (um processo `codex app-server` por cartão), e

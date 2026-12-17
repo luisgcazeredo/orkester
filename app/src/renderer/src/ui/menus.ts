@@ -330,7 +330,7 @@ function anexarEmAlgumTerminal(caminhos: string[]): ItemMenu {
 export function itensDoItemDoExplorador(item: EntradaPasta, x: number, y: number): ItemMenu[] {
   const comuns: ItemMenu[] = [
     anexarEmAlgumTerminal([item.caminho]),
-    { rotulo: 'Mostrar no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(item.caminho) }
+    { rotulo: 'Mostrar na pasta', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(item.caminho) }
   ]
   if (item.ehPasta) {
     return [
@@ -619,11 +619,11 @@ export function itensDoNo(no: No): ItemMenu[] {
     case 'arquivo':
       especificos.push(
         { rotulo: 'Abrir', icone: FileText, acao: () => void window.ork.dados.abrirArquivo(no.caminho) },
-        { rotulo: 'Mostrar no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(no.caminho) }
+        { rotulo: 'Mostrar na pasta', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(no.caminho) }
       )
       break
     case 'pasta':
-      especificos.push({ rotulo: 'Mostrar no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(no.caminho) })
+      especificos.push({ rotulo: 'Mostrar na pasta', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(no.caminho) })
       break
     case 'portal':
       especificos.push({ rotulo: 'Abrir no navegador do sistema', icone: ExternalLink, acao: () => window.open(no.url) })
@@ -672,7 +672,7 @@ export function itensDoNo(no: No): ItemMenu[] {
         ...(no.caminho
           ? [
               { rotulo: 'Abrir no programa do sistema', icone: FileText, acao: () => void window.ork.dados.abrirArquivo(no.caminho!) },
-              { rotulo: 'Mostrar no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(no.caminho!) }
+              { rotulo: 'Mostrar na pasta', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(no.caminho!) }
             ]
           : [])
       )
@@ -787,7 +787,7 @@ export function itensDoEspaco(r: ResumoEspaco): ItemMenu[] {
         if (nome) await renomearEspaco(r.id, nome)
       }
     },
-    { rotulo: 'Mostrar pasta no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(r.pasta) },
+    { rotulo: 'Mostrar a pasta do espaço', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(r.pasta) },
     { rotulo: 'Trocar a pasta…', icone: FolderInput, acao: () => void trocarPastaPeloMenu(r) },
     ...(fora
       ? []
@@ -856,7 +856,7 @@ export function itensDoAndar(andar: Andar): ItemMenu[] {
       ]
     },
     ...(andar.git
-      ? [{ rotulo: 'Mostrar pasta do andar no Explorer', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(andar.git!.pasta) }]
+      ? [{ rotulo: 'Mostrar a pasta do andar', icone: FolderOpen, acao: () => void window.ork.dados.mostrarNoExplorer(andar.git!.pasta) }]
       : []),
     separador,
     ...(andar.git ? [{ rotulo: 'Juntar ao principal…', icone: GitMerge, acao: () => void juntarAndar(andar.id) }] : []),

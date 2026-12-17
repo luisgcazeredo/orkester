@@ -1,5 +1,8 @@
 // O que Windows e os outros sistemas compartilham (1.9.19, A0): movido de `mcpFora/arvore.ts` e `instalarOrk.ts`, sem mudar.
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { acharNoPath } from '../../shared/acharPrograma.ts'
 import type { Processo } from './tipos.ts'
 
 /** O pid existe (pode ser outro processo com o mesmo pid). */
@@ -68,4 +71,16 @@ export function atalhosCmdESh(pasta: string, node: string | null): Array<{ arqui
       executavel: true
     }
   ]
+}
+
+/** O programa está em alguma pasta do PATH (arquivo de verdade, não pasta)? `pathext` só no Windows. Não roda nada. */
+export function acharArquivoNoPath(nome: string, env: NodeJS.ProcessEnv, pathext: string | undefined): string | null {
+  const ehArquivo = (c: string): boolean => {
+    try {
+      return existsSync(c) && statSync(c).isFile()
+    } catch {
+      return false
+    }
+  }
+  return acharNoPath(nome, env.PATH ?? env.Path ?? '', pathext, ehArquivo)
 }

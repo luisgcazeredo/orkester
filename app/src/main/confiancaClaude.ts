@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
+import { sistema } from './so/index.ts'
 
 // O "OK único" do Claude (1.9.11, decisão 1 do Luís): o Claude herda a confiança da pasta de cima (medido no E0), então
 // basta marcar UMA pasta, a RAIZ do repositório do espaço (1.9.11, §11: é por ela que o Claude pergunta), em `projects["<pasta>"].hasTrustDialogAccepted` do `~/.claude.json`.
@@ -19,12 +21,11 @@ export function chaveDaPasta(pasta: string): string {
   return t.length > 1 ? t.replace(/\/+$/, '') : t
 }
 
-// maiúscula e minúscula só valem como iguais onde o sistema de arquivos as trata assim (Windows; no Mac o padrão também, mas lá não medimos)
-const IGNORA_CAIXA = process.platform === 'win32'
+// maiúscula e minúscula só valem como iguais onde o sistema as trata assim (decide a camada `so`: Windows sim; Linux e Mac não, a chave do Claude é exata)
 const mesma = (a: string, b: string): boolean => {
   const x = chaveDaPasta(a)
   const y = chaveDaPasta(b)
-  return IGNORA_CAIXA ? x.toLowerCase() === y.toLowerCase() : x === y
+  return sistema.nomesIguais(x, y)
 }
 
 const eLinkSimbolico = (arquivo: string): boolean => {

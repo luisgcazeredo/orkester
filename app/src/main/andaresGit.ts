@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Andar, ResultadoGit } from '../shared/modelo'
 // Node executa as provas TypeScript diretamente e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { acharNoPath } from '../shared/acharPrograma.ts'
+import { sistema } from './so/index.ts'
 
 // O git dos andares, sem Electron (as provas rodam direto no Node). `andares.ts` registra os canais e chama isto.
 
@@ -97,14 +97,5 @@ export async function andarSemTrabalho(pasta: string): Promise<{ vazio: true } |
  * instalado", feita ANTES de criar o andar. Só olha o disco (arquivo, não pasta); não roda o programa.
  */
 export function programaNoPath(nome: string, env: NodeJS.ProcessEnv = process.env): string | null {
-  const path = env.PATH ?? env.Path ?? ''
-  const pathext = process.platform === 'win32' ? (env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : undefined
-  const ehArquivo = (c: string): boolean => {
-    try {
-      return existsSync(c) && statSync(c).isFile()
-    } catch {
-      return false
-    }
-  }
-  return acharNoPath(nome, path, pathext, ehArquivo)
+  return sistema.acharNoPath(nome, env)
 }
