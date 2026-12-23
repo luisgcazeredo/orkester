@@ -853,6 +853,8 @@ gather beside the agent or **Fechar o visor e parar de abrir**; **Mostrar as lin
 **Desfazer a árvore**. On the canvas, a dot with the tree's name sits between the agent and the viewers: clicking
 collapses or opens them all; dragging takes the whole tree. An agent creates trees with `ork arvore`.
 
+**Inherited code** (1.9.24): when an agent passes its role with `ork passar`, its code trees arrive **collapsed**, next to the successor, with the mark **herdada de <name>** (the one who passed it). A loose viewer, outside any tree, stays where it was.
+
 **A single file**: explorer → **Ver o código no quadro**. Code card menu: see whole / see what changed, open /
 collapse, take out of the agent's column / give back, open in the system program, show the folder.
 
@@ -877,7 +879,7 @@ there: two teams work on the same project without stepping on each other. The ma
   background menu, the palette and the space list. Off the ground floor, the indicator in the top left corner goes
   back to the ground floor.
 - **Floor menu**: **Ir para este andar**, **Renomear…**, **Status** ▸ (Trabalhando, Travado (precisa de você), Em
-  revisão, Pronto, Sem status; shown as a coloured dot), **Mostrar a pasta do andar** (abre a própria pasta do andar), **Juntar ao
+  revisão, Pronto, Sem status; shown as a coloured dot), **Mostrar a pasta do andar** (opens the floor's own folder; if it does not open, it warns **Não deu para mostrar na pasta** with the reason), **Juntar ao
   principal…** (git only) and **Apagar andar…**.
 - **Juntar ao principal** (merge into main): does a `--no-ff` merge of the floor's branch into the ground floor's
   branch, takes the floor off the canvas and deletes its folder (with an option to delete the branch too). It is
@@ -897,7 +899,7 @@ there: two teams work on the same project without stepping on each other. The ma
 - **Space list**: "Filtrar", **Nova janela** (Ctrl+Shift+N) and **Novo espaço de trabalho** at the top. Each space
   shows how many terminals it has and an icon when it is open in another window ("clique para ir até ela", click
   to go to it). Click opens; double click renames; the floors appear under each space.
-- **Space menu**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço,
+- **Space menu**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço (opens the space's own folder; if it does not open, it warns with the reason),
   **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (the canvas, the sticky notes and the floors leave the app; the
   project folder and the git branches are not touched; close its window first).
 - **Trocar a pasta…** (change the folder, 1.9.9): changes the space's project folder, from its menu (it works for the
@@ -1249,8 +1251,8 @@ the task while you do something else. It is the same kanban as always: no coordi
 
 - **Run several**: pick several tasks in the Auto column. They become a **batch**: the queue runs up to the PC limit and the rest waits. From the `ork`, `ork kanban auto rodar 12 15 18`.
 - **+ other tasks**: adds tasks to a batch that is already running.
-- **Proposed limit**: when you confirm a batch bigger than the limit, the form proposes a limit of **2** and warns what it means for the quota (more than one agent at the same time). You confirm or adjust. Whoever confirms raises the PC limit.
-- **The batch is one set**: the counter shows progress, for example `Lote · 1 de 3 terminadas` (batch · 1 of 3 finished). **Tirar o lote** (take out the batch) removes the whole batch; removing one task only shrinks the total.
+- **Proposed limit**: when you confirm a batch bigger than the limit, the form proposes a limit of **2** (only when the batch goes to a new floor; the space folder does not propose it) and warns what it means for the quota (more than one agent at the same time). You confirm or adjust. Whoever confirms raises the PC limit.
+- **The batch is one set**: the counter shows progress, for example `Lote · 1 de 3 terminadas`; errors and cancelled ones are shown apart (`· 1 com erro · 1 cancelada`). A **dismissed** task (already finished) leaves the batch and the total (batch · 1 of 3 finished). **Tirar o lote** (take out the batch) removes the whole batch; removing one task only shrinks the total.
 - **Wait for the folder**: tasks that use the **same folder** run one at a time; the others show **esperando a pasta** (waiting for the folder), on the column and on the task badge. The folder is compared by its real path: a junction and a difference in capitals count as the same. Spaces in different folders run together, even when they belong to the same repository.
 ## The Fluxos page
 
@@ -1665,6 +1667,6 @@ Unreadable files are not deleted: the app keeps a `.ruim` copy beside them befor
   [`paginas.md`](paginas.md#debugging).
 - **The terminal shows "fora da tela".** That is on purpose: the process continues; bring the screen back to it.
 - **Made a mistake?** **Ctrl+Z** undoes almost everything on the canvas, including deleting a terminal (the card
-  comes back and the terminal opens again). What an agent closed with `ork fechar` does not come back with Ctrl+Z.
+  comes back and the terminal opens again). What an agent closed with `ork fechar` does not come back with Ctrl+Z. After `ork passar`, Ctrl+Z does not cross the handover: it cuts the history only of the floors it touched (the earlier undo on those floors is lost), and the agent that received stays on the canvas.
 - **Not saved?** The pill "Não consegui salvar. Tento de novo na próxima mudança." (could not save, will try again
   on the next change) appears on the canvas when the disk refuses.

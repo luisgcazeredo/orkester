@@ -157,21 +157,22 @@ export const CamadaCordas = memo(function CamadaCordas({
 export const CamadaVinculos = memo(function CamadaVinculos({ nos }: { nos: No[] }) {
   const porId = new Map(nos.map((n) => [n.id, n]))
   // um ramo por (agente, árvore): o agente separa os arquivos por assunto e cada árvore tem a sua bolinha
-  const ramos = new Map<string, { agente: NoTerminal; arvore: string; nome: string; cartoes: NoCodigo[] }>()
+  const ramos = new Map<string, { agente: NoTerminal; arvore: string; nome: string; herdadaDe?: string; cartoes: NoCodigo[] }>()
   for (const n of nos) {
     if (n.tipo !== 'codigo' || !n.terminal) continue
     const agente = porId.get(n.terminal)
     if (agente?.tipo !== 'terminal') continue
     const arvore = arvoreDoCodigo(n)
     const chave = `${agente.id}:${arvore}`
-    const nome = arvoresDoTerminal(agente).find((a) => a.id === arvore)?.nome ?? ''
+    const dados = arvoresDoTerminal(agente).find((a) => a.id === arvore)
+    const nome = dados?.nome ?? ''
     const antes = ramos.get(chave)
-    ramos.set(chave, { agente, arvore, nome, cartoes: [...(antes?.cartoes ?? []), n] })
+    ramos.set(chave, { agente, arvore, nome, herdadaDe: dados?.herdadaDe, cartoes: [...(antes?.cartoes ?? []), n] })
   }
   if (!ramos.size) return null
   return (
     <svg className="camada-svg camada-vinculos">
-      {[...ramos].map(([chave, { agente, arvore, nome, cartoes }]) => {
+      {[...ramos].map(([chave, { agente, arvore, nome, herdadaDe, cartoes }]) => {
         const idAgente = agente.id
         // o ramo entra pela esquerda do cartão, na altura do título (e não no meio, que num cartão aberto
         // ficaria longe do nome do arquivo)
@@ -203,6 +204,12 @@ export const CamadaVinculos = memo(function CamadaVinculos({ nos }: { nos: No[] 
                 {nome}
               </text>
             )}
+            {herdadaDe && (
+              // embaixo do ramo e começando depois do agente: ali não há cartão para cobrir o texto
+              <text x={hx - 40} y={hy + 28} className="vinculo-nome" textAnchor="start">
+                herdada de {herdadaDe.length > 28 ? `${herdadaDe.slice(0, 27).trimEnd()}…` : herdadaDe}
+              </text>
+            )}
             <circle
               cx={hx}
               cy={hy}
@@ -219,6 +226,7 @@ export const CamadaVinculos = memo(function CamadaVinculos({ nos }: { nos: No[] 
             >
               <title>
                 {nome ? `${nome}: ` : ''}
+                {herdadaDe ? `herdada de ${herdadaDe} · ` : ''}
                 {todosRecolhidos ? 'abrir' : 'recolher'} o visor ({arquivos} {arquivos === 1 ? 'arquivo' : 'arquivos'}) — arraste para levar a árvore junto
               </title>
             </circle>

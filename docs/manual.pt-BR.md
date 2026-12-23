@@ -827,6 +827,8 @@ juntar ao lado do agente ou **Fechar o visor e parar de abrir**; **Mostrar as li
 árvore…** e **Desfazer a árvore**. No quadro, uma bolinha com o nome da árvore fica entre o agente e os visores:
 clicar recolhe ou abre todos; arrastar leva a árvore inteira. Um agente cria árvores com `ork arvore`.
 
+**Código herdado** (1.9.24): quando um agente passa o papel com `ork passar`, as árvores de código dele chegam **recolhidas**, perto do sucessor, com a marca **herdada de <nome>** (quem passou). Um visor solto, fora de árvore, fica onde estava.
+
 **Um arquivo só**: explorador → **Ver o código no quadro**. Menu do cartão de código: ver inteiro / ver o que
 mudou, abrir / recolher, tirar da coluna do agente / devolver, abrir no programa do sistema, mostrar a pasta.
 
@@ -847,7 +849,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
   2 alterados" ou "em dia", atualizado a cada 5 s, também com a janela minimizada). Clique entra; botão direito abre o menu. Também pelo menu do
   fundo, pela paleta e pela lista de espaços. Fora do térreo, o indicador no canto superior esquerdo volta ao térreo.
 - **Menu do andar**: **Ir para este andar**, **Renomear…**, **Status** ▸ (Trabalhando, Travado (precisa de você),
-  Em revisão, Pronto, Sem status; aparece como um ponto colorido), **Mostrar a pasta do andar** (abre a própria pasta do andar), **Juntar
+  Em revisão, Pronto, Sem status; aparece como um ponto colorido), **Mostrar a pasta do andar** (abre a própria pasta do andar; se não abre, avisa **Não deu para mostrar na pasta** com o motivo), **Juntar
   ao principal…** (só com git) e **Apagar andar…**.
 - **Juntar ao principal**: faz um merge `--no-ff` do ramo do andar no ramo do térreo, tira o andar do quadro e
   apaga a pasta dele (opção de apagar o ramo também). É recusado se o térreo está sem ramo (HEAD solto) ou se o
@@ -866,7 +868,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
 - **Lista de espaços**: "Filtrar", **Nova janela** (Ctrl+Shift+N) e **Novo espaço de trabalho** no topo. Cada
   espaço mostra quantos terminais tem e um ícone quando está aberto em outra janela ("clique para ir até ela").
   Clique abre; clique duplo renomeia; os andares aparecem embaixo de cada espaço.
-- **Menu do espaço**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço (abre a própria pasta do espaço),
+- **Menu do espaço**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço (abre a própria pasta do espaço; se não abre, avisa com o motivo),
   **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (o quadro, os post-its e os andares saem do app; a pasta do
   projeto e os ramos do git não são tocados; feche a janela dele antes).
 - **Trocar a pasta…** (1.9.9): muda a pasta do projeto do espaço, no menu dele (vale para o espaço aberto aqui, para o
@@ -1209,8 +1211,8 @@ na tarefa enquanto você faz outra coisa. É o mesmo Kanban de sempre: sem coord
 
 - **Rodar várias**: escolha várias tarefas na coluna Auto. Viram um **lote**: a fila roda até o limite do PC e o resto espera. Pelo `ork`, `ork kanban auto rodar 12 15 18`.
 - **+ outras tarefas**: acrescenta tarefas ao lote que já está rodando.
-- **Limite proposto**: ao confirmar um lote maior que o limite, o formulário propõe o limite **2** e avisa o efeito na cota (mais de um agente ao mesmo tempo). Você confirma ou ajusta. Quem confirma sobe o limite do PC.
-- **O lote é um conjunto**: o contador mostra o andamento, por exemplo `Lote · 1 de 3 terminadas`. **Tirar o lote** tira o lote inteiro; tirar uma tarefa só encolhe o total.
+- **Limite proposto**: ao confirmar um lote maior que o limite, o formulário propõe o limite **2** (só quando o lote vai para um andar novo; na pasta do espaço não propõe) e avisa o efeito na cota (mais de um agente ao mesmo tempo). Você confirma ou ajusta. Quem confirma sobe o limite do PC.
+- **O lote é um conjunto**: o contador mostra o andamento, por exemplo `Lote · 1 de 3 terminadas`; erro e cancelada aparecem à parte (`· 1 com erro · 1 cancelada`). Uma tarefa **dispensada** (já terminada) sai do lote e do total. **Tirar o lote** tira o lote inteiro; tirar uma tarefa só encolhe o total.
 - **Espera pela pasta**: tarefas que usam a **mesma pasta** rodam uma por vez; as outras mostram **esperando a pasta**, na coluna e no selo da tarefa. A pasta é comparada pelo caminho real: junção e diferença de maiúsculas contam como a mesma. Espaços em pastas diferentes correm juntos, mesmo que sejam do mesmo repositório.
 ## Página Fluxos
 
@@ -1610,6 +1612,6 @@ Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado 
   [`paginas.pt-BR.md`](paginas.pt-BR.md#depurar).
 - **O terminal mostra "fora da tela".** É de propósito: o processo continua; volte a tela até ele.
 - **Errou?** **Ctrl+Z** desfaz quase tudo no quadro, inclusive apagar um terminal (o cartão volta e o terminal
-  abre de novo). O que um agente fechou com `ork fechar` não volta pelo Ctrl+Z.
+  abre de novo). O que um agente fechou com `ork fechar` não volta pelo Ctrl+Z. Depois de `ork passar`, o Ctrl+Z não atravessa a passagem: corta o histórico só dos andares que ela tocou (o desfazer anterior desses andares se perde), e o agente que recebeu continua no quadro.
 - **Não salvou?** A pílula "Não consegui salvar. Tento de novo na próxima mudança." aparece no quadro quando o disco
   recusa.

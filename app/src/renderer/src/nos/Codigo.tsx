@@ -6,6 +6,7 @@ import { caminhoRelativo, nomeDoArquivo } from '../../../shared/arquivos'
 import { escaparHtml, linguaDe } from '../../../shared/realce'
 import type { NoCodigo } from '../../../shared/modelo'
 import { ehVisor } from '../../../shared/quadro/visor'
+import { herancaDoCodigo } from '../../../shared/quadro/transformacoes'
 import { realcarLinhas } from '../arquivos/realce'
 import {
   alternarRecolhidoDoCodigo,
@@ -125,6 +126,7 @@ export const Codigo = memo(function Codigo({ no, selecionado }: { no: NoCodigo; 
     if (alvo?.tipo !== 'terminal') return ''
     return arvoresDoTerminal(alvo).find((a) => a.id === (no.arvore ?? 'principal'))?.nome || 'principal'
   })
+  const herdadaDe = usarLoja((e) => (e.espaco ? herancaDoCodigo(e.espaco, no) : ''))
   const visor = ehVisor(no)
   const lista = ehVisor(no) ? no.arquivos : []
   const [agoraMs, definirAgora] = useState(() => Date.now())
@@ -262,6 +264,17 @@ export const Codigo = memo(function Codigo({ no, selecionado }: { no: NoCodigo; 
   const relativo = alvo ? caminhoRelativo(pasta, alvo) ?? alvo : ''
   const semArrasto = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation() }
 
+  // o nome de quem passou tem teto, para o nome do arquivo continuar legível (o inteiro fica na dica)
+  const marcaDeHeranca = herdadaDe && (
+    <span
+      className="codigo-contagem codigo-herdada"
+      style={{ flexShrink: 1, minWidth: 0, maxWidth: no.recolhido ? 130 : '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+      title={`herdada de ${herdadaDe}`}
+    >
+      herdada de {herdadaDe}
+    </span>
+  )
+
   // recolhido é um bloquinho com o nome do arquivo e um só botão: abrir
   if (no.recolhido) {
     return (
@@ -270,7 +283,9 @@ export const Codigo = memo(function Codigo({ no, selecionado }: { no: NoCodigo; 
           <header className="cartao-ferramenta-cabecalho" data-arrasta title={alvo ?? pasta}>
             <FileCode size={13} />
             <span className="cartao-ferramenta-titulo">{nome}</span>
-            {visor && <span className="codigo-contagem">{lista.length === 1 ? '1 arquivo' : `${lista.length} arquivos`}</span>}
+            {marcaDeHeranca}
+            {/* no bloquinho herdado não cabem os três: a contagem sai (ela está na dica da bolinha) */}
+            {visor && !herdadaDe && <span className="codigo-contagem">{lista.length === 1 ? '1 arquivo' : `${lista.length} arquivos`}</span>}
             <button className="botao-mini" title="Abrir" {...semArrasto} onClick={() => alternarRecolhido(no)}>
               <ChevronsUpDown size={12} />
             </button>
@@ -288,6 +303,7 @@ export const Codigo = memo(function Codigo({ no, selecionado }: { no: NoCodigo; 
           <span className="cartao-ferramenta-titulo" title={alvo ?? pasta}>
             {visor ? `${nomeDoTerminal ?? 'código'} · ${nomeDaArvore}` : nome}
           </span>
+          {marcaDeHeranca}
           {visor && (
             <button
               className={`botao-mini codigo-seguir${no.seguindo === false ? '' : ' ligado'}`}

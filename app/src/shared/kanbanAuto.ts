@@ -89,7 +89,7 @@ export interface ItemDoAuto extends Required<Pick<OpcoesDoAuto, 'agente' | 'perm
   criadoEm: number
   status: StatusDoAuto
   duvidas: DuvidasDoAuto
-  /** (1.9.23) Entrou junto com outras por `porVarias`. `total`: as do lote, menos as tiradas antes de começar. */
+  /** (1.9.23) Entrou junto com outras por `porVarias`. `total`: as do lote, menos as tiradas antes de começar e as dispensadas. */
   lote?: LoteDoItem
   decisor?: DecisorDoItem
   atencao?: AtencaoDoAuto
@@ -253,19 +253,25 @@ export function proximoDaFila(itens: readonly ItemDoAuto[], limite: number, past
   return melhor
 }
 
-/** "Lote · 3 de 5 terminadas": `null` se não sobrou item desse lote. As terminadas já podadas ou dispensadas contam. */
-export function progressoDoLote(itens: readonly ItemDoAuto[], loteId: string): { total: number; terminadas: number } | null {
+/**
+ * A contagem do lote: `null` se não sobrou item dele. Erro e cancelada são contadas à parte (`podar` as guarda enquanto o
+ * lote está aberto); `terminadas` é o resto do total que não está em aberto.
+ */
+export function progressoDoLote(itens: readonly ItemDoAuto[], loteId: string): { total: number; terminadas: number; comErro: number; canceladas: number } | null {
   const doLote = itens.filter((i) => i.lote?.id === loteId)
   if (!doLote.length) return null
   const total = Math.max(...doLote.map((i) => i.lote!.total))
-  return { total, terminadas: Math.max(0, total - doLote.filter((i) => abertos(i.status)).length) }
+  const comErro = doLote.filter((i) => i.status === 'erro').length
+  const canceladas = doLote.filter((i) => i.status === 'cancelado').length
+  return { total, terminadas: Math.max(0, total - doLote.filter((i) => abertos(i.status)).length - comErro - canceladas), comErro, canceladas }
 }
 
 /**
  * O limite que o formulário de várias tarefas já traz marcado: com o limite em 1 e 2 ou mais escolhidas, 2 (decisão do
- * Luís, 22/12). É só a proposta: o limite muda quando a pessoa confirma (`ApiKanbanAuto.limite`), nunca antes.
+ * Luís, 22/12). Só no andar novo: na pasta do espaço roda uma por vez, então o limite fica como está. É só a proposta: o
+ * limite muda quando a pessoa confirma (`ApiKanbanAuto.limite`), nunca antes.
  */
-export const limiteProposto = (limite: number, escolhidas: number): number => (limite === 1 && escolhidas >= 2 ? 2 : limite)
+export const limiteProposto = (limite: number, escolhidas: number, onde: OndeDoAuto): number => (limite === 1 && escolhidas >= 2 && onde === 'andar' ? 2 : limite)
 
 /**
  * A tarefa pode entrar na fila? (decisão 4) Fora da coluna final, sem ninguém em `trabalhando`, sem `delegada` e sem
@@ -389,13 +395,18 @@ export function nomeDoArquivoDeEntrega(itemId: string): string {
   return `${limpo}${marca}-entrega.md`
 }
 
-/** Mantém todos os abertos e só os `TERMINADOS_GUARDADOS` terminados mais recentes (a ordem do arquivo não muda). */
+/**
+ * Mantém todos os abertos, as fechadas de lote que ainda tem alguma em aberto (a contagem do lote precisa delas) e só os
+ * `TERMINADOS_GUARDADOS` terminados mais recentes dos demais (a ordem do arquivo não muda).
+ */
 export function podar(itens: readonly ItemDoAuto[]): ItemDoAuto[] {
-  const terminados = itens.filter((i) => !abertos(i.status))
+  const lotesAbertos = new Set(itens.filter((i) => i.lote && abertos(i.status)).map((i) => i.lote!.id))
+  const presa = (i: ItemDoAuto): boolean => abertos(i.status) || (!!i.lote && lotesAbertos.has(i.lote.id))
+  const terminados = itens.filter((i) => !presa(i))
   if (terminados.length <= TERMINADOS_GUARDADOS) return [...itens]
   const quando = (i: ItemDoAuto): number => i.termino ?? i.criadoEm
   const fica = new Set([...terminados].sort((a, b) => quando(b) - quando(a)).slice(0, TERMINADOS_GUARDADOS))
-  return itens.filter((i) => abertos(i.status) || fica.has(i))
+  return itens.filter((i) => presa(i) || fica.has(i))
 }
 
 // ---------------------------------------------------------------- o pedido (A3 e A3+)

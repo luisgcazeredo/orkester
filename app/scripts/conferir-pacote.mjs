@@ -29,6 +29,20 @@ if (!recursos) {
   console.error(`conferir-pacote: sistema sem pacote conhecido (${process.platform}).`)
   process.exit(1)
 }
+// ---------- a licença ----------
+// GPL: o texto viaja com o programa (build.extraResources), igual ao da raiz do repositório.
+const licenca = join(recursos, 'LICENSE')
+if (!existsSync(licenca)) {
+  console.error(`conferir-pacote: falta resources/LICENSE no pacote (${licenca}).`)
+  console.error('Conserto: "../LICENSE" em build.extraResources no package.json.')
+  process.exit(1)
+}
+if (!readFileSync(licenca).equals(readFileSync(join(app, '..', 'LICENSE')))) {
+  console.error('conferir-pacote: resources/LICENSE é diferente do LICENSE da raiz do repositório.')
+  process.exit(1)
+}
+console.log('conferir-pacote: o LICENSE vai no pacote.')
+
 const pacote = join(recursos, 'app.asar.unpacked')
 const cli = join(pacote, 'out', 'main', 'cli.js')
 

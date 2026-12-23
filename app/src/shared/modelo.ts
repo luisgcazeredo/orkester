@@ -173,6 +173,8 @@ export interface ArvoreDeCodigo {
   nome: string
   /** Para onde o usuário arrastou esta árvore, em relação ao lugar padrão dela. */
   desloc?: { x: number; y: number }
+  /** Árvore que veio pelo `ork passar`: o nome de quem a fez (o original, mesmo depois de várias passagens). */
+  herdadaDe?: string
 }
 
 export type CorPostIt = 'amarelo' | 'rosa' | 'azul' | 'verde' | 'roxo'

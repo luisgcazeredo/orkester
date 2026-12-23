@@ -230,6 +230,22 @@ export function cortarHistorico(): void {
   zerarHistorico()
 }
 
+/**
+ * 1.9.24: a passagem (`ork passar`, `ork fechar` com herdeiro) troca dono de cartão e leva visor de um andar para outro,
+ * e o desfazer não a pode atravessar: o Ctrl+Z sumiria com o visor, duplicaria, ou tiraria do quadro o sucessor. Corta só
+ * o histórico dos planos em que alguém da passagem está ou já esteve; o dos outros andares fica. `espacos`: o de antes e
+ * o de depois dela; `ids`: os agentes envolvidos.
+ */
+export function cortarHistoricoDe(espacos: readonly Espaco[], ids: ReadonlySet<string>): void {
+  const toca = (p: Plano): boolean => p.nos.some((n) => ids.has(n.id) || (n.tipo === 'codigo' && !!n.terminal && ids.has(n.terminal)))
+  for (const [chave, pilhas] of historicos) {
+    const agora = espacos.flatMap<Plano>((e) => (chave === 'terreo' ? [e] : e.andares.filter((a) => a.id === chave)))
+    const guardados = [...pilhas.desfazer, ...pilhas.refazer].map((i) => i.plano)
+    if ([...agora, ...guardados].some(toca)) historicos.delete(chave)
+  }
+  ultimaChave = null
+}
+
 function notasDoPlano(plano: Plano, notas: Record<string, string>): Record<string, string> {
   const doPlano: Record<string, string> = {}
   for (const n of plano.nos) if (n.tipo === 'postit') doPlano[n.arquivo] = notas[n.arquivo] ?? ''

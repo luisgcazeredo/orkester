@@ -213,7 +213,7 @@ export async function confirmarLote(
 
 export interface LoteNaColuna {
   id: string
-  /** "Lote · 3 de 5 terminadas". */
+  /** "Lote · 3 de 5 terminadas"; com erro ou cancelada, " · 1 com erro · 1 cancelada". */
   texto: string
   /** As que ainda não terminaram (na fila, começando, rodando), na ordem da fila. */
   itens: ItemDoAuto[]
@@ -227,7 +227,9 @@ export function agruparPorLote(itens: readonly ItemDoAuto[]): { lotes: LoteNaCol
   const lotes = ids.map((id) => {
     const abertos = itens.filter((i) => i.lote?.id === id && estaAberto(i))
     const p = progressoDoLote(itens, id)!
-    return { id, texto: `Lote · ${p.terminadas} de ${p.total} terminadas`, itens: abertos, temNaFila: abertos.some((i) => i.status === 'fila') }
+    const comErro = p.comErro ? ` · ${p.comErro} com erro` : ''
+    const canceladas = p.canceladas ? ` · ${p.canceladas} ${p.canceladas === 1 ? 'cancelada' : 'canceladas'}` : ''
+    return { id, texto: `Lote · ${p.terminadas} de ${p.total} terminadas${comErro}${canceladas}`, itens: abertos, temNaFila: abertos.some((i) => i.status === 'fila') }
   })
   return { lotes, soltos: itens.filter((i) => !(estaAberto(i) && i.lote)) }
 }

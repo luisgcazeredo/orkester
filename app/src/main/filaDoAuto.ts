@@ -526,7 +526,10 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
     }
   }
 
-  /** Tira itens que ainda não começaram; o total do lote deles encolhe junto, para a contagem não os dar por terminados. */
+  /**
+   * Tira itens da lista (os que ainda não começaram e os terminados que o usuário dispensa); o total do lote deles encolhe
+   * junto, para a contagem não os dar por terminados.
+   */
   function retirar(fora: readonly ItemDoAuto[]): void {
     const ids = new Set(fora.map((i) => i.id))
     const porLote = new Map<string, number>()
@@ -575,7 +578,7 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
     const item = itens.find((i) => i.id === itemId && i.espacoId === espacoId)
     if (!item) return { ok: false, erro: 'esse item não está mais no Auto' }
     if (item.status === 'fila' || item.status === 'comecando' || item.status === 'rodando') return { ok: false, erro: 'só se dispensa o que já terminou' }
-    itens = itens.filter((i) => i.id !== itemId)
+    retirar([item])
     salvar()
     avisarMudou(espacoId)
     return { ok: true, texto: 'Dispensado.' }

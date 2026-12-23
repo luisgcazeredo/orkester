@@ -16,7 +16,7 @@ import { ARVORE_PRINCIPAL, arvoresDoTerminal } from './codigo'
 import { definirFuncoes, entregarPrimeiroPedido, salvarPartitura, subirPartitura } from './espacos'
 import { apagarAndar, criarAndar } from './andares'
 import { acharNo, agora, novoId } from './nos'
-import { andarAtual, definir, estado, mudarEspaco, mudarPlano, planoAtual, registrarHistorico } from './nucleo'
+import { andarAtual, cortarHistoricoDe, definir, estado, mudarEspaco, mudarPlano, planoAtual, registrarHistorico } from './nucleo'
 import { fechadosPorAgente } from './terminais'
 import { religarDepoisDaTroca } from '../chat/usarChat'
 
@@ -444,7 +444,7 @@ function atenderQuadroDoAgente(pedido: Extract<PedidoDoAgente, { tipo: 'quadro' 
   if (eu?.tipo !== 'terminal') return { ok: false, erro: 'o seu cartão não está no andar à mostra desta janela' }
   const andar = andarAtual()
   const onde = `Espaço "${espaco.nome}" · ${andar ? `andar "${andar.nome}"` : 'térreo'}`
-  const feito = mexerNoQuadro(plano, { ...pedido.pedido, eu: pedido.id, onde }, { novoId, agora, alcanca, nomesDeOutrosPlanos: nomesDosOutrosPlanos(espaco, plano) })
+  const feito = mexerNoQuadro(plano, { ...pedido.pedido, eu: pedido.id, onde }, { novoId, agora, alcanca, nomesDeOutrosPlanos: nomesDosOutrosPlanos(espaco, plano), textoDaNota: (arquivo) => estado.notas[arquivo] })
   if ('erro' in feito) return { ok: false, erro: feito.erro }
   if (feito.plano !== plano) {
     registrarHistorico()
@@ -501,6 +501,7 @@ export function atenderAgente(pedido: PedidoDoAgente): RespostaAoAgente | Promis
   // sucessor), senão os visores ficam onde o antigo estava
   const novo = pedido.tipo === 'passar' ? mapearPlanos(resultado.espaco, (pl) => (pl.nos.some((n) => n.id === pedido.sucessor) ? arrumarArvores(pl, pedido.sucessor) : pl)) : resultado.espaco
   mudarEspaco(() => novo, false)
+  if (pedido.tipo === 'passar') cortarHistoricoDe([e, novo], new Set([pedido.antigo, pedido.sucessor, ...pedido.ids]))
   if (pedido.tipo === 'fechar') {
     definir({ selecao: { ...estado.selecao, nos: estado.selecao.nos.filter((id) => id !== pedido.id) } })
   }

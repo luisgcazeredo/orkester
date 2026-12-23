@@ -7,7 +7,7 @@ import type { ArvoreDeCodigo, Corda, Espaco, Funcao, No, NoCodigo, NoTerminal, P
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { caixaDoNo, lugarPerto, proximoZ, TAMANHO_DO_TERMINAL, tocam, type Caixa } from './geometria.ts'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
-import { ARVORE_PRINCIPAL, ehVisor, juntarNoVisor, tirarDoVisor } from './visor.ts'
+import { ARVORE_PRINCIPAL, ehVisor, juntarNoVisor, tirarDoVisor, VISOR_RECOLHIDO } from './visor.ts'
 // 1.9.14: térreo, andares e o plano `fora` (conversas só no Chat) passam todos pelo helper único.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { comFora, mapearPlanos, mudarPlano, planosComTerminais } from '../planos.ts'
@@ -362,6 +362,54 @@ function cordasDoPapel(cordas: Corda[], antigo: string, sucessor: string): Corda
   })
 }
 
+/** O cartão de código herdado chega recolhido; o tamanho aberto fica guardado. A posição não muda aqui. */
+function recolher(no: NoCodigo): NoCodigo {
+  if (no.recolhido) return no
+  return {
+    ...no,
+    recolhido: true,
+    larguraAberta: no.larguraAberta ?? no.largura,
+    alturaAberta: no.alturaAberta ?? no.altura,
+    largura: VISOR_RECOLHIDO.largura,
+    altura: VISOR_RECOLHIDO.altura
+  }
+}
+
+/**
+ * Os visores da coluna que estavam noutro andar vão para o plano do sucessor (só lá a coluna é arrumada e a ligação
+ * é desenhada). Para o plano `fora` não vão: ele nunca é desenhado, e o cartão sumiria da vista do usuário.
+ */
+function juntarAoSucessor(espaco: Espaco, vao: Set<string>, sucessor: string, novoId: () => string): Espaco {
+  const destino = planosDe(espaco).find((plano) => plano.nos.some((no) => no.id === sucessor))
+  if (!destino || destino === espaco.fora) return espaco
+  const vindos = planosDe(espaco)
+    .filter((plano) => plano !== destino)
+    .flatMap((plano) => plano.nos.filter((no) => no.tipo === 'codigo' && no.terminal === sucessor && vao.has(no.id)))
+  if (!vindos.length) return espaco
+  const ocupados = new Set(destino.nos.map((no) => no.id))
+  const chegam = vindos.map((no) => {
+    let id = no.id
+    for (let tentativa = 0; ocupados.has(id) && tentativa < 100; tentativa++) id = novoId()
+    ocupados.add(id)
+    return id === no.id ? no : { ...no, id }
+  })
+  const saem = new Set<No>(vindos)
+  return mapearPlanos(espaco, (plano) => ({
+    ...plano,
+    nos: plano === destino ? [...plano.nos, ...chegam] : plano.nos.filter((no) => !saem.has(no))
+  }))
+}
+
+/**
+ * De quem a árvore deste cartão de código foi herdada (`''`: não foi). Procura o agente em todos os planos: o visor pode
+ * ter ficado noutro andar (o que o usuário soltou não anda) e o sucessor pode estar só no Chat.
+ */
+export function herancaDoCodigo(espaco: Espaco, no: NoCodigo): string {
+  if (!no.terminal || !ehVisor(no)) return ''
+  const dono = planosDe(espaco).flatMap((plano) => plano.nos).find((n): n is NoTerminal => n.tipo === 'terminal' && n.id === no.terminal)
+  return dono?.arvores?.find((arvore) => arvore.id === (no.arvore ?? ARVORE_PRINCIPAL))?.herdadaDe ?? ''
+}
+
 /** Transfere cartões entre agentes; cordas só existem no plano onde as duas pontas coexistem. */
 export function passar(
   espaco: Espaco,
@@ -399,14 +447,16 @@ export function passar(
       const id = idNovo()
       const nomeDaPrincipal = antigo?.arvores?.find((arvore) => arvore.id === ARVORE_PRINCIPAL)?.nome || nomeDoAntigo
       idNovoDaArvore.set(ARVORE_PRINCIPAL, id)
-      arvoresNovas.push({ id, nome: nomeLivre(nomeDaPrincipal), ...(antigo?.codigoDesloc ? { desloc: antigo.codigoDesloc } : {}) })
+      // sem `desloc`: a medida é do quadro do antigo e jogaria a árvore longe do sucessor
+      arvoresNovas.push({ id, nome: nomeLivre(nomeDaPrincipal), herdadaDe: nomeDoAntigo })
     }
     for (const arvore of antigo?.arvores ?? []) {
       if (arvore.id === ARVORE_PRINCIPAL) continue
       const id = idsDeArvore.has(arvore.id) ? idNovo() : (idsDeArvore.add(arvore.id), arvore.id)
       const nome = nomesDeArvore.has(arvore.nome.toLowerCase()) ? nomeLivre(`${arvore.nome} (${nomeDoAntigo})`) : nomeLivre(arvore.nome)
       idNovoDaArvore.set(arvore.id, id)
-      arvoresNovas.push({ ...arvore, id, nome })
+      const { desloc: _desloc, ...semDesloc } = arvore
+      arvoresNovas.push({ ...semDesloc, id, nome, herdadaDe: arvore.herdadaDe ?? nomeDoAntigo })
     }
   }
   const temDonoDoSucessor = Object.prototype.hasOwnProperty.call(pedido, 'donoDoSucessor')
@@ -436,7 +486,7 @@ export function passar(
       nos: plano.nos.map((no) => {
         if (pedido.papel && no.tipo === 'codigo' && no.terminal === pedido.antigo) {
           const arvore = idNovoDaArvore.get(no.arvore ?? ARVORE_PRINCIPAL) ?? no.arvore
-          return { ...no, terminal: pedido.sucessor, ...(arvore === ARVORE_PRINCIPAL ? { arvore: undefined } : { arvore }) }
+          return { ...recolher(no), terminal: pedido.sucessor, ...(arvore === ARVORE_PRINCIPAL ? { arvore: undefined } : { arvore }) }
         }
         if (no.tipo !== 'terminal') return no
         if (pedido.papel && no.id === pedido.antigo) return { ...no, arvores: [], arvoreAtiva: undefined, codigoDesloc: undefined }
@@ -451,8 +501,12 @@ export function passar(
     }
   }
 
+  // os que o app arruma (`automatico`) acompanham o sucessor; o que o usuário soltou fica onde ele deixou
+  const daColuna = new Set(todosOsNos.flatMap((no) => (no.tipo === 'codigo' && no.automatico && no.terminal === pedido.antigo ? [no.id] : [])))
+  const passado = mapearPlanos(espaco, (plano) => transformar(plano))
+
   return {
-    espaco: mapearPlanos(espaco, (plano) => transformar(plano)),
+    espaco: pedido.papel ? juntarAoSucessor(passado, daColuna, pedido.sucessor, ambiente.novoId) : passado,
     resposta: { ok: true, ...(arvoresNovas.length ? { arvores: arvoresNovas.length } : {}) }
   }
 }

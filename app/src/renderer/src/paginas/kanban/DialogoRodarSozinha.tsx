@@ -122,7 +122,7 @@ export function DialogoRodarSozinha({ numero, titulo, espacoId, candidatas, limi
   // quem deixou de poder entrar com o formulário aberto sai da escolha
   const escolhidas = varias ? escolha.filter((n) => candidatas.some((c) => c.numero === n)) : numero === null ? [] : [numero]
   const lote = escolhidas.length >= 2
-  const limiteDoFormulario = limiteMexido ?? limiteProposto(limite, escolhidas.length)
+  const limiteDoFormulario = limiteMexido ?? limiteProposto(limite, escolhidas.length, onde)
 
   const rodar = async (): Promise<void> => {
     if (enviando) return
