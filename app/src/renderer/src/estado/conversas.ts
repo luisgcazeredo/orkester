@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { PRESETS_PADRAO } from '../../../shared/modelo'
 import type { RespostaAoAgente } from '../../../shared/api'
 import { centroDaTela } from '../quadro/geometria'
@@ -11,7 +11,6 @@ import type { PedidoSegurado } from '../../../shared/aprovacao'
 import { apagar, criarNaEspaco, fechar, raizDoTime, reabrir, renomear, timeDe as timeDoEspaco, type NovaConversa } from '../paginas/chat/operacoes'
 import { depoisDeEnviar, deveLerAConfianca, passoDaConfianca, passoDoCodex, rascunhoDaDesistencia, RITMO_DA_VISTA_MS, type EntregaDaPrimeira } from '../paginas/chat/novaConversa.puro'
 import { contarSoNoChat, itensDaLista, type ItemDaLista } from '../paginas/chat/secoes'
-import { entregarPrimeiroPedido } from './espacos'
 import { agora, novoId } from './nos'
 import { estado, mudarEspaco, planoAtual, usarLoja } from './nucleo'
 
@@ -53,21 +52,17 @@ export function criarConversa(
   // Só no Chat não entra no Ctrl+Z (o `fora` fica fora do desfazer); o cartão no Quadro entra, como todo cartão novo
   mudarEspaco(() => comPadrao, o.onde === 'chat' ? false : undefined)
   if (!r.primeiroPedido || !r.resposta.id) return r.resposta
-  // Só no Chat: a conversa nasce guardada (dormente: tem a sessão do Claude desde o começo, mas nenhum processo), e o
-  // caminho do primeiro pedido (o do cartão do Quadro) só acha conversa com processo, então dizia "sem sessão" calado.
-  // O envio do chat acorda a conversa e entrega; dá para esperar e dizer se falhou.
-  if (o.onde === 'chat' && !o.criador) {
-    const id = r.resposta.id
-    const pedido = r.primeiroPedido
-    // U8: pasta sem confiança → a mensagem fica guardada aqui e segue sozinha depois do "Confiar nesta pasta"
-    const entrega = enviarComTentativas(id, pedido).then((feito) => {
-      if (feito === 'sem-confianca') enviarDepoisDeConfiar(id, pedido, o.primeiraMensagem ?? '')
-      return feito
-    })
-    return { ...r.resposta, entrega }
-  }
-  entregarPrimeiroPedido(r.resposta.id, r.primeiroPedido)
-  return r.resposta
+  // Só no Chat a conversa nasce guardada (dormente, sem processo); No Quadro ou pelo "+ Agente", em pasta sem confiança, o
+  // processo só existe depois do "Confiar". O caminho do primeiro pedido do cartão só acha conversa com processo e desistia
+  // calado (D3). O envio do chat acorda, entrega e, sem confiança, guarda a mensagem; dá para esperar e dizer se falhou.
+  const id = r.resposta.id
+  const pedido = r.primeiroPedido
+  // U8: pasta sem confiança → a mensagem fica guardada aqui e segue sozinha depois do "Confiar nesta pasta"
+  const entrega = enviarComTentativas(id, pedido).then((feito) => {
+    if (feito === 'sem-confianca') enviarDepoisDeConfiar(id, pedido, o.primeiraMensagem ?? '')
+    return feito
+  })
+  return { ...r.resposta, entrega }
 }
 
 /**
@@ -245,13 +240,36 @@ export function raizDaConversa(id: string): string {
 
 /** Liga as conversas enquanto o componente existe (uma tela pode estar vendo, outra só contando quem espera). */
 export function usarLigacao(ids: readonly string[]): void {
-  const chave = ids.join('\u0001')
+  // com o agente na chave: trocar Claude ↔ Codex religa a pílula e o agente novo chega à conversa
+  const chave = ids.map((id) => `${id}:${agenteDoCartao(id) ?? ''}`).join('\u0001')
+  const ligadas = useRef(new Map<string, { agente: string | undefined; soltar: () => void }>())
   useEffect(() => {
-    const soltar = ids.map((id) => ligarConversa(id))
-    return () => soltar.forEach((s) => s())
+    // só o que mudou: soltar tudo e religar apagava da memória quem só a lista segurava (a fila e o "não lida" iam junto)
+    const atuais = ligadas.current
+    for (const id of ids) {
+      // D4: quem liga primeiro define a conversa; sem o agente, um Claude pedia o histórico do Codex
+      const agente = agenteDoCartao(id)
+      const atual = atuais.get(id)
+      if (atual && atual.agente === agente) continue
+      // liga o novo ANTES de soltar o antigo: a conversa não chega a zero telas
+      atuais.set(id, { agente, soltar: ligarConversa(id, agente) })
+      atual?.soltar()
+    }
+    for (const [id, l] of atuais) {
+      if (ids.includes(id)) continue
+      l.soltar()
+      atuais.delete(id)
+    }
     // a chave é o conteúdo da lista
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chave])
+  useEffect(() => {
+    const atuais = ligadas.current
+    return () => {
+      atuais.forEach((l) => l.soltar())
+      atuais.clear()
+    }
+  }, [])
 }
 
 /**

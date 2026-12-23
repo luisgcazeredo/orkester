@@ -1,10 +1,11 @@
 {
   "name": "orkester",
   "productName": "Orkester",
-  "version": "1.9.21",
+  "version": "1.9.23",
   "private": true,
   "description": "Quadro infinito para orquestrar agentes de código",
   "author": "Luís Azeredo",
+  "license": "GPL-3.0-or-later",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node scripts/sem-run-as-node.mjs \"electron-vite dev\"",
@@ -81,6 +82,10 @@
       {
         "from": "build/icon.png",
         "to": "icon.png"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
       }
     ],
     "asarUnpack": [

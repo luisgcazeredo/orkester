@@ -6,9 +6,9 @@ import type { EstadoDoChat, EventoDoChat, ItemDoRetrato, ResultadoDoHistoricoDoC
 /** `nenhum` = não é caso de importar; `carregando` = pedido em curso ("carregando…" no bloco do terminal); `pronto`; `erro` (com o motivo na vista). */
 export type SituacaoDoHistorico = 'nenhum' | 'carregando' | 'pronto' | 'erro'
 
-/** Só Codex com `sessao` (threadId). Agente desconhecido (quem liga não disse): tenta, e o principal responde `ok:false` se não for Codex. */
+/** Só Codex com `sessao` (threadId). Agente desconhecido (quem liga não disse) não pede (1.9.23, D4): quem souber dele pede depois. */
 export const deveImportarHistoricoCodex = (estado: Pick<EstadoDoChat, 'sessao' | 'bloqueio'> | null | undefined, agente?: string): boolean =>
-  !!estado && !!estado.sessao && !estado.bloqueio && (agente === undefined || agente === 'codex')
+  !!estado && !!estado.sessao && !estado.bloqueio && agente === 'codex'
 
 /**
  * 1.9.17 (#449): o histórico também é pedido quando o ESTADO chega depois. Terminal → chat (e reabrir o app) liga a tela enquanto o app-server

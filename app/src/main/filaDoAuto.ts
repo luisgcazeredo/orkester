@@ -1,14 +1,16 @@
 // Coluna Auto (1.9.11, A2): o laço da fila **sem Electron** (dependências injetadas), para a prova rodar com
 // `node --test` com sessões, kanban e janela de mentira. A cola com o disco, o IPC e a janela está em `kanbanAuto.ts`.
+import { resolve } from 'node:path'
 import type { RespostaAoAgente } from '../shared/api'
 import type { Coluna, Tarefa } from '../shared/kanban'
-import type { ArquivoDoAuto, EstadoDoAuto, EventoDoItem, ItemDoAuto, OpcoesDoAuto, ResultadoDoAuto } from '../shared/kanbanAuto'
+import type { ArquivoDoAuto, EstadoDoAuto, EventoDoItem, ItemDoAuto, OpcoesDoAuto, ResultadoDoAuto, ResultadoDoLote } from '../shared/kanbanAuto'
 // Node executa as provas TypeScript diretamente e precisa da extensão nestes imports de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
 import { decidirPendencia, type Situacao } from './caixa.ts'
 import {
   BYTES_DO_COMENTARIO_DE_ENTREGA,
   LIMITE_PADRAO,
+  MAXIMO_DO_LOTE,
   PASSO_DO_VIGIA,
   PERMISSOES_DO_AUTO,
   carregar,
@@ -17,6 +19,7 @@ import {
   conferirLimite,
   decisorDeveFechar,
   emUso,
+  esperandoAPasta,
   podar,
   podeEntrar,
   proximoDaFila,
@@ -60,6 +63,20 @@ export async function esperarCaixaLivre(d: {
   return d.itemVale() && d.processoVivo() ? 'livre' : 'sem-sessao'
 }
 
+/**
+ * A chave de uma pasta para saber se duas tarefas trabalhariam no mesmo lugar: o caminho real (link e junção seguidos),
+ * sem barra no fim e, onde o sistema não distingue, sem maiúsculas. `real` falhou (pasta fora do ar): vale o caminho dito.
+ */
+export function chaveDaPastaReal(pasta: string, d: { real(p: string): string; caixaInsensivel: boolean }): string {
+  let p = resolve(pasta)
+  try {
+    p = resolve(d.real(p))
+  } catch {
+    /* a pasta não abre agora: compara pelo caminho dito */
+  }
+  return d.caixaInsensivel ? p.toLowerCase() : p
+}
+
 /** O que o laço precisa do mundo. Tudo injetado: a prova põe falsos, o `kanbanAuto.ts` põe os de verdade. */
 export interface DependenciasDoAuto {
   agora(): number
@@ -78,6 +95,12 @@ export interface DependenciasDoAuto {
   conferirCli(agente: 'claude' | 'codex'): string | null
   /** A pasta do espaço (para o texto do pedido quando roda nela). */
   pastaDoEspaco(espacoId: string): string
+  /**
+   * (1.9.23) A pasta real do espaço, para nunca rodar duas nela (`chaveDaPastaReal`). Sem isto: `pastaDoEspaco`.
+   * Pode demorar (pasta de rede fora do ar): com promessa, a fila guarda a resposta por espaço e não espera por ela;
+   * quem vai rodar na pasta do espaço só começa depois que ela chega, o resto segue.
+   */
+  chaveDaPasta?(espacoId: string): string | Promise<string>
   /** A pasta do espaço é um repositório git (para o `andar`)? */
   espacoEhGit(espacoId: string): Promise<boolean>
   /** Abre o cartão pela janela do espaço (sem foco): andar novo, permissão e decisor vão no pedido. */
@@ -128,6 +151,10 @@ export interface FilaDoAuto {
   estado(espacoId: string): EstadoDoAuto
   /** Confere (`podeEntrar`, CLI, git, decisor) e põe na fila. Nada é criado aqui; o andar só nasce na hora de começar. */
   porNaFila(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto>
+  /** (1.9.23) De 2 a 8 tarefas de uma vez: erro comum recusa tudo; o de uma tarefa só a deixa de fora. Grava uma vez. */
+  porVarias(espacoId: string, numeros: number[], opcoes: OpcoesDoAuto): Promise<ResultadoDoLote>
+  /** (1.9.23) Tira do lote as que ainda estão na fila. */
+  tirarLote(espacoId: string, loteId: string): ResultadoDoAuto
   /** Só `fila` sai; começando e rodando recusam ("feche o agente"). */
   tirarDaFila(espacoId: string, numero: number): ResultadoDoAuto
   definirLimite(valor: unknown): ResultadoDoAuto
@@ -197,6 +224,52 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
   const duvidaViuParar = new Set<string>()
   /** `parar()` foi chamado (o app está saindo): nada mais grava, comenta nem abre cartão (revisão A+C, 5). */
   let parada = false
+  /** A pasta em que cada item começou (só na memória: ao reiniciar ninguém fica rodando). */
+  const pastaDoInicio = new Map<string, string>()
+
+  /** As chaves que chegaram por promessa, por espaço; valem enquanto a pasta dita do espaço for a mesma. */
+  const chaves = new Map<string, { pasta: string; chave: string }>()
+  /** Resoluções em voo (espaço + pasta): uma pasta fora do ar não acumula pedidos. */
+  const resolvendo = new Set<string>()
+  /** Decisores que o Auto está fechando: quem precisa de decisor espera, para não reaproveitar um que vai sumir. */
+  const fechandoDecisores = new Set<Promise<void>>()
+
+  /** Pergunta a chave ao mundo. Resposta na hora: devolve. Promessa: guarda quando chegar e anda a fila; devolve `undefined`. */
+  function resolverPasta(espacoId: string): string | undefined {
+    const pasta = d.pastaDoEspaco(espacoId)
+    const emVoo = `${espacoId}\0${pasta}`
+    if (resolvendo.has(emVoo)) return undefined
+    const r = d.chaveDaPasta ? d.chaveDaPasta(espacoId) : pasta
+    if (typeof r === 'string') return r
+    resolvendo.add(emVoo)
+    void r
+      .catch(() => pasta)
+      .then((chave) => {
+        resolvendo.delete(emVoo)
+        // a pasta trocou enquanto resolvia: esta resposta não serve (a próxima leitura pede a nova)
+        if (parada) return
+        if (d.pastaDoEspaco(espacoId) === pasta) {
+          const antes = chaves.get(espacoId)
+          chaves.set(espacoId, { pasta, chave })
+          if (antes?.pasta === pasta && antes.chave === chave) return
+          for (const espaco of new Set([espacoId, ...espacosNaEspera()])) avisarMudou(espaco)
+        }
+        void pump()
+      })
+    return undefined
+  }
+  /** A chave já sabida do espaço; `undefined` = ainda resolvendo. */
+  function chaveDoEspaco(espacoId: string): string | undefined {
+    const guardada = chaves.get(espacoId)
+    if (guardada && guardada.pasta === d.pastaDoEspaco(espacoId)) return guardada.chave
+    return resolverPasta(espacoId)
+  }
+  /** Os espaços com item na fila para rodar na pasta deles. */
+  const espacosNaEspera = (): Set<string> => new Set(itens.filter((i) => i.status === 'fila' && i.onde === 'espaco').map((i) => i.espacoId))
+  /** `null` = andar próprio (não disputa pasta) ou chave ainda não sabida (quem está na fila assim não é candidato). */
+  const pastaDe = (i: ItemDoAuto): string | null => (i.onde === 'espaco' ? (pastaDoInicio.get(i.id) ?? chaveDoEspaco(i.espacoId) ?? null) : null)
+  /** Os itens que a fila pode olhar agora: sem os de pasta do espaço cuja chave ainda não chegou. */
+  const candidatos = (): ItemDoAuto[] => itens.filter((i) => !(i.status === 'fila' && i.onde === 'espaco' && chaveDoEspaco(i.espacoId) === undefined))
 
   const salvar = (): void => {
     itens = podar(itens)
@@ -239,6 +312,11 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
     itens = itens.map((i) => (i.id === id ? r.item : i))
     salvar()
     avisarMudou(r.item.espacoId)
+    // a pasta foi tomada ou solta: outro espaço na mesma pasta precisa reler quem está esperando
+    if (r.item.onde === 'espaco' && evento.tipo !== 'atencao' && evento.tipo !== 'voltou') {
+      const outros = new Set(itens.filter((i) => i.status === 'fila' && i.onde === 'espaco' && i.espacoId !== r.item.espacoId).map((i) => i.espacoId))
+      for (const espaco of outros) avisarMudou(espaco)
+    }
     // "espera você" libera a vaga: a próxima da fila pode começar já
     if (evento.tipo === 'atencao') void pump()
     return r.item
@@ -325,11 +403,17 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
     pedidoNaoEnviado.delete(item.id)
     esperaDoDecisor.delete(item.id)
     duvidaViuParar.delete(item.id)
+    pastaDoInicio.delete(item.id)
     if (decisorDeveFechar(item, itens)) {
+      let fechando: Promise<void> | undefined
       try {
-        await d.fecharCartao(item.espacoId, item.decisor!.cartao)
+        fechando = d.fecharCartao(item.espacoId, item.decisor!.cartao).catch(() => undefined)
+        fechandoDecisores.add(fechando)
+        await fechando
       } catch {
         /* o decisor já tinha fechado */
+      } finally {
+        if (fechando) fechandoDecisores.delete(fechando)
       }
     }
     void pump()
@@ -337,44 +421,67 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
 
   // ---------- pôr e tirar ----------
 
-  async function porNaFila(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto> {
-    if (typeof espacoId !== 'string' || !espacoId) return { ok: false, erro: 'espaço não encontrado' }
-    if (!Number.isInteger(numero) || numero < 1) return { ok: false, erro: 'diga o número da tarefa' }
-    const o = (opcoes ?? {}) as Partial<OpcoesDoAuto>
-    if (o.agente !== 'claude' && o.agente !== 'codex') return { ok: false, erro: 'o Auto roda Claude ou Codex (agente: claude ou codex)' }
-    if (!o.permissao || !PERMISSOES_DO_AUTO.includes(o.permissao)) return { ok: false, erro: `permissão inválida; use ${PERMISSOES_DO_AUTO.join(', ')}` }
-    if (o.onde !== 'andar' && o.onde !== 'espaco') return { ok: false, erro: 'onde rodar: andar (andar novo) ou espaco (pasta do espaço)' }
-    if (!d.permissaoSuportada(o.agente, o.permissao)) return { ok: false, erro: `a permissão "${o.permissao}" não existe no ${o.agente === 'claude' ? 'Claude' : 'Codex'}; escolha outra` }
-    if (o.permissao === 'sem-perguntas' && o.onde !== 'andar') return { ok: false, erro: '"sem perguntas" só vale no andar novo' }
-    const duvidas = o.duvidas ?? 'usuario'
-    const t = d.tarefa(espacoId, numero)
-    if (!t) return { ok: false, erro: `a tarefa #${numero} não existe` }
-    const recusa = podeEntrar(t.tarefa, t.colunas, espacoId, itens)
-    if (recusa) return { ok: false, erro: recusa }
+  /** O que dá para recusar só olhando as opções (antes de olhar tarefa, CLI ou disco). */
+  function recusaDasOpcoes(o: Partial<OpcoesDoAuto>): string | null {
+    if (o.agente !== 'claude' && o.agente !== 'codex') return 'o Auto roda Claude ou Codex (agente: claude ou codex)'
+    if (!o.permissao || !PERMISSOES_DO_AUTO.includes(o.permissao)) return `permissão inválida; use ${PERMISSOES_DO_AUTO.join(', ')}`
+    if (o.onde !== 'andar' && o.onde !== 'espaco') return 'onde rodar: andar (andar novo) ou espaco (pasta do espaço)'
+    if (!d.permissaoSuportada(o.agente, o.permissao)) return `a permissão "${o.permissao}" não existe no ${o.agente === 'claude' ? 'Claude' : 'Codex'}; escolha outra`
+    if (o.permissao === 'sem-perguntas' && o.onde !== 'andar') return '"sem perguntas" só vale no andar novo'
+    return null
+  }
+
+  /** CLI, git e função do decisor: conferidos antes de criar qualquer coisa. */
+  async function recusaDoMundo(espacoId: string, o: OpcoesDoAuto): Promise<string | null> {
     const cli = d.conferirCli(o.agente)
-    if (cli) return { ok: false, erro: cli }
-    if (o.onde === 'andar' && !(await d.espacoEhGit(espacoId))) return { ok: false, erro: 'a pasta do espaço não é um repositório git: escolha "pasta do espaço"' }
-    const semFuncao = conferirDecisor(duvidas, duvidas === 'usuario' ? [] : await d.funcoes(espacoId))
-    if (semFuncao) return { ok: false, erro: semFuncao }
-    // depois dos awaits o mundo pode ter mudado (clique duplo, MCP e página juntos): confere de novo antes de gravar
-    const t2 = d.tarefa(espacoId, numero)
-    const recusa2 = t2 ? podeEntrar(t2.tarefa, t2.colunas, espacoId, itens) : `a tarefa #${numero} não existe`
-    if (recusa2) return { ok: false, erro: recusa2 }
-    const item: ItemDoAuto = {
-      id: `a${d.agora().toString(36)}${(sequencia++).toString(36)}`,
+    if (cli) return cli
+    if (o.onde === 'andar' && !(await d.espacoEhGit(espacoId))) return 'a pasta do espaço não é um repositório git: escolha "pasta do espaço"'
+    const duvidas = o.duvidas ?? 'usuario'
+    return conferirDecisor(duvidas, duvidas === 'usuario' ? [] : await d.funcoes(espacoId))
+  }
+
+  /** A tarefa relida agora pode entrar? */
+  function conferirTarefa(espacoId: string, numero: number): { titulo: string } | { erro: string } {
+    const t = d.tarefa(espacoId, numero)
+    if (!t) return { erro: `a tarefa #${numero} não existe` }
+    const recusa = podeEntrar(t.tarefa, t.colunas, espacoId, itens)
+    return recusa ? { erro: recusa } : { titulo: t.tarefa.titulo }
+  }
+
+  const novoId = (letra: string): string => `${letra}${d.agora().toString(36)}${(sequencia++).toString(36)}`
+
+  function itemNovo(espacoId: string, numero: number, titulo: string, o: OpcoesDoAuto): ItemDoAuto {
+    return {
+      id: novoId('a'),
       espacoId,
       numero,
-      titulo: t2!.tarefa.titulo.slice(0, 200),
+      titulo: titulo.slice(0, 200),
       criadoEm: d.agora(),
       status: 'fila',
       agente: o.agente,
       permissao: o.permissao,
       onde: o.onde,
-      duvidas,
+      duvidas: o.duvidas ?? 'usuario',
       ...(o.funcao ? { funcao: o.funcao } : {}),
       ...(o.modelo ? { modelo: o.modelo } : {}),
       ...(o.esforco ? { esforco: o.esforco } : {})
     }
+  }
+
+  async function porNaFila(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto> {
+    if (typeof espacoId !== 'string' || !espacoId) return { ok: false, erro: 'espaço não encontrado' }
+    if (!Number.isInteger(numero) || numero < 1) return { ok: false, erro: 'diga o número da tarefa' }
+    const o = (opcoes ?? {}) as OpcoesDoAuto
+    const formato = recusaDasOpcoes(o)
+    if (formato) return { ok: false, erro: formato }
+    const antes = conferirTarefa(espacoId, numero)
+    if ('erro' in antes) return { ok: false, erro: antes.erro }
+    const mundo = await recusaDoMundo(espacoId, o)
+    if (mundo) return { ok: false, erro: mundo }
+    // depois dos awaits o mundo pode ter mudado (clique duplo, MCP e página juntos): confere de novo antes de gravar
+    const agora = conferirTarefa(espacoId, numero)
+    if ('erro' in agora) return { ok: false, erro: agora.erro }
+    const item = itemNovo(espacoId, numero, agora.titulo, o)
     itens = [...itens, item]
     salvar()
     avisarMudou(espacoId)
@@ -382,14 +489,76 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
     return { ok: true, texto: `A #${numero} entrou na fila do Auto (${emUso(itens)} de ${limite} rodando).`, item }
   }
 
+  async function porVarias(espacoId: string, numeros: number[], opcoes: OpcoesDoAuto): Promise<ResultadoDoLote> {
+    if (typeof espacoId !== 'string' || !espacoId) return { ok: false, erro: 'espaço não encontrado' }
+    if (!Array.isArray(numeros) || numeros.length < 2 || numeros.length > MAXIMO_DO_LOTE) return { ok: false, erro: `um lote leva de 2 a ${MAXIMO_DO_LOTE} tarefas` }
+    if (!numeros.every((n) => Number.isInteger(n) && n >= 1)) return { ok: false, erro: 'diga o número de cada tarefa' }
+    const repetido = numeros.find((n, i) => numeros.indexOf(n) !== i)
+    if (repetido !== undefined) return { ok: false, erro: `a #${repetido} veio repetida: liste cada tarefa uma vez` }
+    // cópia: quem chamou não muda a lista no meio dos awaits
+    const lista = [...numeros]
+    const o = { ...((opcoes ?? {}) as OpcoesDoAuto) }
+    const comum = recusaDasOpcoes(o) ?? (await recusaDoMundo(espacoId, o))
+    if (comum) return { ok: false, erro: comum }
+    if (parada) return { ok: false, erro: 'o Orkester está fechando' }
+    // daqui até gravar não há await: ou o lote entra inteiro (o que passou), ou nada
+    const novos: ItemDoAuto[] = []
+    const recusadas: { numero: number; erro: string }[] = []
+    for (const numero of lista) {
+      const c = conferirTarefa(espacoId, numero)
+      if ('erro' in c) recusadas.push({ numero, erro: c.erro })
+      else novos.push(itemNovo(espacoId, numero, c.titulo, o))
+    }
+    const fora = recusadas.map((r) => r.erro).join('; ')
+    if (!novos.length) return { ok: false, erro: `nenhuma tarefa entrou no Auto: ${fora}` }
+    const lote = { id: novoId('l'), total: novos.length }
+    itens = [...itens, ...novos.map((i) => ({ ...i, lote: { ...lote } }))]
+    salvar()
+    avisarMudou(espacoId)
+    void pump()
+    const entraram = novos.map((i) => i.numero)
+    const quantas = entraram.length === 1 ? '1 tarefa entrou' : `${entraram.length} tarefas entraram`
+    return {
+      ok: true,
+      texto: `${quantas} na fila do Auto (${entraram.map((n) => `#${n}`).join(', ')}); ${emUso(itens)} de ${limite} rodando.${fora ? ` Ficaram de fora: ${fora}.` : ''}`,
+      entraram,
+      recusadas
+    }
+  }
+
+  /** Tira itens que ainda não começaram; o total do lote deles encolhe junto, para a contagem não os dar por terminados. */
+  function retirar(fora: readonly ItemDoAuto[]): void {
+    const ids = new Set(fora.map((i) => i.id))
+    const porLote = new Map<string, number>()
+    for (const i of fora) if (i.lote) porLote.set(i.lote.id, (porLote.get(i.lote.id) ?? 0) + 1)
+    itens = itens
+      .filter((i) => !ids.has(i.id))
+      .map((i) => {
+        const menos = i.lote ? porLote.get(i.lote.id) : undefined
+        return menos ? { ...i, lote: { id: i.lote!.id, total: Math.max(1, i.lote!.total - menos) } } : i
+      })
+  }
+
   function tirarDaFila(espacoId: string, numero: number): ResultadoDoAuto {
     const item = itens.find((i) => i.espacoId === espacoId && i.numero === numero && (i.status === 'fila' || i.status === 'comecando' || i.status === 'rodando'))
     if (!item) return { ok: false, erro: `a #${numero} não está na fila do Auto` }
     if (item.status !== 'fila') return { ok: false, erro: `a #${numero} está rodando no Auto: feche o agente antes` }
-    itens = itens.filter((i) => i.id !== item.id)
+    retirar([item])
     salvar()
     avisarMudou(espacoId)
     return { ok: true, texto: `A #${numero} saiu da fila do Auto.` }
+  }
+
+  function tirarLote(espacoId: string, loteId: string): ResultadoDoAuto {
+    const doLote = itens.filter((i) => i.espacoId === espacoId && i.lote?.id === loteId)
+    if (!doLote.length) return { ok: false, erro: 'esse lote não está mais no Auto' }
+    const naFila = doLote.filter((i) => i.status === 'fila')
+    if (!naFila.length) return { ok: false, erro: 'não há mais tarefa desse lote esperando a vez (as que rodam continuam: feche o agente para parar uma)' }
+    retirar(naFila)
+    salvar()
+    avisarMudou(espacoId)
+    void pump()
+    return { ok: true, texto: `${naFila.length === 1 ? '1 tarefa saiu' : `${naFila.length} tarefas saíram`} da fila; as que já começaram continuam.` }
   }
 
   function definirLimite(valor: unknown): ResultadoDoAuto {
@@ -452,6 +621,8 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
         ...(inicial.onde === 'andar' ? { andarNovo: { nome: `auto-${inicial.numero}` } } : {}),
         ...(inicial.duvidas !== 'usuario' ? { decisor: { funcao: inicial.duvidas.funcao } } : {})
       }
+      // a pasta solta antes de o decisor acabar de fechar: não abrir pedindo um que está indo embora
+      if (pedido.decisor) await Promise.all(fechandoDecisores)
       let r: RespostaAoAgente
       try {
         r = await d.abrir(inicial, pedido)
@@ -468,7 +639,9 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
         await d.fecharCartao(inicial.espacoId, cartao).catch(() => undefined)
         return falhar(`não consegui pôr a tarefa em Fazendo: ${pegou.erro}`, { cartao, ...(r.andarId ? { andarId: r.andarId } : {}), ...(r.pasta ? { pasta: r.pasta } : {}) })
       }
-      const decisor = r.decisor ? { cartao: r.decisor.id, nome: r.decisor.nome, abertoPeloAuto: r.decisor.aberto } : undefined
+      // o decisor reaproveitado que o Auto abriu para outra tarefa continua sendo do Auto: fecha com a última que o usa
+      const doAuto = (id: string): boolean => itens.some((o) => o.decisor?.cartao === id && o.decisor.abertoPeloAuto)
+      const decisor = r.decisor ? { cartao: r.decisor.id, nome: r.decisor.nome, abertoPeloAuto: r.decisor.aberto || doAuto(r.decisor.id) } : undefined
       const rodando = aplicar(id, { tipo: 'abriu', cartao, andarId: r.andarId, pasta: r.pasta, decisor, origem })
       if (!rodando) {
         // o item saiu do ar (cancelado por fora) enquanto abria: não deixa o cartão órfão
@@ -525,7 +698,10 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
       do {
         bombearDeNovo = false
         // um por vez: o andar novo e o cartão nascem em sequência (nunca dois ao mesmo tempo)
-        for (let proximo = proximoDaFila(itens, limite); proximo && !parada; proximo = proximoDaFila(itens, limite)) {
+        for (let proximo = proximoDaFila(candidatos(), limite, pastaDe); proximo && !parada; proximo = proximoDaFila(candidatos(), limite, pastaDe)) {
+          // guarda a pasta de agora: trocar a pasta do espaço não solta a que este agente está usando
+          // (candidato de pasta do espaço tem a chave sabida: `candidatos` tirou os outros)
+          if (proximo.onde === 'espaco') pastaDoInicio.set(proximo.id, pastaDe(proximo)!)
           const comecando = aplicar(proximo.id, { tipo: 'comecar', em: d.agora() })
           if (!comecando) break
           await comecar(comecando)
@@ -654,6 +830,8 @@ ${corpo}`)
     if (parada || vigiando) return
     vigiando = true
     try {
+      // link ou junção podem ter mudado de alvo: relê sem esperar (o guardado vale até a resposta chegar)
+      for (const espaco of espacosNaEspera()) resolverPasta(espaco)
       await limparPendentes()
       for (const item of itens.filter((i) => i.status === 'rodando')) {
         try {
@@ -672,9 +850,12 @@ ${corpo}`)
       const doEspaco = itens.filter((i) => i.espacoId === espacoId)
       const abertosDoEspaco = doEspaco.filter((i) => i.status === 'fila' || i.status === 'comecando' || i.status === 'rodando')
       const terminados = doEspaco.filter((i) => !abertosDoEspaco.includes(i))
-      return { limite, emUso: emUso(itens), itens: [...abertosDoEspaco, ...terminados] }
+      const esperando = esperandoAPasta(itens, pastaDe).filter((i) => i.espacoId === espacoId)
+      return { limite, emUso: emUso(itens), itens: [...abertosDoEspaco, ...terminados], ...(esperando.length ? { esperandoPasta: esperando.map((i) => i.id) } : {}) }
     },
     porNaFila,
+    porVarias,
+    tirarLote,
     tirarDaFila,
     definirLimite,
     dispensar,
@@ -683,7 +864,7 @@ ${corpo}`)
     tirarTarefaApagada(espacoId, numero) {
       const item = itens.find((i) => i.espacoId === espacoId && i.numero === numero && i.status === 'fila')
       if (!item) return false
-      itens = itens.filter((i) => i.id !== item.id)
+      retirar([item])
       salvar()
       avisarMudou(espacoId)
       return true

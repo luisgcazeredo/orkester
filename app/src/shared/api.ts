@@ -17,7 +17,7 @@ import type { FichaDeCatalogo } from './catalogo'
 import type { PreferenciasParciais } from './preferencias'
 import type { Esforco, ListaDeModelos, PadraoDoMotor } from './modelos'
 import type { TarefaDoAgente } from './kanban'
-import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto } from './kanbanAuto'
+import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto, ResultadoDoLote } from './kanbanAuto'
 import type { ApiChat, ModoDePermissao, MotorDoCartao } from './chat'
 import type { ApiUso } from './usoDaConta'
 import type { DecisaoDeAprovacao, PedidoSegurado } from './aprovacao'
@@ -885,6 +885,13 @@ export interface ApiKanbanAuto {
   ler(espacoId: string): Promise<EstadoDoAuto>
   /** Põe a tarefa na fila (`podeEntrar` confere). Função inexistente do decisor é recusada aqui, antes de qualquer andar. */
   rodar(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto>
+  /**
+   * (1.9.23) Põe de 2 a `MAXIMO_DO_LOTE` tarefas de uma vez, com as mesmas opções, na ordem dada. Erro comum (CLI, git,
+   * permissão, decisor) recusa tudo; recusa de uma tarefa não segura as outras (`recusadas`). Não mexe no limite.
+   */
+  porVarias(espacoId: string, numeros: number[], opcoes: OpcoesDoAuto): Promise<ResultadoDoLote>
+  /** (1.9.23) Tira do lote as que ainda não começaram; as que rodam continuam. */
+  tirarLote(espacoId: string, loteId: string): Promise<ResultadoDoAuto>
   /** Tira da fila o item que ainda não começou (o ×). Rodando não sai por aqui: feche o agente. */
   tirar(espacoId: string, numero: number): Promise<ResultadoDoAuto>
   /** Muda o limite (de 1 a 4). */
@@ -1283,6 +1290,8 @@ export const CANAIS_KANBAN_AUTO = {
   ler: 'kanban-auto:ler',
   rodar: 'kanban-auto:rodar',
   tirar: 'kanban-auto:tirar',
+  porVarias: 'kanban-auto:por-varias',
+  tirarLote: 'kanban-auto:tirar-lote',
   limite: 'kanban-auto:limite',
   dispensar: 'kanban-auto:dispensar',
   confiancaDoRepositorio: 'kanban-auto:confianca-do-repositorio',

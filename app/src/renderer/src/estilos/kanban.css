@@ -1479,3 +1479,27 @@
 .kanban-auto-campo.kanban-auto-marcar > span:first-child {
   color: var(--texto);
 }
+
+/* 1.9.23: o lote na coluna Auto e a lista de tarefas do "Rodar várias" */
+.kanban-auto-lote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 6px;
+  border-left: 2px solid var(--borda);
+}
+.kanban-auto-lote > .kanban-auto-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.kanban-auto-tarefas {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.kanban-auto-outras {
+  align-self: flex-start;
+}

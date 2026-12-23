@@ -442,7 +442,8 @@ servidor.registerTool(
   {
     ...metaDaFerramenta('kanban_auto_rodar'),
     inputSchema: {
-      numero,
+      numero: numero.optional().describe('Número da tarefa (o N de #N). Diga numero OU numeros.'),
+      numeros: z.array(z.number().int().min(1)).min(1).max(8).optional().describe('Várias tarefas de uma vez, sem repetir (de 2 a 8 entram como um lote), na ordem em que devem rodar.'),
       agente: z.enum(['claude', 'codex']).optional().describe('Qual agente roda. Padrão: claude.'),
       funcao: z.string().optional().describe('Função (papel) do agente; o motor, o modelo e o esforço saem dela.'),
       modelo: z.string().optional().describe('Modelo (manda sobre a função).'),
@@ -453,8 +454,10 @@ servidor.registerTool(
       espaco: espacoDoKanban
     }
   },
-  ({ numero: n, agente, funcao, modelo, esforco, permissao, onde, duvidas, espaco: ondeEspaco }) =>
-    rodarKanban(['auto', 'rodar', String(n)], comEspaco({ agente, funcao, modelo, esforco, permissao, onde, duvidas }, ondeEspaco))
+  ({ numero: n, numeros, agente, funcao, modelo, esforco, permissao, onde, duvidas, espaco: ondeEspaco }) => {
+    if ((n === undefined) === (numeros === undefined)) return falha(new Error('diga numero (uma tarefa) ou numeros (várias), um dos dois'), quemFala())
+    return rodarKanban(['auto', 'rodar', ...(numeros ?? [n]).map(String)], comEspaco({ agente, funcao, modelo, esforco, permissao, onde, duvidas }, ondeEspaco))
+  }
 )
 
 servidor.registerTool(

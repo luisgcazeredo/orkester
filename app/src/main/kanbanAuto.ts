@@ -3,10 +3,12 @@
 // módulos do app (`ork entregar`, apagar tarefa, `ork kanban auto`, MCP, bandeja).
 import { ipcMain } from 'electron'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { CANAIS_KANBAN_AUTO, type PedidoDoAgente } from '../shared/api'
 import { colunaDeTrabalho, type Quem } from '../shared/kanban'
-import type { EstadoDoAuto, ItemDoAuto, OpcoesDoAuto, ResultadoDoAuto } from '../shared/kanbanAuto'
+import type { EstadoDoAuto, ItemDoAuto, OpcoesDoAuto, ResultadoDoAuto, ResultadoDoLote } from '../shared/kanbanAuto'
+import { sistema } from './so/index'
 import { avisarLigadosMudaram, avisarNaBandeja } from './bandeja'
 import { gravarJsonAtomico, lerEspacoSalvo, PASTA_DADOS, pastaDeRedeLiberada } from './dados'
 import { pastaDoEspacoTocavel } from '../shared/trocarPasta'
@@ -19,7 +21,7 @@ import { avisarTodas, exigirDono } from './janelas'
 import { aplicarNoKanban, moverPeloAuto, tarefasDoKanban } from './kanban'
 import { abrirJanelaPronta, esperar, janelaDoEspaco, janelasProntas, pedirAJanela, semRoubarFoco } from './quadroDoAgente'
 import { criarArquivoDoAuto } from './arquivoDoAuto'
-import { criarFilaDoAuto, esperarCaixaLivre, type DependenciasDoAuto, type FilaDoAuto } from './filaDoAuto'
+import { chaveDaPastaReal, criarFilaDoAuto, esperarCaixaLivre, type DependenciasDoAuto, type FilaDoAuto } from './filaDoAuto'
 import { esperarSessao, fechadoDeProposito, sessaoPorId, telaDe } from './terminais'
 
 /** Quem o kanban registra quando o Auto mexe numa tarefa (tem a autoridade do usuário, que a soltou na coluna). */
@@ -143,6 +145,14 @@ function dependencias(): DependenciasDoAuto {
     permissaoSuportada: (agente, permissao) => permissaoSuportada(agente, permissao),
     conferirCli: (agente) => (programaNoPath(agente) ? null : `${agente === 'claude' ? 'Claude' : 'Codex'} não está instalado (não achei "${agente}" no PATH)`),
     pastaDoEspaco: (espacoId) => lerEspacoSalvo(espacoId)?.pasta ?? '',
+    // fora da thread principal: numa pasta de rede fora do ar o sistema leva ~20 s para desistir
+    chaveDaPasta: async (espacoId) => {
+      const pasta = lerEspacoSalvo(espacoId)?.pasta
+      if (!pasta) return espacoId
+      // pasta de rede recusada ou ainda na pergunta não é tocada: compara pelo caminho dito
+      const real = pastaDoEspacoTocavel(pasta, pastaDeRedeLiberada) ? await realpath(resolve(pasta)).catch(() => pasta) : pasta
+      return chaveDaPastaReal(pasta, { real: () => real, caixaInsensivel: sistema.caixaInsensivel })
+    },
     espacoEhGit: async (espacoId) => {
       const pasta = lerEspacoSalvo(espacoId)?.pasta
       // pasta de rede recusada ou ainda na pergunta não é tocada: "sem git agora"
@@ -280,6 +290,22 @@ export function registrarKanbanAuto(): void {
       return falha(e)
     }
   })
+  ipcMain.handle(CANAIS_KANBAN_AUTO.porVarias, async (evento, espacoId: unknown, numeros: unknown, opcoes: unknown): Promise<ResultadoDoLote> => {
+    try {
+      exigirDono(evento, texto(espacoId))
+      return await f.porVarias(texto(espacoId), Array.isArray(numeros) ? numeros.map(Number) : [], opcoes as OpcoesDoAuto)
+    } catch (e) {
+      return { ok: false, erro: e instanceof Error ? e.message : String(e) }
+    }
+  })
+  ipcMain.handle(CANAIS_KANBAN_AUTO.tirarLote, (evento, espacoId: unknown, loteId: unknown): ResultadoDoAuto => {
+    try {
+      exigirDono(evento, texto(espacoId))
+      return f.tirarLote(texto(espacoId), texto(loteId))
+    } catch (e) {
+      return falha(e)
+    }
+  })
   ipcMain.handle(CANAIS_KANBAN_AUTO.tirar, (evento, espacoId: unknown, numero: unknown): ResultadoDoAuto => {
     try {
       exigirDono(evento, texto(espacoId))
@@ -356,6 +382,11 @@ export function estadoDoAuto(espacoId: string): EstadoDoAuto {
 /** Pôr na fila (`ork kanban auto rodar`, MCP e a página usam este). Só o usuário: quem chama já conferiu que não é agente. */
 export function rodarNoAuto(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto> {
   return filaViva().porNaFila(espacoId, numero, opcoes)
+}
+
+/** Várias de uma vez (`ork kanban auto rodar 12 15` e o MCP). Só o usuário, como o de uma. */
+export function rodarVariasNoAuto(espacoId: string, numeros: number[], opcoes: OpcoesDoAuto): Promise<ResultadoDoLote> {
+  return filaViva().porVarias(espacoId, numeros, opcoes)
 }
 
 export function tirarDoAuto(espacoId: string, numero: number): ResultadoDoAuto {

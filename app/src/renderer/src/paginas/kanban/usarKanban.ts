@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LeituraDoKanban, OperacaoDoKanban, ResultadoDoKanban } from '../../../../shared/kanban'
-import type { EstadoDoAuto, OpcoesDoAuto, ResultadoDoAuto } from '../../../../shared/kanbanAuto'
+import type { EstadoDoAuto, OpcoesDoAuto, ResultadoDoAuto, ResultadoDoLote } from '../../../../shared/kanbanAuto'
 
 // Os dados do Kanban do espaço desta janela. O processo principal é o dono do arquivo: a página lê, pede mudanças e
 // relê quando chega o aviso `{ tipo: 'kanban' }` (agente, MCP ou outra janela gravou). A situação dos responsáveis
@@ -128,6 +128,9 @@ export interface DadosDoAuto {
   tirar: (numero: number) => Promise<ResultadoDoAuto>
   limite: (valor: number) => Promise<ResultadoDoAuto>
   dispensar: (itemId: string) => Promise<ResultadoDoAuto>
+  /** (1.9.23) Põe várias de uma vez (não mexe no limite). */
+  porVarias: (numeros: number[], opcoes: OpcoesDoAuto) => Promise<ResultadoDoLote>
+  tirarLote: (loteId: string) => Promise<ResultadoDoAuto>
 }
 
 /**
@@ -162,8 +165,8 @@ export function usarAuto(espacoId: string | undefined): DadosDoAuto {
   }, [espacoId, ler])
 
   const pedir = useCallback(
-    async (f: () => Promise<ResultadoDoAuto>): Promise<ResultadoDoAuto> => {
-      let r: ResultadoDoAuto
+    async <R extends { ok: boolean }>(f: () => Promise<R>): Promise<R | { ok: false; erro: string }> => {
+      let r: R | { ok: false; erro: string }
       try {
         r = await f()
       } catch (e) {
@@ -174,12 +177,14 @@ export function usarAuto(espacoId: string | undefined): DadosDoAuto {
     },
     [ler]
   )
-  const sem: ResultadoDoAuto = { ok: false, erro: 'nenhum espaço aberto nesta janela' }
+  const sem: { ok: false; erro: string } = { ok: false, erro: 'nenhum espaço aberto nesta janela' }
   return {
     estado,
     rodar: (numero, opcoes) => (espacoId ? pedir(() => window.ork.kanbanAuto.rodar(espacoId, numero, opcoes)) : Promise.resolve(sem)),
     tirar: (numero) => (espacoId ? pedir(() => window.ork.kanbanAuto.tirar(espacoId, numero)) : Promise.resolve(sem)),
     limite: (valor) => pedir(() => window.ork.kanbanAuto.limite(valor)),
-    dispensar: (itemId) => (espacoId ? pedir(() => window.ork.kanbanAuto.dispensar(espacoId, itemId)) : Promise.resolve(sem))
+    dispensar: (itemId) => (espacoId ? pedir(() => window.ork.kanbanAuto.dispensar(espacoId, itemId)) : Promise.resolve(sem)),
+    porVarias: (numeros, opcoes) => (espacoId ? pedir(() => window.ork.kanbanAuto.porVarias(espacoId, numeros, opcoes)) : Promise.resolve(sem)),
+    tirarLote: (loteId) => (espacoId ? pedir(() => window.ork.kanbanAuto.tirarLote(espacoId, loteId)) : Promise.resolve(sem))
   }
 }

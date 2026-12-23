@@ -97,6 +97,8 @@ export interface DetalheDoPedido {
   fluxo?: { id: string; nome: string; versao: string }
   /** revisão E (10/12): abrir pela fila Auto (`kanban auto rodar <n>`): o agente roda a tarefa `tarefa` sozinho. */
   auto?: true
+  /** (1.9.23) Fila Auto com várias tarefas (`kanban auto rodar 12 15`): todas, na ordem. Aí `tarefa` vem ausente. */
+  tarefas?: { numero: number; titulo?: string }[]
   /** revisão E (10/12): fechar por `ork sair --com-as-minhas`: `nome` = quem sai, e isto = quantos abertos por ele fecham junto. */
   descendentes?: number
   /** A 1ª linha do pedido inicial (abrir) ou da descrição (kanban criar), até ~160 letras. */

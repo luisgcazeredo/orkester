@@ -46,7 +46,7 @@ inside the cards, next to sticky notes, files, a browser and drawings. Three ide
 - **The agent has hands.** Inside any terminal on the canvas there is the `ork` command: with it the agent opens
   other agents, delegates, reads the screen of whoever is linked to it and arranges the canvas.
 
-It needs Windows 11 x64. Orkester does not ship Claude Code or Codex: install them separately, with your own
+It needs Windows 11 x64 (Linux and Mac are under test: see Operating systems). Orkester does not ship Claude Code or Codex: install them separately, with your own
 accounts. Without them, terminal cards work just the same.
 
 ## First steps
@@ -119,6 +119,7 @@ Clicking an active tool again goes back to Selecionar, and after you create a ca
 
 - **Agentes**: one button per preset (factory: Claude Code, Codex, a plain terminal). Creates the terminal in the middle
   of the screen.
+- **Limit**: at most 32 terminals open at once.
 - **Keys typed while the agent starts (1.9.18)**: what you type while the agent is still opening is kept and delivered when it is ready (before, it was lost). If the agent does not start within 25 s, what was kept is delivered anyway.
   of the screen.
 - **Funções**: one button per role (a saved part with a prompt). The agent is born with the role's name and gets
@@ -139,15 +140,13 @@ erase) and the colours. Clicking a stroke with Selecionar selects it; dragging m
 - **Top right**: **Arquivos e pastas (Ctrl+Shift+E)** opens the explorer on the right; **Ver tudo** frames all the
   content; **Tema claro / Tema escuro** switches the theme base.
 - **The centre** stays where it is when the board's width changes (the side panel opens or closes, the Leitor opens, the window is resized): nothing is cut off or shifted.
-- **Bottom right**: the **Andares** pill; **Mini-mapa**; **Contexto dos terminais**; and the zoom
+- **Bottom right**: the **Andares** pill; **Mini-mapa**; **Speedometer**; **Agents working now**; and the zoom
   (**Diminuir (Ctrl -)**, the value in %, which goes back to 100% when clicked, and **Aumentar (Ctrl +)**).
 
 **Mini-mapa**: a 200×130 thumbnail with one rectangle per card and the visible area. Click a point to take the
 screen there (dragging inside it does not move).
 
-**Contexto dos terminais**: lists the space's terminals with their state (free, working, question, finished), the
-context still left in % and a bar. Updates every 5 s; clicking a terminal takes you to it. "—" when the client
-does not let the context be read (Codex does not expose it).
+**Agents working now** (1.9.17): the button shows the number, and clicking it opens the list of agents that work now, in all spaces: name, icon, state and how long ago. Clicking an agent switches space if needed and takes you to its card.
 
 **Explorer on the right** ("Arquivos"): the space's (or the floor's) folder always stays pinned; **Abrir uma pasta
 aqui** adds others, each with **Atualizar** and **Tirar do explorador** (the folder on disk is not touched). Right
@@ -326,7 +325,7 @@ From left to right:
   opposite is also handled: if Claude's field is scrolled and the end of the request is out of sight ("↓ N more"), the
   app does not paste the next message on top or press an extra Enter.
 
-The header does not show the state (free, working…). That appears in the **Contexto dos terminais** panel (bottom
+The header does not show the state (free, working…). That appears in the **Agents working now** list (bottom
 right corner) and on the **Agentes** page.
 
 ### The terminal
@@ -423,7 +422,7 @@ in the [MCP guide](mcp.md).
 
 ## Operating systems (1.9.19)
 
-Windows does not change in this version. Linux and Mac are **under development**: the app runs only as a development build, with no package or installer outside Windows, and it is not ready for use. When Mac arrives, it will be unsigned.
+Windows does not change in this version. Linux and Mac are **under development**: the app runs only as a development build, with no official installer outside Windows (test packages exist), and it is not ready for use. When Mac arrives, it will be unsigned.
 
 - **Codex**: Orkester looks for `codex` on the PATH and also in each system's usual folders (on Mac, Homebrew; on Linux and Mac, `~/.local/bin`, `~/.npm-global/bin` and `~/.bun/bin`).
 - **Terminal on Mac**: the shell opens as a login shell, so the Homebrew PATH comes from the profile.
@@ -443,7 +442,7 @@ Codex has a chat too, like Claude. A Codex card **starts in chat** (one `codex a
 - **Chat to terminal** reopens with `codex resume`, with the card's model and effort. **Terminal to chat** first needs the
   first reply (the message says "espere a 1ª resposta", wait for the first reply).
 - **A Codex conversation that lives only in chat does not go dormant**: it opens straight away, without the Claude-style "Parou aqui (o app fechou)".
-- Codex's terminal history is **not** read for the chat, and Claude's history does not apply to a Codex card.
+- Codex's terminal history is read into the chat (since 1.9.17); Claude's history does not apply to a Codex card.
 
 **Approval requests.** A command or an edit shows on the card as it does for Claude. Codex offers several options, but
 Orkester only uses **Accept** and **Refuse**. "Accept for the session" and "accept and allow the command for good" never
@@ -567,6 +566,7 @@ The title is the first message you sent (the role's prompt does not count) until
 - **Model · effort**: filled in by the usual rule (what you ask for, then the role, then the preset). A hint says where it
   came from. Changing the model resets the effort.
 - **Folder**: the role's folder, or the space's. **Choose…** picks another.
+- **Folder without trust**: **On the Canvas** and **+ Agente** wait for **Confiar** (Trust) on the folder before they open; a failure shows on the form, not in the chat.
 - **Where it lives**: **Only in chat** (the default on this page) or **On the Canvas** (it gets a card).
 - **First message** (optional): it becomes the title. **Start conversation** (Ctrl+Enter) creates the conversation and sends it.
 
@@ -577,7 +577,7 @@ delegate column).
 
 **How it acts (1.9.15).** The box **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
 rodar fluxos** (Ask my approval before opening or closing agents, creating or moving tasks and turning on or running
-flows) sits between **Onde fica** and the first message. It starts checked or not from the default in Settings › Chat, and
+flows) sits between **Onde fica** and the first message. It starts checked or not from the default in Settings › General (Chat card), and
 holds only for this conversation (the **Configurações › Chat** link goes to the default and keeps what you typed). With
 **+ Agent**, the box is replaced by `Segue a chave de <root> (Pede aprovação)`, or `(Sozinho, você vê)`: the new agent
 follows the team's key. With shell the box is greyed out; with Codex it is active since 1.9.17. The key changes later in the team panel or the **⋯**.
@@ -673,7 +673,7 @@ round shows one line, `⏸ Esperando você aprovar: …`, with no timer.
 [//]: # "main/portaoDaAprovacao.ts, shared/aprovacao.ts, chat/PedidoPreso.tsx, chat/PainelDoTime.tsx, ui/AvisoDeAprovacao.tsx (1.9.15, frentes E and F2)"
 
 The team panel has the key **Sozinho, você vê | Pede aprovação** (Alone, you see | Ask for approval). The default for new
-conversations comes from Settings › Chat. The card menu and the **⋯** of the conversation also change the key. With
+conversations comes from Settings › General (Chat card). The card menu and the **⋯** of the conversation also change the key. With
 **Pede aprovação** on, whatever spends or changes something waits for you before it happens:
 
 - **Open** an agent (`ork abrir`, `ork trocar`, bringing up a saved team with `ork partitura usar`).
@@ -768,8 +768,7 @@ Shows how much of the Claude and Codex account has been used. It is information 
 
 - **Summary**: the speedometer shows only the agents that already gave a number. An agent that does not report does not show as 0%.
 - **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). The colour turns amber from 80% and red from 95%. (In 1.9.17 the badge in the page bar is gone.)
-- **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o uso da conta na barra** (show
-  account usage on the bar), on by default.
+- **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o uso da conta** (show account usage), on by default.
 - **Claude**: the **week** window; the **5-hour** window from the status line, terminal only (below). The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
 - **Codex**: the **5-hour** window and the **week** window.
 - **The Claude 5-hour window, from the status line (1.9.17, terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. The 5-hour line **only shows with a number**, or with **não se aplica** (does not apply) when the status line confirms the account does not have the window. With neither, it does not show; never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
@@ -842,6 +841,9 @@ formatado** on `.md`; line wrap; **diff ↔ whole file**; **Reler agora**; **Rec
 the name and "N arquivos"; double click opens). Without git, or for a new file, it shows the whole file and says
 why.
 
+**Pede aprovação** (Ask for approval, in the agent menu): turns on or off the key that asks for your approval before the agent's actions; the default comes from the Chat card in Settings › General.
+**Ligar a ▸** (Connect to ▸): links this agent to another one on the board (creates a rope).
+
 **"Visor do código" menu** (in the agent menu and on the code icon in the footer): turn on/off **Mostrar no
 visor sozinho o que ele gravar**; **Mostrar o último arquivo mexido no visor**; **Árvores** ▸; collapse, open,
 gather beside the agent or **Fechar o visor e parar de abrir**; **Mostrar as linhas até os visores**.
@@ -852,7 +854,7 @@ gather beside the agent or **Fechar o visor e parar de abrir**; **Mostrar as lin
 collapses or opens them all; dragging takes the whole tree. An agent creates trees with `ork arvore`.
 
 **A single file**: explorer → **Ver o código no quadro**. Code card menu: see whole / see what changed, open /
-collapse, take out of the agent's column / give back, open in the system program, show in Explorer.
+collapse, take out of the agent's column / give back, open in the system program, show the folder.
 
 Limits: up to 50 files per viewer. A folder that is too big is not watched ("aponte o agente para a pasta do
 projeto", point the agent at the project folder).
@@ -875,7 +877,7 @@ there: two teams work on the same project without stepping on each other. The ma
   background menu, the palette and the space list. Off the ground floor, the indicator in the top left corner goes
   back to the ground floor.
 - **Floor menu**: **Ir para este andar**, **Renomear…**, **Status** ▸ (Trabalhando, Travado (precisa de você), Em
-  revisão, Pronto, Sem status; shown as a coloured dot), **Mostrar pasta do andar no Explorer**, **Juntar ao
+  revisão, Pronto, Sem status; shown as a coloured dot), **Mostrar a pasta do andar** (abre a própria pasta do andar), **Juntar ao
   principal…** (git only) and **Apagar andar…**.
 - **Juntar ao principal** (merge into main): does a `--no-ff` merge of the floor's branch into the ground floor's
   branch, takes the floor off the canvas and deletes its folder (with an option to delete the branch too). It is
@@ -895,7 +897,7 @@ there: two teams work on the same project without stepping on each other. The ma
 - **Space list**: "Filtrar", **Nova janela** (Ctrl+Shift+N) and **Novo espaço de trabalho** at the top. Each space
   shows how many terminals it has and an icon when it is open in another window ("clique para ir até ela", click
   to go to it). Click opens; double click renames; the floors appear under each space.
-- **Space menu**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar pasta no Explorer,
+- **Space menu**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço,
   **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (the canvas, the sticky notes and the floors leave the app; the
   project folder and the git branches are not touched; close its window first).
 - **Trocar a pasta…** (change the folder, 1.9.9): changes the space's project folder, from its menu (it works for the
@@ -1242,6 +1244,14 @@ the task while you do something else. It is the same kanban as always: no coordi
 - **Commands and tools**: `ork kanban auto` and the MCP tools `kanban_auto`, `kanban_auto_rodar`, `kanban_auto_tirar` and
   `kanban_auto_limite` are in [`ork.md`](ork.md#kanban) and [`mcp.md`](mcp.md#tools).
 
+
+### Run several and the wait for the folder (1.9.23)
+
+- **Run several**: pick several tasks in the Auto column. They become a **batch**: the queue runs up to the PC limit and the rest waits. From the `ork`, `ork kanban auto rodar 12 15 18`.
+- **+ other tasks**: adds tasks to a batch that is already running.
+- **Proposed limit**: when you confirm a batch bigger than the limit, the form proposes a limit of **2** and warns what it means for the quota (more than one agent at the same time). You confirm or adjust. Whoever confirms raises the PC limit.
+- **The batch is one set**: the counter shows progress, for example `Lote · 1 de 3 terminadas` (batch · 1 of 3 finished). **Tirar o lote** (take out the batch) removes the whole batch; removing one task only shrinks the total.
+- **Wait for the folder**: tasks that use the **same folder** run one at a time; the others show **esperando a pasta** (waiting for the folder), on the column and on the task badge. The folder is compared by its real path: a junction and a difference in capitals count as the same. Spaces in different folders run together, even when they belong to the same repository.
 ## The Fluxos page
 
 [//]: # "paginas/fluxos/{Fluxos,Lista,Pastas,Editor,PainelDoNo,Execucoes,ConfirmarLigar}.tsx, paginas/fluxos/editor/teclas.ts, shared/fluxos/*, main/fluxos/servico.ts, main/regrasDaBandeja.ts, main/bandeja.ts"
@@ -1378,6 +1388,7 @@ left, four sections: **Geral** (general), **Aparência** (appearance), **Conexõ
 - **Sobre** (about): the Orkester version and those of Electron and Chromium.
 - **Onde ficam os dados** (where the data lives): the **Pasta de dados** (data folder) and the **Registro (log)**
   (one `.jsonl` a day with these `ork` commands: abrir, pedir, entregar, fechar, limpar, passar, sair and teclas; plus the inbox entries (`caixa-*`) and routine sends), each with **Abrir pasta**.
+- **Chat**: **Mostrar o código sendo escrito** (show the code being written: an 8-line window while the agent writes; off, only the "Escrevendo x.ts…" line) and **Conversa nova pede minha aprovação antes** (new conversations ask for my approval first: the default of the New conversation).
 - **Quadro**: **Linhas entre o agente e os visores dele** (lines between an agent and its viewers; the
   same option as "Mostrar as linhas até os visores").
 - **Aparência**: the theme in use and **Mudar o tema e a cor de destaque**.
@@ -1565,7 +1576,7 @@ How a team usually works:
   tells whoever asked with `[ork · aviso do Orkester]`.
 - An agent only reaches whoever is linked to it (link or band) or whoever it opened.
 
-The full reference, with the 37 verbs, is in [`ork.md`](ork.md).
+The full reference, with the 38 verbs, is in [`ork.md`](ork.md).
 
 ## Connecting your own Claude from outside (MCP)
 
@@ -1606,6 +1617,14 @@ does not delete it.
 
 Unreadable files are not deleted: the app keeps a `.ruim` copy beside them before writing again.
 
+
+### Folders missing from the table (1.9.23)
+
+- `chats/<card>.jsonl`: the Chat conversation, one line per event.
+- `funcoes/fotos/`: the function photos (see Function photo).
+- `kanban-auto.json`: the queue of the Kanban Auto column.
+- `cano.json`: the `ork` channel (pipe).
+- `andares/`, `area/`, `paginas/` and `registro/`: floors, the work area, the "+" pages and the log.
 ## Tips and common problems
 
 - **The keyboard does not go to the terminal.** Click the card to select it **on its own**. With other items

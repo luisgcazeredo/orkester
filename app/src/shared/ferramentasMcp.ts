@@ -118,7 +118,7 @@ export const FERRAMENTAS_MCP = {
   kanban_auto_rodar: {
     titulo: 'Rodar uma tarefa sozinha (Auto)',
     descricao:
-      'Põe a tarefa na fila do Auto: o Orkester abre um agente Claude ou Codex (num andar novo com ramo próprio, ou na pasta do espaço), entrega a tarefa inteira, e no fim comenta na tarefa e a leva para Revisão. Só do usuário: um agente num terminal do Orkester é recusado. A tarefa precisa estar fora da coluna final, sem ninguém trabalhando nela e fora da fila.'
+      'Põe a tarefa na fila do Auto: o Orkester abre um agente Claude ou Codex (num andar novo com ramo próprio, ou na pasta do espaço), entrega a tarefa inteira, e no fim comenta na tarefa e a leva para Revisão. Só do usuário: um agente num terminal do Orkester é recusado. A tarefa precisa estar fora da coluna final, sem ninguém trabalhando nela e fora da fila. Para várias de uma vez (um lote de 2 a 8, com as mesmas opções), use numeros no lugar de numero: cada uma ganha o próprio agente; na pasta do espaço roda uma por vez.'
   },
   kanban_auto_tirar: {
     titulo: 'Tirar uma tarefa da fila do Auto',

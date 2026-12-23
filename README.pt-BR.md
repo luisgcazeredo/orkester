@@ -46,6 +46,8 @@ Três ideias seguram o resto:
 | **Bandas** | Grupos desenhados como moldura: quem está dentro fala com todos os de dentro. |
 | **Partituras** | Times inteiros salvos — agentes, funções, recados, cordas, bandas — que sobem de uma vez num espaço novo, em qualquer projeto. |
 | **Rotinas** | Um pedido digitado num cartão a cada X minutos, todo dia ou toda semana. Se o terminal estiver ocupado, parado numa pergunta ou encerrado, a rotina pula a vez em vez de escrever no meio do trabalho. |
+| **Chat** | Converse com Claude ou Codex no cartão: a conversa em mensagens, com a chave de aprovação, ou o terminal, com a mesma conversa |
+| **Kanban** | Um quadro por espaço, com tarefas, colunas, comentários e uma coluna Auto que roda tarefas com um agente |
 | **Fluxos** | Automações desenhadas em nós, no estilo de uma tela de automação: um gatilho (tarefa que muda de coluna no Kanban, entrega, agente que parou, relógio ou um botão) e o que fazer — recado a um agente, tarefa, aviso, condição, JavaScript isolado, chamada HTTP com credencial cifrada. Travas contra laço e excesso, histórico de execuções, e o que roda código ou fala com a internet só liga com a sua confirmação. Guia: [`docs/fluxos.pt-BR.md`](docs/fluxos.pt-BR.md). |
 | **Andares** | Cópias isoladas do repositório por `git worktree`, para dois times mexerem no mesmo projeto sem se atropelar. |
 | **Árvores de código** | Os arquivos que o agente toca viram cartões ao lado dele, com o diff do git, agrupados por frente de trabalho. |
@@ -75,7 +77,7 @@ O que mudou em cada versão: [Releases](https://github.com/luisgcazeredo/orkeste
 
 ## Compilar do código
 
-Precisa de **Node 24** e **Windows 11 x64**.
+Precisa de **Node 24** e **Windows 11 x64** (Linux e Mac: em teste).
 
 ```powershell
 git clone https://github.com/luisgcazeredo/orkester.git
@@ -95,7 +97,7 @@ As ferramentas de teste do projeto não fazem parte deste repositório.
 ## Manual de uso
 
 Primeira vez no Orkester? **[`docs/manual.pt-BR.md`](docs/manual.pt-BR.md)** explica cada página, botão, menu e
-atalho: o quadro, os cartões de agente, cordas, bandas, partituras, andares, Leitor, Rotinas, Agentes, Kanban,
+atalho: o quadro, os cartões de agente, cordas, bandas, partituras, andares, Leitor, Chat, Rotinas, Agentes, Kanban,
 Fluxos, Configurações (aparência, conexões, credenciais, atalhos) e páginas próprias, mais onde ficam os dados e os problemas
 comuns.
 
@@ -112,7 +114,7 @@ ork banda criar "Nome" …      põe uma moldura em volta de agentes: todos se f
 ork partitura usar "Nome"     sobe um time salvo ao seu lado
 ```
 
-São seis de cerca de trinta verbos. **A referência completa está em
+São seis de 38 verbos. **A referência completa está em
 [`docs/ork.pt-BR.md`](docs/ork.pt-BR.md).**
 
 ## Ligar o seu Claude (MCP)
@@ -148,15 +150,10 @@ docs/              o manual de uso, as referências do `ork` e do MCP e os guias
 
 ## Estado
 
-Em uso diário no Windows. Só Windows 11 x64 — nada no código
-impede outro sistema de propósito, mas nada foi testado fora dele.
+Em uso diário no Windows 11 x64. **Linux e Mac estão em teste**: sem instalador oficial, só pacotes de teste gerados pela CI. O código não
+prende a outro sistema de propósito; Linux e Mac só passaram nas provas automáticas, e ninguém viu a tela neles.
 
 ## Licença
 
-Ainda sem licença: o código está aqui para ser lido, não para ser reaproveitado. Se você quiser usar alguma
-parte, abra uma issue e peça.
+GNU General Public License v3.0 ou posterior (GPL-3.0-or-later). Veja [LICENSE](LICENSE). © Luís Azeredo.
 
----
-
-Projeto pessoal de [@luisgcazeredo](https://github.com/luisgcazeredo), feito para o uso dele. Não há promessa
-de suporte nem de compatibilidade entre versões.

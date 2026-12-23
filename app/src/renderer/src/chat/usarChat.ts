@@ -42,8 +42,10 @@ interface Interno {
   enviandoDesde: number
   /** Eventos que chegaram enquanto o histórico do Codex vinha: reaplicados por cima dele. */
   durante?: EventoDoChat[]
-  /** Quem liga disse qual é o agente (só o Codex tem histórico a importar). */
+  /** O agente que o último a dizer informou (só o Codex tem histórico a importar). */
   agente?: string
+  /** Sobe quando o agente muda: a resposta de um histórico pedido antes disso é descartada. */
+  trocas?: number
   /** O retrato inicial já foi aplicado: a importação do `ligar` cuida do 1º pedido; um estado que chega antes dele não pede por conta própria. */
   retratoAplicado?: boolean
 }
@@ -155,9 +157,12 @@ export function religarDepoisDaTroca(id: string): void {
  */
 async function importarHistoricoDoCodex(id: string, c: Interno, estado: EstadoDoChat | null, agente?: string): Promise<void> {
   if (!deveImportarHistoricoCodex(estado, agente) || c.vista.historicoCodex === 'carregando') return
+  const trocas = c.trocas
   c.durante = []
   mudar(id, { historicoCodex: 'carregando', historicoMotivo: '' })
   const r = await api().importarHistoricoCodex(id).catch(() => null)
+  // o agente mudou enquanto vinha (mesmo que tenha voltado): não é mais desta conversa, e `durante` já é de outro pedido
+  if (c.trocas !== trocas) return
   const guardados = c.durante ?? []
   c.durante = undefined
   if (conversas.get(id) !== c) return
@@ -168,7 +173,7 @@ async function importarHistoricoDoCodex(id: string, c: Interno, estado: EstadoDo
   mudar(id, { modelo, mensagensDoTerminal: d.mensagensDoTerminal ?? 0, historicoCodex: 'pronto', historicoTruncado: d.truncado, historicoMotivo: '' })
 }
 
-/** Liga uma tela à conversa. Devolve a função que a solta. `agente` (opcional) evita pedir o histórico do Codex a um Claude. */
+/** Liga uma tela à conversa. Devolve a função que a solta. `agente`: só com `codex` o histórico é pedido; vale o último informado. */
 export function ligarConversa(id: string, agente?: string): () => void {
   let c = conversas.get(id)
   if (!c) {
@@ -176,6 +181,14 @@ export function ligarConversa(id: string, agente?: string): () => void {
     conversas.set(id, c)
   }
   c.refs++
+  // D4: a conversa já ligada adota o agente informado depois (outra tela, ou a troca Claude ↔ Codex); virou Codex, pede o que faltou
+  if (c.refs > 1 && agente !== undefined && agente !== c.agente) {
+    c.agente = agente
+    c.trocas = (c.trocas ?? 0) + 1
+    c.durante = undefined
+    mudar(id, { historicoCodex: 'nenhum', historicoTruncado: false, historicoMotivo: '' })
+    if (c.retratoAplicado && devePedirQuandoOEstadoChega(c.vista.historicoCodex, c.vista.estado, agente)) void importarHistoricoDoCodex(id, c, c.vista.estado, agente)
+  }
   if (c.refs === 1) {
     const mesmo = c
     mesmo.agente = agente
@@ -198,7 +211,7 @@ export function ligarConversa(id: string, agente?: string): () => void {
           pronto = true
           mesmo.retratoAplicado = true
           guardados.forEach((g) => receber(id, g))
-          void importarHistoricoDoCodex(id, mesmo, mesmo.vista.estado ?? retrato.estado, agente)
+          void importarHistoricoDoCodex(id, mesmo, mesmo.vista.estado ?? retrato.estado, mesmo.agente)
         },
         () => {
           pronto = true

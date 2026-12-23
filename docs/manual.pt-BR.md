@@ -45,7 +45,7 @@ verdade dentro dos cartões, ao lado de post-its, arquivos, navegador e desenhos
 - **O agente tem mão.** Dentro de qualquer terminal do quadro existe o comando `ork`: com ele o agente abre outros
   agentes, delega, lê a tela de quem está ligado a ele e organiza o quadro.
 
-Precisa de Windows 11 x64. O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
+Precisa de Windows 11 x64 (Linux e Mac estão em teste: ver Sistemas operacionais). O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
 Sem eles, os cartões de terminal funcionam igual.
 
 ## Primeiros passos
@@ -79,7 +79,7 @@ Sem eles, os cartões de terminal funcionam igual.
 [//]: # "casca/Casca.tsx:201-209, casca/BarraPaginas.tsx, paginas/configuracoes/abrir.ts, App.tsx:39-55"
 
 - **Barra de páginas** (trilho de ícones, à esquerda de tudo). De cima para baixo: **Quadro**, **Leitor de
-  Markdown**, **Rotinas**, **Agentes**, **Kanban**, **Fluxos**; depois um traço e as suas páginas
+  Markdown**, **Chat**, **Rotinas**, **Agentes**, **Kanban**, **Fluxos**; depois um traço e as suas páginas
   próprias ("Nome (página própria)"); depois o **+** (páginas próprias); e, no pé, a **engrenagem**, que abre as
   [Configurações](#configurações) (geral, aparência, conexões e atalhos). A página em tela fica marcada. Passe o
   mouse para ver o nome.
@@ -115,6 +115,7 @@ Clicar de novo numa ferramenta ativa volta para Selecionar, e depois de criar um
 **Menu do terminal:**
 
 - **Agentes**: um botão por preset (de fábrica: Claude Code, Codex, Só o terminal). Cria o terminal no centro da tela.
+- **Limite**: há um teto de 32 terminais abertos ao mesmo tempo.
 - **Teclas durante a subida (1.9.18)**: o que você digita enquanto o agente ainda está abrindo fica guardado e chega quando ele fica pronto (antes sumia). Se o agente não subir em 25 s, o que ficou guardado é entregue do mesmo jeito.
 - **Funções**: um botão por função (papel salvo com prompt). O agente nasce com o nome da função e recebe o prompt
   dela como primeiro pedido. Com mais de 8 funções aparece "Filtrar funções…" (Enter abre a primeira).
@@ -133,15 +134,13 @@ dos traços para apagar) e as cores. Clicar num traço com Selecionar o selecion
 - **Superior direito**: **Arquivos e pastas (Ctrl+Shift+E)** abre o explorador da direita; **Ver tudo** enquadra
   todo o conteúdo; **Tema claro / Tema escuro** troca a base do tema.
 - **O centro** fica onde está quando a largura do quadro muda (a lateral abre ou fecha, o Leitor abre, a janela muda de tamanho): nada é cortado nem deslocado.
-- **Inferior direito**: a pílula **Andares**; **Mini-mapa**; **Contexto dos terminais**; e o zoom
+- **Inferior direito**: a pílula **Andares**; **Mini-mapa**; **Velocímetro**; **Agentes trabalhando agora**; e o zoom
   (**Diminuir (Ctrl -)**, o valor em %, que volta a 100% ao clicar, e **Aumentar (Ctrl +)**).
 
 **Mini-mapa**: uma miniatura de 200×130 com um retângulo por cartão e a área visível. Clique num ponto para levar a
 tela até lá (arrastar dentro dele não move).
 
-**Contexto dos terminais**: lista os terminais do espaço com a situação (livre, trabalhando, pergunta,
-encerrado), o contexto que ainda resta em % e uma barra. Atualiza a cada 5 s; clicar num terminal leva até ele. "—"
-quando o cliente não deixa ler o contexto (o Codex não expõe).
+**Agentes trabalhando agora** (1.9.17): mostra o número no botão e, ao clicar, a lista dos agentes que trabalham agora, em todos os espaços: nome, ícone, situação e há quanto tempo. Clicar num agente troca de espaço se for preciso e leva ao cartão.
 
 **Explorador da direita** ("Arquivos"): a pasta do espaço (ou do andar) fica sempre fixa; **Abrir uma pasta aqui**
 acrescenta outras, cada uma com **Atualizar** e **Tirar do explorador** (a pasta no disco não é tocada). Botão
@@ -314,7 +313,7 @@ Da esquerda para a direita:
   também é cuidado: se o campo do Claude está rolado e o fim do pedido não aparece ("↓ N more"), o app não cola o
   próximo recado por cima nem aperta Enter a mais.
 
-O cabeçalho não mostra a situação (livre, trabalhando…). Ela aparece no painel **Contexto dos terminais** (canto
+O cabeçalho não mostra a situação (livre, trabalhando…). Ela aparece na lista **Agentes trabalhando agora** (canto
 inferior direito) e na página **Agentes**.
 
 ### O terminal
@@ -408,7 +407,7 @@ O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia d
 
 ## Sistemas operacionais (1.9.19)
 
-O Windows não muda nesta versão. Linux e Mac estão **em desenvolvimento**: o app roda só como build de desenvolvimento, sem pacote nem instalador fora do Windows, e não está pronto para uso. Quando o Mac chegar, será sem assinatura.
+O Windows não muda nesta versão. Linux e Mac estão **em desenvolvimento**: o app roda só como build de desenvolvimento, sem instalador oficial fora do Windows (há pacotes em teste), e não está pronto para uso. Quando o Mac chegar, será sem assinatura.
 
 - **Codex**: o Orkester procura o `codex` no PATH e também em pastas comuns de cada sistema (no Mac, o Homebrew; no Linux e no Mac, `~/.local/bin`, `~/.npm-global/bin` e `~/.bun/bin`).
 - **Terminal no Mac**: o shell abre como shell de login, para o PATH do Homebrew vir do perfil.
@@ -428,7 +427,7 @@ o seletor Chat│Terminal vale para ele. A conversa é a mesma (a thread do Code
 - **Chat para terminal** reabre com `codex resume`, com o modelo e o esforço do cartão. **Terminal para chat** exige a
   primeira resposta antes (a mensagem diz "espere a 1ª resposta").
 - **Conversa só no Chat com Codex não dorme**: ela abre direto, sem o "Parou aqui (o app fechou)" da conversa do Claude.
-- O histórico do terminal do Codex **não** é lido para o chat, e o do Claude não vale para cartão de Codex.
+- O histórico do terminal do Codex é lido para o chat (desde a 1.9.17); o do Claude não vale para cartão de Codex.
 
 **Pedidos de aprovação.** O comando e a edição aparecem no cartão como os do Claude. O Codex oferece várias opções, mas o
 Orkester só usa **Aceitar** e **Recusar**. Nunca aparece "aceitar para a sessão" nem "aceitar e liberar o comando para
@@ -528,7 +527,7 @@ confiar, o cartão reabre em chat.
 
 ### Página Chat (barra lateral)
 
-A página **Chat**, na barra lateral, lista as conversas de Claude do espaço, em quatro seções:
+A página **Chat**, na barra lateral, lista as conversas de Claude e de Codex do espaço, em quatro seções:
 
 - **Esperam você**: no topo, só quando alguma conversa espera você (um pedido, uma pergunta, um plano). O ícone da página
   ganha um número.
@@ -550,6 +549,7 @@ O título é a sua primeira mensagem (o prompt da função não conta) até voc�
 - **Modelo · esforço**: vem preenchido pela regra de sempre (o que você pediu, depois a função, depois o preset). Uma dica
   diz de onde veio. Trocar o modelo zera o esforço.
 - **Pasta**: a da função ou a do espaço. **Escolher…** escolhe outra.
+- **Pasta sem confiança**: **No Quadro** e **+ Agente** esperam o **Confiar** da pasta antes de abrir; a falha aparece no formulário, não no chat.
 - **Onde fica**: **Só no Chat** (o padrão desta página) ou **No Quadro** (ganha um cartão).
 - **Primeira mensagem** (opcional): vira o título. **Começar conversa** (Ctrl+Enter) cria a conversa e envia.
 
@@ -559,7 +559,7 @@ Um selo **coordena** marca a função que coordena o espaço (a que recebe as de
 
 **Como age (1.9.15).** A caixa **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
 rodar fluxos** vem entre **Onde fica** e a primeira mensagem. Ela já nasce marcada ou não pelo padrão de Configurações ›
-Chat, e vale só para esta conversa (o link **Configurações › Chat** leva ao padrão e guarda o que você digitou). Com
+Chat, e vale só para esta conversa (o link **Configurações › Geral** (cartão **Chat**) leva ao padrão e guarda o que você digitou). Com
 **+ Agente**, no lugar da caixa aparece `Segue a chave de <raiz> (Pede aprovação)`, ou `(Sozinho, você vê)`: o agente
 novo segue a chave do time. Com shell a caixa fica apagada; com Codex ela fica ativa (1.9.17). A chave muda depois no painel do time ou no **⋯**.
 
@@ -653,7 +653,7 @@ rodada mostra uma linha, `⏸ Esperando você aprovar: …`, sem cronômetro.
 [//]: # "main/portaoDaAprovacao.ts, shared/aprovacao.ts, chat/PedidoPreso.tsx, chat/PainelDoTime.tsx, ui/AvisoDeAprovacao.tsx (1.9.15, frentes E e F2)"
 
 O painel do time tem a chave **Sozinho, você vê | Pede aprovação**. O padrão para as conversas novas vem de
-Configurações › Chat. O menu do cartão e o **⋯** da conversa também mudam a chave. Com **Pede aprovação** ligado, o que
+Configurações › Geral (cartão Chat). O menu do cartão e o **⋯** da conversa também mudam a chave. Com **Pede aprovação** ligado, o que
 gasta ou muda espera você antes de acontecer:
 
 - **Abrir** um agente (`ork abrir`, `ork trocar`, subir um time salvo com `ork partitura usar`).
@@ -744,7 +744,7 @@ Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação
 
 - **Resumo**: o velocímetro mostra só os agentes que já deram número. Quem não informa não aparece como 0%.
 - **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. A cor fica âmbar a partir de 80% e vermelha a partir de 95%. (Na 1.9.17 o selo da barra de páginas saiu.)
-- **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o uso da conta na barra** (ligada por padrão).
+- **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o uso da conta** (liga e desliga o velocímetro; ligada por padrão).
 - **Claude**: a janela de **semana**; a de **5 h** pela linha de status, só em terminal (abaixo). A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
 - **Codex**: a janela de **5 h** e a de **semana**.
 - **Janela de 5 h do Claude, pela linha de status (1.9.17, só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. A linha de 5 h **só aparece com dado** ou, quando a linha de status confirma que a conta não tem a janela, com **não se aplica**. Sem nenhum dos dois, ela não aparece; nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
@@ -815,6 +815,9 @@ canaleta). Uma linha fina liga o agente ao visor.
 bloquinho com o nome e "N arquivos"; clique duplo abre). Sem git, ou arquivo novo, mostra o arquivo inteiro e diz
 por quê.
 
+**Pede aprovação** (no menu do agente): liga ou desliga a chave que pede a sua aprovação antes das ações do agente; o padrão vem do cartão Chat em Configurações › Geral.
+**Ligar a ▸**: liga este agente a outro do quadro (cria uma corda).
+
 **Menu "Visor do código"** (no menu do agente e no ícone de código do rodapé): ligar/desligar **Mostrar no
 visor sozinho o que ele gravar**; **Mostrar o último arquivo mexido no visor**; **Árvores** ▸; recolher, abrir,
 juntar ao lado do agente ou **Fechar o visor e parar de abrir**; **Mostrar as linhas até os visores**.
@@ -825,7 +828,7 @@ juntar ao lado do agente ou **Fechar o visor e parar de abrir**; **Mostrar as li
 clicar recolhe ou abre todos; arrastar leva a árvore inteira. Um agente cria árvores com `ork arvore`.
 
 **Um arquivo só**: explorador → **Ver o código no quadro**. Menu do cartão de código: ver inteiro / ver o que
-mudou, abrir / recolher, tirar da coluna do agente / devolver, abrir no programa do sistema, mostrar no Explorer.
+mudou, abrir / recolher, tirar da coluna do agente / devolver, abrir no programa do sistema, mostrar a pasta.
 
 Limites: até 50 arquivos por visor. Pasta grande demais não é vigiada ("aponte o agente para a pasta do projeto").
 
@@ -844,7 +847,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
   2 alterados" ou "em dia", atualizado a cada 5 s, também com a janela minimizada). Clique entra; botão direito abre o menu. Também pelo menu do
   fundo, pela paleta e pela lista de espaços. Fora do térreo, o indicador no canto superior esquerdo volta ao térreo.
 - **Menu do andar**: **Ir para este andar**, **Renomear…**, **Status** ▸ (Trabalhando, Travado (precisa de você),
-  Em revisão, Pronto, Sem status; aparece como um ponto colorido), **Mostrar pasta do andar no Explorer**, **Juntar
+  Em revisão, Pronto, Sem status; aparece como um ponto colorido), **Mostrar a pasta do andar** (abre a própria pasta do andar), **Juntar
   ao principal…** (só com git) e **Apagar andar…**.
 - **Juntar ao principal**: faz um merge `--no-ff` do ramo do andar no ramo do térreo, tira o andar do quadro e
   apaga a pasta dele (opção de apagar o ramo também). É recusado se o térreo está sem ramo (HEAD solto) ou se o
@@ -863,7 +866,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
 - **Lista de espaços**: "Filtrar", **Nova janela** (Ctrl+Shift+N) e **Novo espaço de trabalho** no topo. Cada
   espaço mostra quantos terminais tem e um ícone quando está aberto em outra janela ("clique para ir até ela").
   Clique abre; clique duplo renomeia; os andares aparecem embaixo de cada espaço.
-- **Menu do espaço**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar pasta no Explorer,
+- **Menu do espaço**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço (abre a própria pasta do espaço),
   **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (o quadro, os post-its e os andares saem do app; a pasta do
   projeto e os ramos do git não são tocados; feche a janela dele antes).
 - **Trocar a pasta…** (1.9.9): muda a pasta do projeto do espaço, no menu dele (vale para o espaço aberto aqui, para o
@@ -1201,6 +1204,14 @@ na tarefa enquanto você faz outra coisa. É o mesmo Kanban de sempre: sem coord
   `kanban_auto_tirar` e `kanban_auto_limite` estão em [`ork.pt-BR.md`](ork.pt-BR.md#kanban) e
   [`mcp.pt-BR.md`](mcp.pt-BR.md#ferramentas).
 
+
+### Rodar várias e a espera pela pasta (1.9.23)
+
+- **Rodar várias**: escolha várias tarefas na coluna Auto. Viram um **lote**: a fila roda até o limite do PC e o resto espera. Pelo `ork`, `ork kanban auto rodar 12 15 18`.
+- **+ outras tarefas**: acrescenta tarefas ao lote que já está rodando.
+- **Limite proposto**: ao confirmar um lote maior que o limite, o formulário propõe o limite **2** e avisa o efeito na cota (mais de um agente ao mesmo tempo). Você confirma ou ajusta. Quem confirma sobe o limite do PC.
+- **O lote é um conjunto**: o contador mostra o andamento, por exemplo `Lote · 1 de 3 terminadas`. **Tirar o lote** tira o lote inteiro; tirar uma tarefa só encolhe o total.
+- **Espera pela pasta**: tarefas que usam a **mesma pasta** rodam uma por vez; as outras mostram **esperando a pasta**, na coluna e no selo da tarefa. A pasta é comparada pelo caminho real: junção e diferença de maiúsculas contam como a mesma. Espaços em pastas diferentes correm juntos, mesmo que sejam do mesmo repositório.
 ## Página Fluxos
 
 [//]: # "paginas/fluxos/{Fluxos,Lista,Pastas,Editor,PainelDoNo,Execucoes,ConfirmarLigar}.tsx, paginas/fluxos/editor/teclas.ts, shared/fluxos/*, main/fluxos/servico.ts, main/regrasDaBandeja.ts, main/bandeja.ts"
@@ -1328,6 +1339,7 @@ seções: **Geral**, **Aparência**, **Conexões** e **Atalhos**. A paleta (Ctrl
 - **Sobre**: a versão do Orkester e as do Electron e do Chromium.
 - **Onde ficam os dados**: a **Pasta de dados** e o **Registro (log)** (um `.jsonl` por dia com estes comandos do `ork`: abrir, pedir, entregar, fechar, limpar, passar, sair e teclas; mais as entregas da caixa (`caixa-*`) e os envios de rotina,
   recados, entregas e rotinas), cada um com **Abrir pasta**.
+- **Chat**: **Mostrar o código sendo escrito** (janela de 8 linhas enquanto o agente escreve; desligado, só a linha "Escrevendo x.ts…") e **Conversa nova pede minha aprovação antes** (o padrão da Nova conversa).
 - **Quadro**: **Linhas entre o agente e os visores dele** (a mesma opção "Mostrar as linhas até os
   visores").
 - **Aparência**: o tema em uso e **Mudar o tema e a cor de destaque**.
@@ -1510,7 +1522,7 @@ Como um time costuma trabalhar:
   quem pediu com `[ork · aviso do Orkester]`.
 - Um agente só alcança quem está ligado a ele (corda ou banda) ou quem ele abriu.
 
-A referência completa, com os 37 verbos, está em [`ork.pt-BR.md`](ork.pt-BR.md).
+A referência completa, com os 38 verbos, está em [`ork.pt-BR.md`](ork.pt-BR.md).
 
 ## Ligar o seu Claude de fora (MCP)
 
@@ -1550,6 +1562,14 @@ Numa pasta só: `%USERPROFILE%\.orkester` (ou a pasta da variável `ORK_DADOS`, 
 
 Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado antes de gravar de novo.
 
+
+### Pastas que faltavam na tabela (1.9.23)
+
+- `chats/<cartão>.jsonl`: a conversa do Chat, uma linha por evento.
+- `funcoes/fotos/`: as fotos das funções (ver Foto da função).
+- `kanban-auto.json`: a fila da coluna Auto do Kanban.
+- `cano.json`: o canal do `ork` (cano).
+- `andares/`, `area/`, `paginas/` e `registro/`: os andares, a área de trabalho, as páginas "+" e o registro (log).
 ## Dicas e problemas comuns
 
 - **O teclado não vai para o terminal.** Clique no cartão para selecioná-lo **sozinho**. Com outros itens

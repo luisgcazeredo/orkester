@@ -2,7 +2,7 @@
 // valores de outros módulos (a prova roda com `node --test` e só consegue importar `.ts` com tipos apagados). A fila de
 // verdade (`main/kanbanAuto.ts`) e as constantes do `shared/kanbanAuto.ts` entram por `DepsDoAuto`; a cola está em
 // `verbosDoAgente.ts`, `verbosDoUsuario.ts` e `kanban.ts`.
-import type { ItemDoAuto, OpcoesDoAuto, EstadoDoAuto, ResultadoDoAuto } from '../shared/kanbanAuto'
+import type { ItemDoAuto, OpcoesDoAuto, EstadoDoAuto, ResultadoDoAuto, ResultadoDoLote } from '../shared/kanbanAuto'
 import type { Coluna, OperacaoDoKanban, PapelDaColuna } from '../shared/kanban'
 
 /** A fila, como `main/kanbanAuto.ts` a exporta (só o que a Frente C usa). */
@@ -14,6 +14,7 @@ export interface FilaDoAuto {
   tirarTarefaApagada(espacoId: string, numero: number): boolean
   estadoDoAuto(espacoId: string): EstadoDoAuto
   rodarNoAuto(espacoId: string, numero: number, opcoes: OpcoesDoAuto): Promise<ResultadoDoAuto>
+  rodarVariasNoAuto(espacoId: string, numeros: number[], opcoes: OpcoesDoAuto): Promise<ResultadoDoLote>
   tirarDoAuto(espacoId: string, numero: number): ResultadoDoAuto
   limiteDoAuto(valor: unknown): ResultadoDoAuto
 }
@@ -197,7 +198,7 @@ export async function rodarKanbanAuto(
 ): Promise<string> {
   const sub = (pos[0] ?? 'ver').toLowerCase()
   if (sub === 'ver') return textoDoEstado(deps.fila.estadoDoAuto(espacoId))
-  if (sub !== 'rodar' && sub !== 'tirar' && sub !== 'limite') throw new Error(`não conheço \`ork kanban auto ${pos[0]}\`. Use: ver, rodar <n>, tirar <n>, limite <1 a 4>`)
+  if (sub !== 'rodar' && sub !== 'tirar' && sub !== 'limite') throw new Error(`não conheço \`ork kanban auto ${pos[0]}\`. Use: ver, rodar <n> [n…], tirar <n>, limite <1 a 4>`)
   if (porId) throw new Error(deps.erroAgente)
   if (sub === 'limite') {
     if (pos[1] === undefined) throw new Error('diga o limite: ork kanban auto limite <1 a 4>')
@@ -213,7 +214,13 @@ export async function rodarKanbanAuto(
     if (!r.ok) throw new Error(r.erro)
     return r.texto
   }
-  const r = await deps.fila.rodarNoAuto(espacoId, numero, opcoesDoAuto(deps, opcoes))
+  // vários números depois do `rodar` = um lote; um número só segue o caminho de sempre
+  const numeros = pos.slice(1).map((p) => {
+    const n = numeroDaTarefaDe(p)
+    if (n === null) throw new Error(`"${p}" não é um número de tarefa: ork kanban auto rodar <n> [n…]`)
+    return n
+  })
+  const r = numeros.length > 1 ? await deps.fila.rodarVariasNoAuto(espacoId, numeros, opcoesDoAuto(deps, opcoes)) : await deps.fila.rodarNoAuto(espacoId, numero, opcoesDoAuto(deps, opcoes))
   if (!r.ok) throw new Error(r.erro)
   return r.texto
 }

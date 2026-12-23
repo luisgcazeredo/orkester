@@ -22,6 +22,8 @@ export const BYTES_DO_COMENTARIO_DE_ENTREGA = 2048
 export const MINUTOS_DE_ESPERA_DO_DECISOR = 10
 /** De quanto em quanto o vigia olha os itens rodando. */
 export const PASSO_DO_VIGIA = 5000
+/** (1.9.23) Quantas tarefas um lote leva, no máximo (`porVarias`: de 2 a este número). */
+export const MAXIMO_DO_LOTE = 8
 
 /**
  * A permissão da CLI na sessão do Auto. `auto`: o próprio Claude/Codex decide o que é seguro (padrão do formulário);
@@ -71,6 +73,11 @@ export interface OpcoesDoAuto {
   duvidas?: DuvidasDoAuto
 }
 
+export interface LoteDoItem {
+  id: string
+  total: number
+}
+
 export interface ItemDoAuto extends Required<Pick<OpcoesDoAuto, 'agente' | 'permissao' | 'onde'>>, Pick<OpcoesDoAuto, 'funcao' | 'modelo' | 'esforco'> {
   /** Único na fila (nunca reutilizado). */
   id: string
@@ -82,6 +89,8 @@ export interface ItemDoAuto extends Required<Pick<OpcoesDoAuto, 'agente' | 'perm
   criadoEm: number
   status: StatusDoAuto
   duvidas: DuvidasDoAuto
+  /** (1.9.23) Entrou junto com outras por `porVarias`. `total`: as do lote, menos as tiradas antes de começar. */
+  lote?: LoteDoItem
   decisor?: DecisorDoItem
   atencao?: AtencaoDoAuto
   /** A coluna de onde a tarefa saiu ao começar (id): se der erro, ela volta para lá. */
@@ -101,7 +110,7 @@ export interface ItemDoAuto extends Required<Pick<OpcoesDoAuto, 'agente' | 'perm
   termino?: number
 }
 
-/** O arquivo `~/.orkester/kanban-auto.json`. `lote` fica vazio nesta versão (reservado ao lote). */
+/** O arquivo `~/.orkester/kanban-auto.json`. O lote mora em cada item (`ItemDoAuto.lote`); este `lote` segue reservado. */
 export interface ArquivoDoAuto {
   versao: 1
   limite: number
@@ -116,9 +125,14 @@ export interface EstadoDoAuto {
   emUso: number
   /** Só os do espaço pedido, do mais antigo ao mais novo: abertos primeiro, depois os terminados recentes. */
   itens: ItemDoAuto[]
+  /** (1.9.23) Ids dos itens na fila que só não começam porque outra tarefa está usando a mesma pasta. */
+  esperandoPasta?: string[]
 }
 
 export type ResultadoDoAuto = { ok: true; texto: string; item?: ItemDoAuto } | { ok: false; erro: string }
+
+/** (1.9.23) A resposta de `porVarias`. `ok: false` = nada entrou. `entraram` e `recusadas` são números de tarefa. */
+export type ResultadoDoLote = { ok: true; texto: string; entraram: number[]; recusadas: { numero: number; erro: string }[] } | { ok: false; erro: string }
 
 /** Quem pede: o agente só vê; pôr na fila, tirar, limite e dispensar são do usuário (página, MCP com chave, `ork` do usuário). */
 export const ERRO_AGENTE_NO_AUTO = 'pôr na fila abre agente, e isso é do usuário: peça a ele (ork kanban auto é só de leitura para agentes)'
@@ -208,14 +222,50 @@ export const esperaVoce = (i: Pick<ItemDoAuto, 'atencao'>): boolean => i.atencao
  */
 export const emUso = (itens: readonly ItemDoAuto[]): number => itens.filter((i) => i.status === 'comecando' || (i.status === 'rodando' && !esperaVoce(i))).length
 
-/** O próximo item da fila a começar (o mais antigo em `fila`), ou `null` se o limite já está cheio ou a fila vazia. */
-export function proximoDaFila(itens: readonly ItemDoAuto[], limite: number): ItemDoAuto | null {
+/** A pasta em que o item trabalha, numa chave que dá para comparar (caminho real). `null` = andar próprio, não disputa. */
+export type PastaDoItem = (item: ItemDoAuto) => string | null
+
+/** Os itens da fila que esperam a pasta: outro, começando ou rodando, está nela. Quem "espera você" libera a vaga, mas segura a pasta. */
+export function esperandoAPasta(itens: readonly ItemDoAuto[], pastaDe: PastaDoItem): ItemDoAuto[] {
+  const presas = new Set<string>()
+  for (const i of itens) {
+    if (i.status !== 'comecando' && i.status !== 'rodando') continue
+    const pasta = pastaDe(i)
+    if (pasta !== null) presas.add(pasta)
+  }
+  return itens.filter((i) => {
+    if (i.status !== 'fila') return false
+    const pasta = pastaDe(i)
+    return pasta !== null && presas.has(pasta)
+  })
+}
+
+/**
+ * O próximo item da fila a começar (o mais antigo em `fila`), ou `null` se o limite já está cheio ou não há quem possa.
+ * Com `pastaDe`, quem espera uma pasta ocupada é pulado: a próxima que pode começar passa na frente.
+ */
+export function proximoDaFila(itens: readonly ItemDoAuto[], limite: number, pastaDe?: PastaDoItem): ItemDoAuto | null {
   const l = conferirLimite(limite)
   if (!l.ok || emUso(itens) >= l.limite) return null
+  const esperam = new Set(pastaDe ? esperandoAPasta(itens, pastaDe) : [])
   let melhor: ItemDoAuto | null = null
-  for (const i of itens) if (i.status === 'fila' && (!melhor || i.criadoEm < melhor.criadoEm)) melhor = i
+  for (const i of itens) if (i.status === 'fila' && !esperam.has(i) && (!melhor || i.criadoEm < melhor.criadoEm)) melhor = i
   return melhor
 }
+
+/** "Lote · 3 de 5 terminadas": `null` se não sobrou item desse lote. As terminadas já podadas ou dispensadas contam. */
+export function progressoDoLote(itens: readonly ItemDoAuto[], loteId: string): { total: number; terminadas: number } | null {
+  const doLote = itens.filter((i) => i.lote?.id === loteId)
+  if (!doLote.length) return null
+  const total = Math.max(...doLote.map((i) => i.lote!.total))
+  return { total, terminadas: Math.max(0, total - doLote.filter((i) => abertos(i.status)).length) }
+}
+
+/**
+ * O limite que o formulário de várias tarefas já traz marcado: com o limite em 1 e 2 ou mais escolhidas, 2 (decisão do
+ * Luís, 22/12). É só a proposta: o limite muda quando a pessoa confirma (`ApiKanbanAuto.limite`), nunca antes.
+ */
+export const limiteProposto = (limite: number, escolhidas: number): number => (limite === 1 && escolhidas >= 2 ? 2 : limite)
 
 /**
  * A tarefa pode entrar na fila? (decisão 4) Fora da coluna final, sem ninguém em `trabalhando`, sem `delegada` e sem
@@ -270,6 +320,10 @@ function itemLido(bruto: unknown, agora: number): ItemDoAuto | null {
   const a = x.atencao
   if (a === 'pergunta' || a === 'segundo-plano' || a === 'duvida') item.atencao = a
   if (x.fim === 'entregou' || x.fim === 'parou') item.fim = x.fim
+  const lote = x.lote as { id?: unknown; total?: unknown } | undefined
+  if (lote && ehTexto(lote.id) && lote.id && ehNumero(lote.total) && Number.isInteger(lote.total) && lote.total >= 1 && lote.total <= MAXIMO_DO_LOTE) {
+    item.lote = { id: lote.id.slice(0, 80), total: lote.total }
+  }
   const dec = x.decisor as { cartao?: unknown; nome?: unknown; abertoPeloAuto?: unknown } | undefined
   if (dec && ehTexto(dec.cartao) && ehTexto(dec.nome)) item.decisor = { cartao: dec.cartao, nome: dec.nome, abertoPeloAuto: dec.abertoPeloAuto === true }
   if (ehNumero(x.inicio)) item.inicio = x.inicio

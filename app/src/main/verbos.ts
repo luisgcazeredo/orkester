@@ -148,7 +148,8 @@ export const VERBOS = [
       '  ork kanban apagar <n> --confirmar            vai para a lixeira (a página recupera)\n' +
       '  ork kanban coluna criar "Nome" | renomear "Velho" "Novo" | apagar "Nome"\n' +
       '  ork kanban auto                              a coluna Auto: a fila das tarefas que rodam sozinhas, o limite e o que está rodando (só leitura\n                                      para agentes: pôr na fila abre agente, e isso é do usuário)\n' +
-      '  ork kanban auto rodar <n> [--agente claude|codex] [--funcao "Papel"] [--modelo M] [--esforco E] [--permissao auto|funcao|edicoes|sem-perguntas]\n                                      [--onde andar|espaco] [--duvidas voce|"Função"]   põe a tarefa na fila (padrão: claude, permissão auto, andar novo)\n' +
+      '  ork kanban auto rodar <n> [n…] [--agente claude|codex] [--funcao "Papel"] [--modelo M] [--esforco E] [--permissao auto|funcao|edicoes|sem-perguntas]\n                                      [--onde andar|espaco] [--duvidas voce|"Função"]   põe a tarefa na fila (padrão: claude, permissão auto, andar novo)\n' +
+      '                                      de 2 a 8 números entram de uma vez, como um lote, com as mesmas opções\n' +
       '  ork kanban auto tirar <n>                    tira da fila (só o que ainda não começou)\n' +
       '  ork kanban auto limite <1 a 4>               quantas rodam ao mesmo tempo, na máquina inteira'
   },

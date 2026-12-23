@@ -1,4 +1,10 @@
-import type { ItemDoAuto, OpcoesDoAuto, PermissaoDoAuto } from '../../../../shared/kanbanAuto'
+import type { ItemDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto, ResultadoDoLote } from '../../../../shared/kanbanAuto'
+// Node executa as provas TypeScript direto e precisa da extensão neste import de execução.
+// @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo.
+import { MAXIMO_DO_LOTE, podeEntrar, progressoDoLote } from '../../../../shared/kanbanAuto.ts'
+import type { Coluna, Tarefa } from '../../../../shared/kanban'
+// @ts-expect-error idem
+import { funcaoDoCoordenador } from '../../../../shared/kanban.ts'
 
 // Coluna Auto na tela (1.9.11): o que é puro e a prova confere sem Electron — qual item vale para cada tarefa, o texto do
 // selo que ela leva e as regras do formulário "Rodar sozinha". A coluna em si (virtual) e o diálogo estão em ColunaAuto.tsx
@@ -63,12 +69,12 @@ export interface Selo {
  * O selo da tarefa (D3). `nomeDoCartao`: o nome do agente que roda; `naFinal`: a tarefa já está na coluna final (um
  * "entregou" antigo não polui o que já foi concluído). `null` = sem selo.
  */
-export function seloDoAuto(item: ItemDoAuto | undefined, nomeDoCartao: string | undefined, naFinal: boolean): Selo | null {
+export function seloDoAuto(item: ItemDoAuto | undefined, nomeDoCartao: string | undefined, naFinal: boolean, esperandoPasta = false): Selo | null {
   if (!item) return null
   const decisor = item.decisor ? ` · decisor: ${item.decisor.nome}` : ''
   switch (item.status) {
     case 'fila':
-      return { tipo: 'fila', texto: 'Auto · na fila', dispensavel: false }
+      return { tipo: 'fila', texto: esperandoPasta ? 'Auto · esperando a pasta' : 'Auto · na fila', dispensavel: false }
     case 'comecando':
       return { tipo: 'comecando', texto: 'Auto · começando', dispensavel: false }
     case 'rodando': {
@@ -169,4 +175,66 @@ export function opcoesDoFormulario(f: {
     onde: f.onde,
     ...(f.decisor ? { duvidas: { funcao: f.decisor } } : {})
   }
+}
+
+// ---------------------------------------------------------------- o lote (1.9.23)
+
+/** As tarefas que o formulário de várias oferece: só as que o `podeEntrar` aceita, na ordem das colunas. */
+export function candidatasDoLote(tarefas: readonly Tarefa[], colunas: readonly Coluna[], espacoId: string, itens: readonly ItemDoAuto[]): { numero: number; titulo: string }[] {
+  const ordem = (t: Tarefa): number => colunas.findIndex((c) => c.id === t.coluna)
+  return tarefas
+    .filter((t) => podeEntrar(t, colunas, espacoId, itens) === null)
+    .sort((a, b) => ordem(a) - ordem(b))
+    .map((t) => ({ numero: t.numero, titulo: t.titulo }))
+}
+
+/** Marca ou desmarca uma tarefa, guardando a ordem em que foram marcadas; passando do máximo, nada muda. */
+export function alternarNaEscolha(escolha: readonly number[], numero: number): number[] {
+  if (escolha.includes(numero)) return escolha.filter((n) => n !== numero)
+  return escolha.length >= MAXIMO_DO_LOTE ? [...escolha] : [...escolha, numero]
+}
+
+/**
+ * Confirmar o formulário de várias: põe o lote e só então muda o limite, se a pessoa confirmou um diferente. Lote
+ * recusado não mexe em nada. `erroDoLimite`: o lote entrou, mas o limite não mudou.
+ */
+export async function confirmarLote(
+  api: { porVarias: () => Promise<ResultadoDoLote>; limite: (valor: number) => Promise<ResultadoDoAuto> },
+  limiteAtual: number,
+  limiteEscolhido: number
+): Promise<ResultadoDoLote & { erroDoLimite?: string }> {
+  const r = await api.porVarias()
+  if (!r.ok || limiteEscolhido === limiteAtual) return r
+  const l = await api.limite(limiteEscolhido)
+  if (!l.ok) return { ...r, erroDoLimite: l.erro }
+  // a contagem "X de Y rodando" do principal foi escrita antes de o limite mudar: sai, para o aviso não desmentir a coluna
+  return { ...r, texto: r.texto.replace(/; \d+ de \d+ rodando\./, `; limite agora ${limiteEscolhido} ao mesmo tempo.`) }
+}
+
+export interface LoteNaColuna {
+  id: string
+  /** "Lote · 3 de 5 terminadas". */
+  texto: string
+  /** As que ainda não terminaram (na fila, começando, rodando), na ordem da fila. */
+  itens: ItemDoAuto[]
+  /** Há quem ainda não começou: aparece o "Tirar o lote". */
+  temNaFila: boolean
+}
+
+/** A coluna mostra cada lote com tarefa em aberto como um conjunto; `soltos` são os itens fora desses conjuntos. */
+export function agruparPorLote(itens: readonly ItemDoAuto[]): { lotes: LoteNaColuna[]; soltos: ItemDoAuto[] } {
+  const ids = [...new Set(itens.filter((i) => i.lote && estaAberto(i)).map((i) => i.lote!.id))]
+  const lotes = ids.map((id) => {
+    const abertos = itens.filter((i) => i.lote?.id === id && estaAberto(i))
+    const p = progressoDoLote(itens, id)!
+    return { id, texto: `Lote · ${p.terminadas} de ${p.total} terminadas`, itens: abertos, temNaFila: abertos.some((i) => i.status === 'fila') }
+  })
+  return { lotes, soltos: itens.filter((i) => !(estaAberto(i) && i.lote)) }
+}
+
+// ---------------------------------------------------------------- o coordenador (H19)
+
+/** O espaço da janela com o coordenador que o principal acabou de gravar; outro espaço aberto fica como está. */
+export function comCoordenador<E extends { id: string; coordenador?: string | null }>(espaco: E, espacoId: string, funcao: string | null): E {
+  return espaco.id === espacoId ? { ...espaco, coordenador: funcaoDoCoordenador({ coordenador: funcao }) } : espaco
 }

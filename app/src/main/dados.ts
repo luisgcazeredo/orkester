@@ -14,7 +14,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   PRESETS_PADRAO,
   type Andar,
@@ -55,6 +55,8 @@ import { MAX_NOME_DA_PARTITURA, MAX_PARTITURAS, MAX_PECAS, MAX_TEXTO_DA_PECA } f
 import { MAX_ROTINAS, rotinaValida } from '../shared/rotinas'
 import { chaveDaRede, contarAntesDeTrocar, perguntarRedesDoEspaco, quemGravaATroca, recusaDaTroca, soltarCarregadoPor, trocarPastaNoEspaco } from '../shared/trocarPasta'
 import { avisar, avisarTodas, donoDe, esquecerEspaco, exigirDono } from './janelas'
+import { comoMostrar } from './mostrarPasta.puro'
+import { sistema } from './so'
 import { planosComTerminais } from '../shared/planos'
 import { aplicarRecusas, ordemDosSalvamentos, type RecusaDeCartao } from '../shared/cartoesRecusados'
 
@@ -1112,6 +1114,13 @@ export function registrarDados(): void {
     )
     if (!conhecido && !dentroDeUmaArvore(caminho)) return 'isso não está no quadro'
     if (!existsSync(caminho)) return 'não encontrado'
+    const como = comoMostrar(caminho, {
+      pastasDeEspacoEAndar: todosOsEspacos().flatMap((e) => [e.pasta, ...e.andares.flatMap((a) => (a.git ? [a.git.pasta] : []))]),
+      ehDiretorio: statSync(caminho).isDirectory(),
+      noMac: sistema.nome === 'mac'
+    })
+    // com o separador no fim o sistema trata como pasta, nunca como o programa de mesmo nome ao lado
+    if (como === 'abrir') return shell.openPath(join(caminho, sep))
     shell.showItemInFolder(caminho)
     return ''
   })

@@ -47,6 +47,8 @@ Three ideas hold the rest together:
 | **Bands** | Groups drawn as a frame: whoever sits inside talks to everyone else inside. |
 | **Scores** | Whole teams saved — agents, roles, briefings, links, bands — raised at once in a new workspace, on any project. |
 | **Routines** | A request typed into a card every X minutes, daily or weekly. If the terminal is busy, waiting on a question or finished, the routine skips its turn instead of typing in the middle of the work. |
+| **Chat** | Talk to Claude or Codex in the card: the conversation in messages, with the approval key, or the terminal, with the same thread |
+| **Kanban** | A board per space, with tasks, columns, comments, and an Auto column that runs tasks with an agent |
 | **Flows** | Automations drawn as nodes, in the style of an automation canvas: a trigger (a Kanban task changing column, a delivery, an agent that stopped, a clock or a button) and what to do — a message to an agent, a task, a notice, a condition, isolated JavaScript, an HTTP call with an encrypted credential. Guards against loops and excess, a run history, and anything that runs code or talks to the internet only turns on with your confirmation. Guide: [`docs/fluxos.md`](docs/fluxos.md). |
 | **Floors** | Isolated copies of the repository through `git worktree`, so two teams can work on the same project without stepping on each other. |
 | **Code trees** | The files an agent touches become cards beside it, with the git diff, grouped by line of work. |
@@ -76,7 +78,7 @@ What changed in each version: [Releases](https://github.com/luisgcazeredo/orkest
 
 ## Build from source
 
-Requires **Node 24** and **Windows 11 x64**.
+Requires **Node 24** and **Windows 11 x64** (Linux and Mac: in test).
 
 ```powershell
 git clone https://github.com/luisgcazeredo/orkester.git
@@ -112,7 +114,7 @@ ork banda criar "Name" …      put a frame around agents so they all talk
 ork partitura usar "Name"     raise a saved team beside you
 ```
 
-Those are six of about thirty verbs. **The full reference is in [`docs/ork.md`](docs/ork.md).**
+Those are six of 38 verbs. **The full reference is in [`docs/ork.md`](docs/ork.md).**
 
 ## Connect your own Claude (MCP)
 
@@ -157,10 +159,5 @@ In daily use on Windows 11 x64. **Linux and Mac are under test**: there is no in
 
 ## License
 
-No license yet: the code is here to be read, not to be reused. If you want to use any of it, open an issue
-and ask.
+GNU General Public License v3.0 or later (GPL-3.0-or-later). See [LICENSE](LICENSE). © Luís Azeredo.
 
----
-
-A personal project by [@luisgcazeredo](https://github.com/luisgcazeredo), built for his own use. There is no
-promise of support or of compatibility between versions.

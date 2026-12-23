@@ -143,7 +143,7 @@ function Geral() {
           <Cartao titulo="Uso da conta" icone={<Gauge size={15} />} dado="uso">
             <label className="config-chave" data-config-mostrar-uso>
               <input type="checkbox" role="switch" checked={mostrarUso} onChange={(e) => definirMostrarUso(e.target.checked)} />
-              <span>Mostrar o uso da conta na barra</span>
+              <span>Mostrar o velocímetro de uso da conta</span>
             </label>
             <p className="suave">Mostra quanto das janelas de uso que a conta informa já foi usado. O número vem das conversas que você já faz; o Orkester não abre nenhum programa escondido para medir.</p>
           </Cartao>

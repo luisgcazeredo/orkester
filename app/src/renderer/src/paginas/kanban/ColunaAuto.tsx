@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { MoreHorizontal, X } from 'lucide-react'
 import type { EstadoDoAuto, ItemDoAuto } from '../../../../shared/kanbanAuto'
 import { LIMITE_MAXIMO, LIMITE_MINIMO } from '../../../../shared/kanbanAuto'
-import { ID_DA_COLUNA_AUTO, autoEstreita, resumoDoItem, separarItens, seloDoAuto } from './auto'
+import { ID_DA_COLUNA_AUTO, agruparPorLote, autoEstreita, resumoDoItem, separarItens, seloDoAuto } from './auto'
 
 // A coluna Auto (1.9.11, virtual: não é uma coluna do kanban.json). Fica logo depois da de entrada. Soltar uma tarefa
 // aqui abre o "Rodar sozinha". No topo: quantas rodam agora e o limite (1 a 4, da máquina inteira). Na lista, os itens
@@ -23,6 +23,8 @@ interface Props {
   aoMudarLimite: (valor: number) => Promise<string | null>
   aoTirar: (numero: number) => Promise<string | null>
   aoDispensar: (itemId: string) => Promise<string | null>
+  /** (1.9.23) Tira da fila as do lote que ainda não começaram. */
+  aoTirarLote: (loteId: string) => Promise<string | null>
   /** O ⋯ do cabeçalho (esconder a coluna neste espaço). */
   aoMenu: (x: number, y: number) => void
 }
@@ -30,9 +32,10 @@ interface Props {
 function Item({ item: i, p }: { item: ItemDoAuto; p: Props }) {
   const [erro, setErro] = useState<string | null>(null)
   const selo = seloDoAuto(i, i.cartao ? p.nomeDoCartao(i.cartao) : undefined, false)
+  const esperaPasta = i.status === 'fila' && !!p.estado.esperandoPasta?.includes(i.id)
   const agir = async (f: () => Promise<string | null>): Promise<void> => setErro(await f())
   return (
-    <div className={`kanban-auto-item status-${i.status} ${p.aberta === i.numero ? 'aberta' : ''}`} data-auto-item={i.id} data-status={i.status} data-numero={i.numero}>
+    <div className={`kanban-auto-item status-${i.status} ${p.aberta === i.numero ? 'aberta' : ''}`} data-auto-item={i.id} data-status={i.status} data-numero={i.numero} data-lote={i.lote?.id}>
       <button type="button" className="kanban-auto-item-corpo" onClick={() => p.aoAbrirTarefa(i.numero)} title="Abrir a tarefa">
         <span className="kanban-numero">#{i.numero}</span>
         <span className="kanban-auto-titulo">{i.titulo}</span>
@@ -40,6 +43,11 @@ function Item({ item: i, p }: { item: ItemDoAuto; p: Props }) {
         {selo && i.status !== 'fila' && (
           <span className={`kanban-auto-estado tipo-${selo.tipo}`} data-auto-estado={selo.tipo} title={selo.texto}>
             {selo.texto}
+          </span>
+        )}
+        {esperaPasta && (
+          <span className="kanban-auto-estado tipo-fila" data-auto-estado="pasta" title="Outra tarefa está usando a mesma pasta: esta começa quando ela liberar">
+            esperando a pasta
           </span>
         )}
         {i.aviso && <span className="kanban-auto-resumo suave">{i.aviso}</span>}
@@ -67,7 +75,9 @@ export function ColunaAuto(p: Props) {
   const { estado } = p
   const [recentesAbertos, setRecentesAbertos] = useState<boolean | null>(null)
   const [erro, setErro] = useState<string | null>(null)
-  const { fila: naFila, rodando: rodandoItens, recentes } = separarItens(estado.itens)
+  const { lotes, soltos } = agruparPorLote(estado.itens)
+  const { fila: naFila, rodando: rodandoItens, recentes } = separarItens(soltos)
+  const esperando = separarItens(estado.itens).fila.length
   const estreita = autoEstreita(estado.itens, p.arrastando)
   // os recentes (terminados) abrem sozinhos enquanto há um erro à vista; o usuário pode fechar e abrir
   const abrirRecentes = recentesAbertos ?? recentes.some((i) => i.status === 'erro')
@@ -84,7 +94,7 @@ export function ColunaAuto(p: Props) {
       <header className="kanban-coluna-topo">
         <h3 className="kanban-coluna-nome">Auto</h3>
         <span className="kanban-coluna-contagem" title="Esperando a vez na fila">
-          {naFila.length}
+          {esperando}
         </span>
         <button
           type="button"
@@ -133,10 +143,32 @@ export function ColunaAuto(p: Props) {
           <p className="kanban-coluna-vazia suave">Solte aqui para rodar sozinha.</p>
         ) : (
           <>
+            {lotes.map((l) => (
+              <div key={l.id} className="kanban-auto-lote" role="group" aria-label={l.texto} data-auto-lote={l.id}>
+                <p className="kanban-auto-grupo">
+                  <span data-auto-lote-texto>{l.texto}</span>
+                  <span className="espaco-flex" />
+                  {l.temNaFila && p.podeEditar && (
+                    <button
+                      type="button"
+                      className="kanban-botao kanban-auto-dispensar"
+                      data-acao="auto-tirar-lote"
+                      title="Tira da fila as que ainda não começaram; as que rodam continuam"
+                      onClick={() => void p.aoTirarLote(l.id).then(setErro)}
+                    >
+                      Tirar o lote
+                    </button>
+                  )}
+                </p>
+                {l.itens.map((i) => (
+                  <Item key={i.id} item={i} p={p} />
+                ))}
+              </div>
+            ))}
             {naFila.map((i) => (
               <Item key={i.id} item={i} p={p} />
             ))}
-            {!naFila.length && !p.arrastando && <p className="kanban-coluna-vazia suave">Fila vazia. Solte uma tarefa aqui.</p>}
+            {!esperando && !p.arrastando && <p className="kanban-coluna-vazia suave">Fila vazia. Solte uma tarefa aqui.</p>}
             {p.arrastando && <p className="kanban-auto-soltar suave">Solte aqui para rodar sozinha.</p>}
             {rodandoItens.length > 0 && (
               <div className="kanban-auto-rodando" data-auto-rodando>

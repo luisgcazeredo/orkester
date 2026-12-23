@@ -3,6 +3,7 @@ import { Columns3, EyeOff, FolderTree, MoreHorizontal, Pencil, Plus, Rows3, Sear
 import { mudancasParaDesfazer, type AntesDeOrganizar, type ArquivoDoKanban, type OperacaoDoKanban, type Posicao } from '../../../../shared/kanban'
 import { etiquetasDaColuna, organizacaoInicial, organizarColuna, type PedidoDeOrganizar } from '../../../../shared/kanbanOrganizar'
 import { abrirEspaco, enquadrarNo, usarLoja } from '../../estado/loja'
+import { mudarEspaco } from '../../estado/nucleo'
 import { irParaPagina } from '../../casca/paginas'
 import { abrirMenu, type ItemMenu } from '../../ui/MenuContexto'
 import { avisar, confirmar, perguntarTexto } from '../../ui/Perguntas'
@@ -23,8 +24,9 @@ import { LIMITES_DA_COLUNA, densidadeLida, rotuloDoLimite, type Densidade } from
 import { TarefaNoKanban } from './TarefaNoKanban'
 import { usarAuto, usarKanban } from './usarKanban'
 import { ColunaAuto } from './ColunaAuto'
+import { LIMITE_PADRAO } from '../../../../shared/kanbanAuto'
 import { DialogoRodarSozinha } from './DialogoRodarSozinha'
-import { FAIXA_DA_AUTO, ID_DA_COLUNA_AUTO, gradeComAuto, indiceDaAuto, itensPorTarefa, seloDoAuto } from './auto'
+import { FAIXA_DA_AUTO, ID_DA_COLUNA_AUTO, candidatasDoLote, comCoordenador, confirmarLote, gradeComAuto, indiceDaAuto, itensPorTarefa, seloDoAuto } from './auto'
 import '../../estilos/kanban.css'
 
 // Kanban (página, 1.9.4): as tarefas do espaço desta janela, em colunas na largura toda. Agentes (`ork kanban`), o MCP
@@ -110,7 +112,7 @@ export function Kanban() {
   const auto = usarAuto(espacoId)
   // 1.9.11: a coluna Auto (esconder é por espaço, nesta máquina) e o "Rodar sozinha" aberto ao soltar uma tarefa nela
   const [autoEscondida, setAutoEscondida] = useState(() => lerAutoEscondida(espacoId))
-  const [rodandoSozinha, setRodandoSozinha] = useState<number | null>(null)
+  const [rodandoSozinha, setRodandoSozinha] = useState<number | 'varias' | null>(null)
   const [densidade, setDensidade] = useState<Densidade>(() => lerDensidade(espacoId))
   // F1: filtros e painel de cada espaço, guardados na memória da janela (voltar do Quadro ou de outro espaço os traz)
   const [filtro, setFiltro] = useState<FiltroDaPagina>(() => (espacoId ? lerEstadoDaPagina(espacoId).filtro : FILTRO_INICIAL))
@@ -556,6 +558,8 @@ export function Kanban() {
     try {
       const r = await window.ork.kanban.coordenador(espacoId, funcao)
       if (!r.ok) return r.erro
+      // (H19) o principal grava no disco; a cópia da janela (o selo "coordena" lê dela) muda aqui
+      if (espacoAtual.current === espacoId) mudarEspaco((e) => comCoordenador(e, espacoId, funcao), false)
       setDesfazer({ antes: [], texto: r.texto })
       return null
     } catch (e) {
@@ -611,10 +615,17 @@ export function Kanban() {
       aoMudarLimite={(v) => erroDoAuto(auto.limite(v))}
       aoTirar={(n) => erroDoAuto(auto.tirar(n))}
       aoDispensar={(id) => erroDoAuto(auto.dispensar(id))}
-      aoMenu={(x, y) => abrirMenu(x, y, [{ rotulo: 'Esconder a coluna Auto', icone: EyeOff, acao: () => esconderAuto(true) }])}
+      aoTirarLote={(id) => erroDoAuto(auto.tirarLote(id))}
+      aoMenu={(x, y) =>
+        abrirMenu(x, y, [
+          { rotulo: 'Rodar várias…', desligado: !podeEditar, acao: () => setRodandoSozinha('varias') },
+          { rotulo: 'Esconder a coluna Auto', icone: EyeOff, acao: () => esconderAuto(true) }
+        ])
+      }
     />
   )
   const colunaFinal = arquivo?.colunas.find((c) => c.final)?.id
+  const esperandoPasta = auto.estado?.esperandoPasta
   const itemDaTarefa = useMemo(() => itensPorTarefa(auto.estado?.itens ?? []), [auto.estado])
   const nomeDoCartao = useCallback((id: string): string | undefined => agentes.find((a) => a.id === id)?.nome, [agentes])
   /** O selo "Auto · …" da tarefa (null = nenhum); o item vem junto para o "dispensar" do erro. */
@@ -622,10 +633,10 @@ export function Kanban() {
     (t: { numero: number; coluna: string }) => {
       const item = itemDaTarefa.get(t.numero)
       // no cartão da tarefa o chip já diz quem roda: o selo diz só o estado (sem "em <nome>")
-      const selo = seloDoAuto(item, undefined, t.coluna === colunaFinal)
+      const selo = seloDoAuto(item, undefined, t.coluna === colunaFinal, !!item && !!esperandoPasta?.includes(item.id))
       return selo && item ? { selo, itemId: item.id } : null
     },
-    [itemDaTarefa, colunaFinal]
+    [itemDaTarefa, colunaFinal, esperandoPasta]
   )
   const mudarDensidade = (nova: Densidade): void => {
     setDensidade(nova)
@@ -651,7 +662,7 @@ export function Kanban() {
     const r = await f
     return r.ok ? null : (r.erro ?? 'não deu')
   }
-  const tarefaDoRodar = rodandoSozinha !== null ? arquivo?.tarefas.find((t) => t.numero === rodandoSozinha) : undefined
+  const tarefaDoRodar = typeof rodandoSozinha === 'number' ? arquivo?.tarefas.find((t) => t.numero === rodandoSozinha) : undefined
   const visiveis = colunas.reduce((n, c) => n + c.visiveis.length, 0)
 
   return (
@@ -885,11 +896,20 @@ export function Kanban() {
 
       {rodandoSozinha !== null && espacoId && (
         <DialogoRodarSozinha
-          numero={rodandoSozinha}
+          numero={rodandoSozinha === 'varias' ? null : rodandoSozinha}
           titulo={tarefaDoRodar?.titulo ?? ''}
+          candidatas={arquivo ? candidatasDoLote(arquivo.tarefas, arquivo.colunas, espacoId, auto.estado?.itens ?? []) : []}
+          limite={auto.estado?.limite ?? LIMITE_PADRAO}
           espacoId={espacoId}
           funcoes={(funcoesGuardadas ?? []).map((f) => f.nome)}
-          aoRodar={(opcoes) => auto.rodar(rodandoSozinha, opcoes)}
+          aoRodar={(numero, opcoes) => auto.rodar(numero, opcoes)}
+          aoRodarVarias={async (numeros, opcoes, limite) => {
+            const api = { porVarias: () => auto.porVarias(numeros, opcoes), limite: auto.limite }
+            const r = await confirmarLote(api, auto.estado?.limite ?? LIMITE_PADRAO, limite)
+            // quantas entraram e quais ficaram de fora (e por quê) ficam no aviso do topo
+            if (r.ok && espacoAtual.current === espacoId) setDesfazer({ antes: [], texto: r.erroDoLimite ? `${r.texto} O limite não mudou: ${r.erroDoLimite}` : r.texto })
+            return r
+          }}
           aoFechar={() => setRodandoSozinha(null)}
         />
       )}

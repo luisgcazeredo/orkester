@@ -155,6 +155,18 @@ function primeiraLinhaDe(t: string | undefined): string | undefined {
   return linha.length > TETO_DA_LINHA ? `${linha.slice(0, TETO_DA_LINHA - 1)}…` : linha
 }
 
+/** "3 tarefas: #12 Título · #15 · …": todos os números aparecem; o que encurta é o título. */
+function citarTarefas(tarefas: readonly { numero: number; titulo?: string }[]): string {
+  const curto = (t: string): string => (t.length > 40 ? `${t.slice(0, 39)}…` : t)
+  return `${tarefas.length} tarefas: ${tarefas.map((t) => (t.titulo ? `#${t.numero} ${curto(t.titulo)}` : `#${t.numero}`)).join(' · ')}`
+}
+
+/** "#12, #15 e #18". */
+const listarTarefas = (tarefas: readonly { numero: number }[]): string => {
+  const n = tarefas.map((t) => `#${t.numero}`)
+  return `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`
+}
+
 /** O que cada verbo mostra, a partir das opções já validadas (não do texto do comando). */
 export function detalheDaChamada(
   verbo: VerboQuePede,
@@ -179,8 +191,16 @@ export function detalheDaChamada(
     if (v === 'kanban') {
       // kanban auto rodar <n>: a fila Auto abre um agente para a tarefa
       d.auto = true
-      const n = Number(String(pos[2] ?? '').replace(/^#/, ''))
-      if (Number.isInteger(n) && n > 0) comTarefa(n)
+      // todas as pedidas, na ordem (sem repetir): quem aprova precisa ver cada uma
+      const numeros = [...new Set(pos.slice(2).map((p) => Number(String(p).trim().replace(/^#/, ''))).filter((n) => Number.isInteger(n) && n > 0))]
+      if (numeros.length === 1) comTarefa(numeros[0]!)
+      else if (numeros.length > 1) {
+        d.tarefas = numeros.map((numero) => {
+          const titulo = tituloDaTarefa(numero)
+          return titulo === undefined ? { numero } : { numero, titulo }
+        })
+        d.primeiraLinha = citarTarefas(d.tarefas)
+      }
       const agente = texto(opcoes.agente)
       if (agente && AGENTES.includes(agente)) d.agente = agente as Agente
       const funcao = texto(opcoes.funcao)
@@ -246,6 +266,7 @@ export function oQueEra(p: Pick<PedidoSegurado, 'verbo' | 'detalhe'>): string {
     case 'abrir':
       if (d.trocar) return `trocar o agente de${nomeado(d.nome)} para ${d.agente ?? 'outro'}`
       if (d.partitura) return `subir o time salvo${nomeado(d.partitura)}`
+      if (d.auto && d.tarefas) return `rodar as tarefas ${listarTarefas(d.tarefas)} pela fila Auto (abre ${d.agente ?? 'um agente'}${d.funcao ? ` "${d.funcao}"` : ''} para cada uma)`
       if (d.auto) return `rodar a #${d.tarefa?.numero ?? '?'} pela fila Auto (abre ${d.agente ?? 'um agente'}${d.funcao ? ` "${d.funcao}"` : ''})`
       return `abrir ${d.agente ?? (d.funcao ? `a função "${d.funcao}"` : 'um agente')}${nomeado(d.nome)}${d.tarefa ? ` para a #${d.tarefa.numero}` : ''}`
     case 'fechar':
@@ -336,6 +357,8 @@ export function criarPortao(deps: DepsDoPortao) {
     if (!deps.cartao(p.deId)) return `"${p.deNome}" foi fechado`
     const n = p.detalhe.tarefa?.numero
     if (n !== undefined && !deps.tarefa(preso.espacoDaAcao, n)) return `a tarefa #${n} não existe mais`
+    // várias: a que sumiu o Auto recusa sozinho; só não faz nada se sumiram todas
+    if (p.detalhe.tarefas?.every((t) => !deps.tarefa(preso.espacoDaAcao, t.numero))) return 'nenhuma das tarefas pedidas existe mais'
     if ((p.verbo === 'kanban mover' || p.verbo === 'kanban criar') && p.detalhe.coluna && !deps.colunaExiste(preso.espacoDaAcao, p.detalhe.coluna)) {
       return `a coluna "${p.detalhe.coluna}" não existe mais`
     }

@@ -25,6 +25,11 @@ export function acaoDoPedido(p: Pick<PedidoSegurado, 'verbo' | 'detalhe'>): stri
   const tarefa = d.tarefa?.numero !== undefined ? `a #${d.tarefa.numero}` : 'uma tarefa'
   switch (p.verbo) {
     case 'abrir':
+      // 1.9.23: várias de uma vez: o título cita cada uma (a lista com os títulos vai na citação)
+      if (d.auto && d.tarefas && d.tarefas.length > 1) {
+        const n = d.tarefas.map((t) => `#${t.numero}`)
+        return `rodar as tarefas ${n.slice(0, -1).join(', ')} e ${n[n.length - 1]} pela fila Auto (abre ${d.funcao || (d.agente ? nomeDoMotor(d.agente) : 'um agente')} para cada uma)`
+      }
       // revisão E: a fila Auto abre um agente para rodar a tarefa sozinho
       if (d.auto) return `rodar a #${d.tarefa?.numero ?? '?'} pela fila Auto (abre ${d.funcao || (d.agente ? nomeDoMotor(d.agente) : 'um agente')})`
       if (d.partitura) return `subir o time “${d.partitura}”`
