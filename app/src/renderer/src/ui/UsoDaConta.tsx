@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Gauge } from 'lucide-react'
 import type { EstadoDoUso, MotorDaConta, UsoDaConta } from '../../../shared/usoDaConta'
 import '../estilos/uso.css'
+import { LinhaDaConta, TrocaDeContaNaTela } from './TrocarConta'
 import { haQuanto, NOME_DA_CONTA, porcento, resetaEm, resumoDoSelo, rotuloDaJanela, textoDaCincoH, textoDaFonte, textoSemDado, tomDoUso } from './usoFormato'
 
 // ---------- "Mostrar uso da conta" (Configurações › Geral): só desta janela (localStorage), padrão ligado ----------
@@ -77,13 +78,14 @@ function Barra({ usado }: { usado: number }) {
   )
 }
 
-function ContaNoPainel({ motor, uso, agora }: { motor: MotorDaConta; uso: UsoDaConta | undefined; agora: number }) {
+function ContaNoPainel({ motor, uso, agora, fechar }: { motor: MotorDaConta; uso: UsoDaConta | undefined; agora: number; fechar: () => void }) {
   return (
     <section className="uso-conta" data-uso-conta={motor}>
       <h4 className="uso-conta-titulo">
         {NOME_DA_CONTA[motor]}
         {uso?.plano && <span className="uso-nota"> · plano {uso.plano}</span>}
       </h4>
+      <LinhaDaConta motor={motor} fecharPainel={fechar} />
       {!uso ? (
         <p className="uso-nota" data-uso-sem-dado>
           {textoSemDado(motor)}
@@ -136,8 +138,8 @@ function Painel({ estado, ancora, fechar }: { estado: EstadoDoUso; ancora: HTMLE
   return createPortal(
     <div ref={ref} className="uso-painel" role="dialog" aria-label="Uso da conta" data-uso-painel style={{ right: Math.max(8, window.innerWidth - r.right), bottom: Math.max(8, window.innerHeight - r.top + 8) }}>
       <h3 className="uso-painel-titulo">Uso da conta</h3>
-      <ContaNoPainel motor="claude" uso={validos.find((u) => u.motor === 'claude')} agora={agora} />
-      <ContaNoPainel motor="codex" uso={validos.find((u) => u.motor === 'codex')} agora={agora} />
+      <ContaNoPainel motor="claude" uso={validos.find((u) => u.motor === 'claude')} agora={agora} fechar={fechar} />
+      <ContaNoPainel motor="codex" uso={validos.find((u) => u.motor === 'codex')} agora={agora} fechar={fechar} />
       <p className="uso-nota uso-rodape">Os números vêm das conversas que você já faz. O Orkester não abre nenhum programa por conta própria para medir.</p>
     </div>,
     // D6 (1.9.16): as cores do tema moram na classe `.app`, não no `body`: fora dela `--painel` não existe e o fundo ficava transparente
@@ -150,7 +152,13 @@ function Painel({ estado, ancora, fechar }: { estado: EstadoDoUso; ancora: HTMLE
  * ao principal uma releitura do Codex (máx. 1/min). Desligado em Configurações › Geral: nada montado.
  */
 export function VelocimetroDoUso() {
-  return usarMostrarUso() && window.ork.uso ? <VelocimetroLigado /> : null
+  const mostrar = usarMostrarUso()
+  return (
+    <>
+      {mostrar && window.ork.uso ? <VelocimetroLigado /> : null}
+      <TrocaDeContaNaTela />
+    </>
+  )
 }
 
 function VelocimetroLigado() {

@@ -39,7 +39,8 @@ export function passaNoFiltro(t: Tarefa, f: FiltroDaPagina, final: boolean, agor
   if (f.pasta) {
     if (f.pasta === SEM_PASTA ? !!t.pasta?.trim() : normalizar(t.pasta ?? '') !== normalizar(f.pasta)) return false
   }
-  if (final && f.esconderFeitoAntigo && agora - (t.concluidaEm ?? t.atualizadaEm) > FEITO_ANTIGO_MS) return false
+  // trazida de volta do arquivo morto há pouco conta como recente: senão voltaria escondida
+  if (final && f.esconderFeitoAntigo && agora - Math.max(t.concluidaEm ?? t.atualizadaEm, t.desarquivadaEm ?? 0) > FEITO_ANTIGO_MS) return false
   const b = normalizar(f.busca)
   if (b) {
     const numero = b.replace(/^#/, '')

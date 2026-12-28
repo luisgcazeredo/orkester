@@ -12,7 +12,7 @@ import { portaoDaAprovacao } from './aprovacao'
 import { comPedidoEmCurso } from './portaoDaAprovacao'
 import { conferirModelo, lerModelos, modeloDasOpcoes, textoDoModelo, textoDosModelos } from './modelos'
 import { janelaDoEspaco, abrirJanelaPronta, pedirAJanela } from './quadroDoAgente'
-import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre } from './espera'
+import { situacao, aguardarPronto, digitarPedido, registrar, acharEntre, reservarParaOPrimeiroPedido } from './espera'
 import { rodarKanbanAuto } from './kanbanAutoVerbos'
 import { comSecaoFora } from '../shared/quadro/fora'
 import { agenteDe, depsDoAuto, espacoPorNome, foraDoQuadroDe, lerFichasDaPasta, marcaDoMotor, trocarModeloDe, type Pedido, type ResultadoDoComando } from './verbosDoAgente'
@@ -189,15 +189,30 @@ const HANDLERS_DO_USUARIO: Partial<Record<NomeDeVerbo, (ctx: ContextoDoUsuario) 
 /** O papel de um cartão aberto pelo MCP: espera o agente ficar pronto e digita; o que acontecer vai para o registro. */
 async function digitarPrimeiroPedidoDoUsuario(id: string, texto: string): Promise<void> {
   const s = await esperarSessao(id, 10_000)
-  if (!s) return
-  const pronto = await aguardarPronto(s, 90_000, () => false)
-  if (pronto !== 'pronto') {
-    registrar(s, null, 'primeiro-pedido-nao-digitado', `agente não ficou pronto (${pronto}); o primeiro pedido NÃO foi digitado`)
+  if (!s) {
+    console.warn(`[orkester] primeiro pedido de "${id}" NÃO digitado: o processo do cartão não abriu`)
     return
   }
-  const envio = await digitarPedido(s, texto)
-  const { comando, alerta } = registroDoEnvio('primeiro-pedido', envio)
-  registrar(s, null, comando, alerta ?? texto)
+  // 2.0: durante a troca de conta o pedido fica guardado (`aguardarPronto` espera) e anotado, caso o app feche
+  const baixa = reservarParaOPrimeiroPedido(s, texto)
+  const agente = s.espec.agente
+  try {
+    const pronto = await aguardarPronto(s, 90_000, () => false)
+    // o usuário trocou o agente do cartão enquanto se esperava: o pedido do antigo não vai ao novo
+    if (s.espec.agente !== agente) {
+      registrar(s, null, 'primeiro-pedido-nao-digitado', 'o agente do cartão mudou; o primeiro pedido NÃO foi digitado')
+      return
+    }
+    if (pronto !== 'pronto') {
+      registrar(s, null, 'primeiro-pedido-nao-digitado', `agente não ficou pronto (${pronto}); o primeiro pedido NÃO foi digitado`)
+      return
+    }
+    const envio = await digitarPedido(s, texto)
+    const { comando, alerta } = registroDoEnvio('primeiro-pedido', envio)
+    registrar(s, null, comando, alerta ?? texto)
+  } finally {
+    baixa()
+  }
 }
 
 /**

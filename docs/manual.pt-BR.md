@@ -45,7 +45,7 @@ verdade dentro dos cartões, ao lado de post-its, arquivos, navegador e desenhos
 - **O agente tem mão.** Dentro de qualquer terminal do quadro existe o comando `ork`: com ele o agente abre outros
   agentes, delega, lê a tela de quem está ligado a ele e organiza o quadro.
 
-Precisa de Windows 11 x64 (Linux e Mac estão em teste: ver Sistemas operacionais). O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
+Precisa de Windows 11 x64 (Linux está em teste: ver Sistemas operacionais). Testado com Claude Code 2.1.357 e Codex 0.177.4. O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
 Sem eles, os cartões de terminal funcionam igual.
 
 ## Primeiros passos
@@ -63,7 +63,7 @@ Sem eles, os cartões de terminal funcionam igual.
    esquerda: dê um nome e escolha a **Pasta do projeto (onde os terminais abrem)** com **Escolher pasta…** →
    **Criar**.
 3. **Abra um agente.** Na barra de ferramentas do topo, clique em **Terminal** e escolha **Claude Code**, **Codex**
-   ou **PowerShell**. O cartão nasce no centro da tela, já rodando na pasta do espaço.
+   ou **PowerShell** (no Windows; fora dele, **Terminal**). O cartão nasce no centro da tela, já rodando na pasta do espaço.
 4. **Fale com ele.** Clique no cartão para selecioná-lo sozinho: o teclado passa a ir para o terminal. Escreva
    como escreveria no terminal de sempre.
 5. **Abra um segundo agente e ligue os dois.** Passe o mouse num cartão de agente: aparecem duas bolinhas nas
@@ -399,22 +399,20 @@ O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia d
 ### Bandeja e aprovação fora do Windows (1.9.21)
 
 - **Ícone sem placa**: o ícone do app (barra, atalho, instalador) é o símbolo sem a chapa branca, em todos os sistemas.
-- **Mac**: a bandeja usa um ícone de modelo: o sistema pinta conforme a barra de menus clara ou escura. Um aviso sai pela notificação do sistema.
 - **Linux**: não há ícone de bandeja, então o app não fica segurando sozinho. Ao fechar a última janela, se há fluxo ligado ou tarefa no Auto, Orkester avisa **"Há fluxos ligados / tarefas no Auto; ao fechar, eles param"** com **Fechar e parar** e **Voltar**.
-- **Aprovação de comandos perigosos no Codex (Linux e Mac)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` e `poweroff` pedem a sua aprovação. Isso vale para o Codex; o Claude não tem essa regra nesta versão.
+- **Aprovação de comandos perigosos no Codex (Linux)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` e `poweroff` pedem a sua aprovação. Isso vale para o Codex; o Claude não tem essa regra nesta versão.
 - **Ícone antigo depois de instalar no Windows**: é cache de ícones do Explorer. Desafixe e fixe o app de novo na barra, ou reinicie o Explorer (Gerenciador de Tarefas › **Windows Explorer** › **Reiniciar**).
 - **Testes**: rodam nos três sistemas no repositório privado (disparo manual).
 
 ## Sistemas operacionais (1.9.19)
 
-O Windows não muda nesta versão. Linux e Mac estão **em desenvolvimento**: o app roda só como build de desenvolvimento, sem instalador oficial fora do Windows (há pacotes em teste), e não está pronto para uso. Quando o Mac chegar, será sem assinatura.
+O Windows não muda nesta versão. O Linux está **em teste**: há um pacote AppImage gerado pela CI, sem instalador oficial, e ainda não está pronto para uso.
 
-- **Codex**: o Orkester procura o `codex` no PATH e também em pastas comuns de cada sistema (no Mac, o Homebrew; no Linux e no Mac, `~/.local/bin`, `~/.npm-global/bin` e `~/.bun/bin`).
-- **Terminal no Mac**: o shell abre como shell de login, para o PATH do Homebrew vir do perfil.
-- **Testes**: os testes de processo real rodam no GitHub, em Windows, Linux e Mac. Esse workflow é temporário e sai antes da 2.0.
+- **Codex**: o Orkester procura o `codex` no PATH e também em pastas comuns do sistema (no Linux, `~/.local/bin`, `~/.npm-global/bin` e `~/.bun/bin`).
+- **Testes**: os testes de processo real rodam no repositório privado de provas, em Windows e Linux, por disparo manual.
 
 - **Navegador** (fora do Windows): o Orkester não usa mais PowerShell para fechar o navegador de perfil. Fechar o navegador só atinge o perfil do próprio app; o navegador do dia a dia não é fechado.
-- **Pacotes em teste**: AppImage para Linux x64 e .dmg universal para Mac, gerados por CI, ainda em teste e **sem instalador oficial**. No Mac, sem assinatura de desenvolvedor: na 1ª abertura, clique com o botão direito no app e escolha **Abrir**.
+- **Pacote em teste**: AppImage para Linux x64, gerado pela CI, **sem instalador oficial**.
 ## Codex em chat (1.9.16)
 
 O Codex também tem chat, como o Claude. Um cartão de Codex **nasce em chat** (um processo `codex app-server` por cartão), e
@@ -744,7 +742,7 @@ Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação
 
 - **Resumo**: o velocímetro mostra só os agentes que já deram número. Quem não informa não aparece como 0%.
 - **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. A cor fica âmbar a partir de 80% e vermelha a partir de 95%. (Na 1.9.17 o selo da barra de páginas saiu.)
-- **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o uso da conta** (liga e desliga o velocímetro; ligada por padrão).
+- **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o velocímetro de uso da conta** (liga e desliga o velocímetro; ligada por padrão).
 - **Claude**: a janela de **semana**; a de **5 h** pela linha de status, só em terminal (abaixo). A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
 - **Codex**: a janela de **5 h** e a de **semana**.
 - **Janela de 5 h do Claude, pela linha de status (1.9.17, só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. A linha de 5 h **só aparece com dado** ou, quando a linha de status confirma que a conta não tem a janela, com **não se aplica**. Sem nenhum dos dois, ela não aparece; nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
@@ -801,6 +799,31 @@ função). Cartões de código, de pasta e portais não entram.
 - **Renomear e apagar**: página Agentes, aba Partituras. Apagar não mexe nos cartões que já subiram.
 - Valem para todos os espaços. Até 50 partituras, 40 cartões cada. Um agente sobe um time com
   `ork partitura usar "Nome"`.
+
+### Trocar de conta do Claude (2.0)
+
+Troca a conta do Claude sem perder as conversas. Vale para o **computador inteiro**: o Claude do VSCode e dos outros terminais muda junto. Não tem `ork` nem ferramenta do MCP para isso: só pela janela do app.
+
+1. No velocímetro (canto inferior direito), abra **Uso da conta** e clique em **Trocar de conta** no bloco do Claude. O painel mostra o e-mail em uso (só neste computador) e a organização, se houver.
+2. Confirme em **Trocar de conta do Claude**. As conversas abertas seguem na conta nova, que passa a receber o histórico delas; quem está respondendo termina antes; o que roda em segundo plano para.
+3. Antes do login, o cartão de andamento espera os agentes do Claude ficarem livres. Quem ainda responde, está numa pergunta, tem texto digitado e não enviado, ou está abrindo aparece na lista, com **Ver** (leva ao cartão). Depois do login, quem ainda não reabriu aparece com **Deixar este para depois**: ele não reabre agora: segue como estava e volta a receber recados. Para ter certeza de que usa a conta nova, reabra o cartão.
+4. Entre na outra conta no terminal do `claude auth login` que aparece no cartão. Quem entra é o Claude Code, pelo navegador; o Orkester não vê nem guarda senha ou token. Se o navegador entrar sozinho na conta antiga, saia dela ou use uma janela anônima. **Shift+Tab** sai do terminal.
+5. Conferida a conta nova, o Orkester reabre cada agente do Claude na mesma conversa e zera o uso do Claude.
+
+**Durante a troca**
+- Um recado para um agente em troca fica guardado e chega uma vez, quando ele estiver livre.
+- Tarefa do Auto com o Claude espera a troca acabar. Tarefa do Auto com o Codex segue normal.
+- Rotina ou fluxo que usaria o Claude espera o cartão ficar livre e roda depois.
+
+**Mesma conta**: se entrou de novo na mesma conta, nada é reaberto e o uso fica como está. Mesmo e-mail em **outra organização** conta como troca: o aviso diz a organização.
+
+**Se o app fechar no meio**: a conta nova fica gravada antes de os cartões reabrirem, então vale na próxima abertura. Quem tinha recado guardado é avisado quando o app abrir de novo.
+
+**Cancelar** vale enquanto a troca espera ou aguarda o login. Depois que a conta já trocou, o botão não volta atrás.
+
+O Orkester nunca roda `claude auth logout` (sair apagaria também os logins de MCP) e não copia credencial. **Trocar a conta por fora** (num terminal, com `claude auth login`) também funciona: o Orkester percebe na próxima conferência e zera o uso, mas não reabre os cartões.
+
+**Codex**: ainda não dá; o botão diz isso.
 
 ## Visor de código e árvores de código
 
@@ -1214,6 +1237,18 @@ na tarefa enquanto você faz outra coisa. É o mesmo Kanban de sempre: sem coord
 - **Limite proposto**: ao confirmar um lote maior que o limite, o formulário propõe o limite **2** (só quando o lote vai para um andar novo; na pasta do espaço não propõe) e avisa o efeito na cota (mais de um agente ao mesmo tempo). Você confirma ou ajusta. Quem confirma sobe o limite do PC.
 - **O lote é um conjunto**: o contador mostra o andamento, por exemplo `Lote · 1 de 3 terminadas`; erro e cancelada aparecem à parte (`· 1 com erro · 1 cancelada`). Uma tarefa **dispensada** (já terminada) sai do lote e do total. **Tirar o lote** tira o lote inteiro; tirar uma tarefa só encolhe o total.
 - **Espera pela pasta**: tarefas que usam a **mesma pasta** rodam uma por vez; as outras mostram **esperando a pasta**, na coluna e no selo da tarefa. A pasta é comparada pelo caminho real: junção e diferença de maiúsculas contam como a mesma. Espaços em pastas diferentes correm juntos, mesmo que sejam do mesmo repositório.
+### Tarefas arquivadas (2.0)
+
+Um espaço guarda até 500 tarefas no quadro. Quando as **concluídas** passam de 100, as mais antigas vão sozinhas para o arquivo do espaço. Saem do quadro e deixam de contar no limite; não são apagadas. Só vai para o arquivo o que está na coluna final (**Feito**, por padrão): o que está em andamento fica.
+
+- Ficam no quadro as 100 concluídas mais recentes. Uma concluída ou comentada nas últimas 24 horas fica, mesmo passando de 100, enquanto houver vaga.
+- Não sai a tarefa que está no Auto (ou num lote aberto), nem a que tem recado na fila.
+- O aviso "As concluídas antigas foram para Arquivadas (menu ⋯). Nada foi apagado." aparece uma vez por espaço.
+- **⋯ › Arquivadas (N)** mostra a lista, com busca por título, descrição ou #número. **#N** abre a tarefa só para ler. **Trazer de volta** põe a tarefa de novo no quadro.
+- Pelo `ork`, `ork kanban ver N` lê uma tarefa arquivada.
+- Ela também sai da linha do tempo do time, das consultas dos fluxos e do filtro da página.
+- Com 500 tarefas abertas ou em uso, não há o que arquivar: criar tarefa é recusado com "conclua (leve para Feito) ou apague".
+
 ## Página Fluxos
 
 [//]: # "paginas/fluxos/{Fluxos,Lista,Pastas,Editor,PainelDoNo,Execucoes,ConfirmarLigar}.tsx, paginas/fluxos/editor/teclas.ts, shared/fluxos/*, main/fluxos/servico.ts, main/regrasDaBandeja.ts, main/bandeja.ts"
@@ -1567,6 +1602,8 @@ Arquivos ilegíveis não são apagados: o app guarda uma cópia `.ruim` ao lado 
 
 ### Pastas que faltavam na tabela (1.9.23)
 
+[//]: # "conferir com o Luís o texto de espacos/ (D3, 20-preparo)"
+- `espacos/<id>/`: as pastas de cada espaço (fluxos e configurações por espaço).
 - `chats/<cartão>.jsonl`: a conversa do Chat, uma linha por evento.
 - `funcoes/fotos/`: as fotos das funções (ver Foto da função).
 - `kanban-auto.json`: a fila da coluna Auto do Kanban.

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { Agente } from '../shared/modelo'
+import { NOME_DO_SHELL, type Agente } from '../shared/modelo'
 import type { Esforco } from '../shared/modelos'
 import { MAX_FICHAS, lerFicha, type FichaDeCatalogo } from '../shared/catalogo'
 import type { PedidoNoQuadro } from '../shared/quadro/agente'
@@ -28,7 +28,7 @@ import { abertoDepoisDoPrazo, fecharPelaJanela, pedidoQuandoPronto, prontoDepois
 import { TEXTO_DO_PEDIDO_NO_CAMPO, linhaDaCaixa, textoDaLargada } from './caixa'
 import { telaDeAbertura } from './envio'
 import { chatDe, emModoChat, lerMotorPedido, lerQuandoTrocar, planoDeTeclasNoChat, recusaDeMotor, textoDaTroca, trocadorDeMotor } from './chatDoCartao'
-import { situacao, contextoRestante, textoDoContexto, aguardarFim, aguardarPronto, recusarSeEmPergunta, digitarPedido, avisoDeEnvio, registrar, caixa, porNaCaixa, textoNaFila, quemRecebeDe, ligadosA, acharEntre, tempoDe, resultado, contaSessoes, descendentesDe, transferirSessoes, passarPapel } from './espera'
+import { situacao, contextoRestante, textoDoContexto, aguardarFim, aguardarPronto, recusarSeEmPergunta, digitarPedido, avisoDeEnvio, registrar, caixa, porNaCaixa, textoNaFila, quemRecebeDe, ligadosA, acharEntre, tempoDe, resultado, contaSessoes, descendentesDe, transferirSessoes, passarPapel, seguradoNaConta, quandoAContaLiberar, reservarParaOPrimeiroPedido, soltarPrimeiroPedido, motivoParaOPrimeiroPedido } from './espera'
 
 /**
  * A pasta que o agente pediu em `--pasta`, resolvida **a partir da pasta dele**.
@@ -210,6 +210,45 @@ async function mexerNoQuadro(eu: Sessao, pedido: Omit<PedidoNoQuadro, 'eu' | 'on
   return { saida: r.texto ?? 'Pronto.' }
 }
 
+/**
+ * O 1º pedido que ficou guardado, digitado fora da fila do cartão (nela ele ficaria atrás dos recados que chegaram
+ * antes), com o mesmo cuidado da caixa: só com o cartão livre e o usuário sem escrever.
+ */
+async function digitarGuardado(eu: Sessao, novo: Sessao, pedido: string): Promise<void> {
+  const vivo = (): boolean => sessaoPorId(novo.id) === novo
+  try {
+    let motivo = await motivoParaOPrimeiroPedido(novo)
+    for (; vivo() && motivo && motivo !== 'encerrado'; motivo = await motivoParaOPrimeiroPedido(novo)) await esperar(500)
+    let quem = donoAgora(eu, novo)
+    let envio: Awaited<ReturnType<typeof digitarPedido>> | null = null
+    if (vivo() && !motivo) {
+      // a entrega passa a ser esperada antes de digitar (o envio pode demorar): um `ork passar` no meio a leva junto
+      caixa.abrirPendencia(quem.id, novo.id)
+      envio = await digitarPedido(novo, pedido)
+    }
+    const pendencia = caixa.pendenciaDe(novo.id)
+    quem = (pendencia && sessaoPorId(pendencia.de)) || donoAgora(eu, novo)
+    soltarPrimeiroPedido(novo.id)
+    // saiu: a pendência recomeça daqui (o que se viu com o cartão reservado não conta). Sem ela, a entrega já veio.
+    if (envio === 'saiu' || envio === 'incerto') {
+      if (pendencia) caixa.abrirPendencia(quem.id, novo.id)
+      return void caixa.rodada()
+    }
+    caixa.fecharPendencia(novo.id)
+    if (envio === 'ficou' && novo.espec.agente !== 'shell') {
+      caixa.retomarDoCampo({ tipo: 'pedido', de: quem.id, deNome: quem.espec.nome, para: novo.id, texto: pedido })
+    } else if (!fechadoDeProposito(novo.id)) {
+      caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: quem.id, texto: `O primeiro pedido para "${novo.espec.nome}" NÃO foi digitado. Veja com \`ork ver "${novo.espec.nome}"\` e mande com \`ork pedir\`.` })
+    }
+    void caixa.rodada()
+  } catch (e) {
+    console.error('[orkester] primeiro pedido guardado:', e)
+    caixa.fecharPendencia(novo.id)
+  } finally {
+    soltarPrimeiroPedido(novo.id)
+  }
+}
+
 /** `ork abrir` com a janela lenta (1.9.8, Q3): liga `abertoDepoisDoPrazo` (respostaDaJanela.ts, provado) ao app. */
 function depoisDoAbrir(eu: Sessao, tarefa: number | undefined, texto: string): DepoisDoAbrir<Sessao> {
   return {
@@ -231,7 +270,12 @@ function depoisDoAbrir(eu: Sessao, tarefa: number | undefined, texto: string): D
     registrar: (novo, pedido) => registrar(eu, novo, 'abrir', pedido),
     // atravessa perguntas da abertura (1.9.9, U-obs2): respondida a pergunta, o pedido ainda vai. A2: presa ao processo
     // do começo (a geração); trocar o agente do cartão acaba a espera, e o pedido do agente antigo não vai ao novo
-    pronto: (novo) => {
+    pronto: async (novo) => {
+      // 2.0: cartão que espera a troca de conta: a geração só vale depois de ele abrir, o agente vale desde já
+      const agente = novo.espec.agente
+      reservarParaOPrimeiroPedido(novo)
+      await quandoAContaLiberar(novo)
+      if (novo.espec.agente !== agente) return 'trocado'
       const geracao = novo.geracao
       return prontoDepoisDaPergunta(() => aguardarPronto(novo, 90_000, () => false), {
         prazoMs: PRAZO_DA_PERGUNTA_DA_ABERTURA,
@@ -242,11 +286,17 @@ function depoisDoAbrir(eu: Sessao, tarefa: number | undefined, texto: string): D
     },
     // A1: quem abriu é resolvido agora, não no começo da espera (um `ork passar` nela muda o dono do cartão)
     enfileirarPedido: (novo, pedido) => {
-      const quem = donoAgora(eu, novo)
-      caixa.enfileirar({ tipo: 'pedido', de: quem.id, deNome: quem.espec.nome, para: novo.id, texto: pedido })
+      void digitarGuardado(eu, novo, pedido)
     },
-    avisar: (aviso, novo) => caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: donoAgora(eu, novo).id, texto: aviso }),
-    fechadoDeProposito: (novo) => fechadoDeProposito(novo.id),
+    avisar: (aviso, novo) => {
+      if (novo) soltarPrimeiroPedido(novo.id)
+      caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: donoAgora(eu, novo).id, texto: aviso })
+    },
+    fechadoDeProposito: (novo) => {
+      const fechado = fechadoDeProposito(novo.id)
+      if (fechado) soltarPrimeiroPedido(novo.id)
+      return fechado
+    },
     rodada: () => void caixa.rodada()
   }
 }
@@ -376,6 +426,8 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
       novo = r.id ? await esperarSessao(r.id, 5000) : undefined
     }
     if (!novo) throw new Error('o cartão foi criado, mas o processo não abriu')
+    // daqui até o 1º pedido sair, nenhum recado é digitado no cartão novo (nem o aviso da tarefa logo abaixo)
+    if (papel || pedidoInicial) reservarParaOPrimeiroPedido(novo)
     // --tarefa: o cartão já existe; se ele não puder entrar (ex.: a função abriu um shell), abre assim mesmo e avisa
     let linhaDaTarefa = ''
     let naTarefa = ''
@@ -403,7 +455,18 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
       naTarefa
     if (!pedidoInicial) return { saida: `${aberto} Mande o primeiro pedido com: ork pedir "${novo.espec.nome}" "…"` }
     const comecouEsperar = Date.now()
-    const pronto = await aguardarPronto(novo, 90_000, cancelado)
+    // 2.0: com a conta trocando, quem abriu NÃO espera aqui (a troca pode estar esperando justamente ele terminar)
+    const guardarParaDepois = (): { saida: string } => {
+      reservarParaOPrimeiroPedido(novo, pedidoInicial, eu)
+      const depois = depoisDoAbrir(eu, tarefa?.numero, texto)
+      void pedidoQuandoPronto(novo, pedidoInicial, depois, 'abriu durante a troca de conta')
+      return {
+        saida: `${aberto}\nA conta do Claude está sendo trocada: o primeiro pedido ficou guardado e é digitado uma vez quando o cartão abrir. NÃO mande de novo e não espere aqui: termine a sua vez.`
+      }
+    }
+    if (seguradoNaConta(novo)) return guardarParaDepois()
+    const pronto = await aguardarPronto(novo, 90_000, () => cancelado() || seguradoNaConta(novo))
+    if (seguradoNaConta(novo)) return guardarParaDepois()
     if (pronto === 'confirmar') {
       // 1.9.9 (U-obs2): numa pergunta, o primeiro pedido NÃO é descartado. Ele fica guardado e entra na fila do cartão
       // quando a pergunta for respondida (a mesma espera da janela lenta, que atravessa perguntas); se não der, quem
@@ -429,13 +492,14 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
           'Ele parou numa tela que eu não sei ler (um aviso, um menu, uma versão nova do agente). O pedido NÃO foi enviado, de propósito: digitar em cima do que não reconheço já perdeu pedido antes. Veja com `ork ver`, resolva com `ork teclas` se for seguro, e mande com `ork pedir`.',
         tempo: `Ele não ficou pronto em ${Math.round((Date.now() - comecouEsperar) / 1000)} s; o pedido NÃO foi enviado. Veja com \`ork ver\` e use \`ork pedir\` depois.`,
         encerrado: 'O processo terminou antes de ficar pronto; o pedido NÃO foi enviado.',
-        saiu: `O ${novo.espec.agente === 'codex' ? 'Codex' : 'Claude'} saiu e o cartão voltou ao PowerShell; o pedido NÃO foi enviado, e nenhum Enter foi apertado no shell. Veja com \`ork ver\` e abra o agente de novo.`
+        saiu: `O ${novo.espec.agente === 'codex' ? 'Codex' : 'Claude'} saiu e o cartão voltou ao ${NOME_DO_SHELL}; o pedido NÃO foi enviado, e nenhum Enter foi apertado no shell. Veja com \`ork ver\` e abra o agente de novo.`
       }[pronto]
+      soltarPrimeiroPedido(novo.id)
       const tela = await telaDe(novo, 30)
       return { saida: `${aberto}\n${motivo}\nTela agora:\n${tela}` }
     }
     // cartão recém-aberto: ninguém escreveu nele ainda, então o primeiro pedido vai direto, sem caixa
-    const envio = await digitarPedido(novo, pedidoInicial)
+    const envio = await digitarPedido(novo, pedidoInicial).finally(() => soltarPrimeiroPedido(novo.id))
     // `ficou` (1.9.8): o texto está no campo, às vezes atrás de um aviso que um Esc fecha. Mandar de novo duplicava:
     // ele entra na fila do cartão novo como retomada, que aperta só o Enter quando for seguro. Num shell não há campo.
     if (envio === 'ficou' && novo.espec.agente !== 'shell') {
@@ -458,7 +522,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
     const alvo = acharEntre(ligadosA(eu), pos[0])
     if (!texto.trim()) throw new Error('falta o pedido: ork pedir <nome> "texto" (ou --arquivo pedido.md)')
     const tarefa = tarefaPedida(eu, alvo.espacoId, alvo.espec.agente, opcoes.tarefa)
-    if (!alvo.processo && !alvo.dormente) throw new Error(`"${alvo.espec.nome}" está encerrado`)
+    if (!alvo.processo && !alvo.dormente && !seguradoNaConta(alvo)) throw new Error(`"${alvo.espec.nome}" está encerrado`)
     await recusarSeEmPergunta(alvo)
     // num agente, o pedido entra na fila dele; num shell rodando um comando, cairia no meio desse comando
     // (com texto do usuário na linha, o shell também parece ocupado: aí não é comando rodando, e o pedido
@@ -515,7 +579,7 @@ export const HANDLERS: Record<NomeDeVerbo, HandlerDoVerbo> = {
       const nomes = possiveis.map((s) => `"${s.espec.nome}"`).join(', ') || 'ninguém'
       throw new Error(`não sei a quem entregar: ninguém te deu tarefa pelo ork e você não foi aberto por um agente. Use --para "Nome" (ao seu alcance: ${nomes})`)
     }
-    if (!destino.processo && !destino.dormente) throw new Error(`"${destino.espec.nome}" está encerrado; a entrega não tem para onde ir. Deixe-a num arquivo e diga o caminho na tela.`)
+    if (!destino.processo && !destino.dormente && !seguradoNaConta(destino)) throw new Error(`"${destino.espec.nome}" está encerrado; a entrega não tem para onde ir. Deixe-a num arquivo e diga o caminho na tela.`)
     // entregou: o app não precisa mais avisar ninguém que você parou
     if (caixa.pendenciaDe(eu.id)?.de === destino.id) caixa.fecharPendencia(eu.id)
     registrar(eu, destino, 'entregar', texto)

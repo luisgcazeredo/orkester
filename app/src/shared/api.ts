@@ -20,6 +20,7 @@ import type { TarefaDoAgente } from './kanban'
 import type { EstadoDoAuto, OpcoesDoAuto, PermissaoDoAuto, ResultadoDoAuto, ResultadoDoLote } from './kanbanAuto'
 import type { ApiChat, ModoDePermissao, MotorDoCartao } from './chat'
 import type { ApiUso } from './usoDaConta'
+import type { ApiConta } from './conta'
 import type { DecisaoDeAprovacao, PedidoSegurado } from './aprovacao'
 import type { LinhaDoTempoDoTime } from './linhaDoTime'
 
@@ -1223,6 +1224,8 @@ export interface ApiOrkester {
   funcoes: ApiFuncoes
   /** 1.9.16 (frente B): uso da conta (5 h e semana) de Claude e Codex. */
   uso: ApiUso
+  /** 2.0: trocar a conta do Claude sem perder a conversa (só a janela do app). */
+  conta: ApiConta
   /** 1.9.13: o chat (modo sem tela) dos cartões de Claude. */
   chat: ApiChat
   dados: ApiDados

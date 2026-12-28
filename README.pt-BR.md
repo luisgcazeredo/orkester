@@ -10,8 +10,15 @@
 
 [English](README.md) · Português
 
-Claude Code, Codex e PowerShell rodam de verdade dentro dos cartões, ao lado de post-its, arquivos e
+Claude Code, Codex e o terminal (PowerShell no Windows) rodam de verdade dentro dos cartões, ao lado de post-its, arquivos e
 desenhos. A linha que você traça entre dois cartões é a permissão para um agente falar com o outro.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/fotos/1-quadro-escuro.png">
+  <img src="docs/fotos/1-quadro-claro.png" alt="Quatro agentes no quadro do Orkester, ligados por cordas, ao lado do visor de código">
+</picture>
+
+*Um time no quadro: o Coordenador divide o trabalho, as cordas dizem quem fala com quem, e o visor mostra o que o agente mudou no código. Projeto de exemplo; as falas dos agentes são encenadas.*
 
 ---
 
@@ -40,7 +47,7 @@ Três ideias seguram o resto:
 
 | | |
 |---|---|
-| **Terminais de verdade** | Claude Code, Codex ou PowerShell dentro do cartão, com rolagem, zoom e cópia. Continuam vivos ao trocar de espaço e retomam a conversa ao reabrir o app. |
+| **Terminais de verdade** | Claude Code, Codex ou terminal (PowerShell no Windows) dentro do cartão, com rolagem, zoom e cópia. Continuam vivos ao trocar de espaço e retomam a conversa ao reabrir o app. |
 | **Delegação** | Um agente abre outro já com contexto, espera a resposta, lê a tela, responde menus e fecha o que abriu. |
 | **Funções** | Nome + prompt + pasta. O agente nasce sabendo o papel dele em vez de nascer vazio. |
 | **Bandas** | Grupos desenhados como moldura: quem está dentro fala com todos os de dentro. |
@@ -53,6 +60,24 @@ Três ideias seguram o resto:
 | **Árvores de código** | Os arquivos que o agente toca viram cartões ao lado dele, com o diff do git, agrupados por frente de trabalho. |
 | **Várias janelas** | Cada espaço abre na sua janela, e o app reabre as que estavam abertas, onde estavam. |
 | **O resto do quadro** | Post-its em `.md`, textos, anexos, navegador embutido, desenho à mão livre, desfazer de tudo, temas claro e escuro. |
+
+<p align="center">
+  <img src="docs/fotos/2-chat.png" alt="Chat com o agente em mensagens, o time ao lado, e um pedido de aprovação antes de mudar um arquivo">
+</p>
+
+*A mesma conversa em mensagens, com o time ao lado. O agente pede o seu ok antes de mudar um arquivo.*
+
+<p align="center">
+  <img src="docs/fotos/3-kanban.png" alt="Kanban com a coluna Auto rodando uma tarefa e as outras esperando a vez na fila">
+</p>
+
+*Ponha uma tarefa na coluna Auto e um agente a executa. As outras esperam a vez na fila.*
+
+<p align="center">
+  <img src="docs/fotos/4-fluxos.png" alt="Um fluxo desenhado em nós: um gatilho lê uma tarefa e manda um recado a um agente">
+</p>
+
+*Uma tarefa entrou em Revisão? O fluxo lê a tarefa e manda o recado certo ao agente. Projeto de exemplo; as falas dos agentes são encenadas.*
 
 ## Baixar
 
@@ -68,7 +93,7 @@ Duas coisas para saber antes de rodar:
   protegeu o computador". Clique em **Mais informações → Executar assim mesmo**. Se isso te incomodar — e é
   um incômodo justo —, compile você mesmo a partir do código; as instruções estão abaixo.
 - **Os agentes não vêm junto.** O Orkester roda os terminais; `claude` e `codex` são ferramentas separadas,
-  com contas próprias, instaladas por você. Sem nenhuma das duas, os cartões de PowerShell funcionam igual.
+  com contas próprias, instaladas por você. Sem nenhuma das duas, os cartões de terminal funcionam igual.
 
 Os teus quadros ficam em `%USERPROFILE%\.orkester` — o quadro em JSON e os post-its em `.md`, legíveis fora
 do app — e não são apagados ao desinstalar.
@@ -77,7 +102,7 @@ O que mudou em cada versão: [Releases](https://github.com/luisgcazeredo/orkeste
 
 ## Compilar do código
 
-Precisa de **Node 24** e **Windows 11 x64** (Linux e Mac: em teste).
+Precisa de **Node 24** e **Windows 11 x64** (Linux: em teste). Testado com Claude Code 2.1.357 e Codex 0.177.4.
 
 ```powershell
 git clone https://github.com/luisgcazeredo/orkester.git
@@ -150,8 +175,12 @@ docs/              o manual de uso, as referências do `ork` e do MCP e os guias
 
 ## Estado
 
-Em uso diário no Windows 11 x64. **Linux e Mac estão em teste**: sem instalador oficial, só pacotes de teste gerados pela CI. O código não
-prende a outro sistema de propósito; Linux e Mac só passaram nas provas automáticas, e ninguém viu a tela neles.
+Em uso diário no Windows 11 x64. **Linux está em teste**: sem instalador oficial, só um pacote de teste gerado pela CI. O código não prende a outro sistema de propósito; o Linux só passou nas provas automáticas, e ninguém viu a tela nele.
+
+### Instalar no Linux (build de teste)
+
+- **Linux (x64)**: baixe o `.AppImage`, rode `chmod +x Orkester-*.AppImage` e abra. Precisa de `libfuse2` (no Ubuntu: `sudo apt install libfuse2`).
+- No Linux não há ícone de bandeja: ao fechar a última janela, os fluxos ligados e as tarefas do Auto param, e o Orkester avisa antes.
 
 ## Licença
 

@@ -501,8 +501,12 @@ export interface EspacoCarregado {
   notas: Record<string, string>
 }
 
+/** Como o cartão de terminal se chama neste sistema (`navigator.platform` existe na janela e no principal). */
+export const nomeDoShell = (plataforma: string | undefined): string => (plataforma?.startsWith('Win') ? 'PowerShell' : 'Terminal')
+export const NOME_DO_SHELL = nomeDoShell(globalThis.navigator?.platform)
+
 export const PRESETS_PADRAO: PresetAgente[] = [
   { id: 'claude', nome: 'Claude Code', agente: 'claude', comando: 'claude' },
   { id: 'codex', nome: 'Codex', agente: 'codex', comando: 'codex' },
-  { id: 'shell', nome: 'PowerShell', agente: 'shell', comando: '' }
+  { id: 'shell', nome: NOME_DO_SHELL, agente: 'shell', comando: '' }
 ]

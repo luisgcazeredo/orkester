@@ -19,7 +19,7 @@
 .uso-painel {
   position: fixed;
   z-index: 1000;
-  width: 330px;
+  width: min(330px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: var(--espaco-3) var(--espaco-4);
@@ -102,4 +102,138 @@
 
 .uso-rodape {
   margin-top: var(--espaco-2);
+}
+
+/* Trocar de conta (2.0) */
+
+.conta-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-1) var(--espaco-2);
+  margin: var(--espaco-1) 0;
+  font-size: 12px;
+}
+
+.conta-email {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.conta-impedida {
+  flex-basis: 100%;
+}
+
+.conta-botao {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--texto);
+  font-size: 12px;
+}
+
+.conta-botao:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.conta-botao:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dialogo-acoes button.conta-principal {
+  border-color: var(--destaque);
+  color: var(--destaque);
+  font-weight: 600;
+}
+
+.conta-pontos {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.conta-erro {
+  color: var(--perigo);
+}
+
+.conta-cartao {
+  position: fixed;
+  z-index: 90;
+  right: 14px;
+  bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  width: min(620px, calc(100vw - 28px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--painel);
+  color: var(--texto);
+  box-shadow: var(--sombra);
+}
+
+.conta-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+}
+
+.conta-cabeca h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.conta-texto {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.conta-faltam {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.conta-faltam li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  padding: 3px 0;
+}
+
+.conta-terminal {
+  flex-shrink: 0;
+  height: min(300px, 40vh);
+  padding: 6px;
+  border-radius: var(--raio-pequeno);
+  background: var(--terminal-corpo);
+}
+
+.conta-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--espaco-2);
+}
+
+.conta-acoes:empty {
+  display: none;
+}
+
+.conta-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--espaco-1);
 }

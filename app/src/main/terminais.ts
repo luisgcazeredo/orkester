@@ -1,9 +1,9 @@
-import { app, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { chatDepoisDaTroca } from './trocaDoChat.puro'
 import { eventoDeTurno, idSemRollout } from './sessaoDoCodex.puro'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import * as pty from 'node-pty'
 import { Terminal as Espelho } from '@xterm/headless'
@@ -17,7 +17,7 @@ import { ambienteDoComando } from './instalarOrk'
 import { sistema } from './so/index'
 import { ordenarPorHora } from './ordemDoHistorico.puro'
 import { ofertaDeAtualizacao, resolverOferta } from './codex-regras'
-import { AMBIENTE_DO_CLAUDE, agenteSaiuParaOShell, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
+import { AMBIENTE_DO_CLAUDE, agenteSaiuParaOShell, emSegundoPlano, juntarLinhasDaTela, tuiDoCodexPronta } from './envio'
 import { entradaVazia, FechamentosDeProposito, lerEntradaDoUsuario, type EntradaDoUsuario } from './caixa'
 import { donoDe, exigirDono } from './janelas'
 import { PASTA_DADOS, aguardarPerguntaDeRede, idsDosEspacos, lerEspacoSalvo, pastaDeRedeEsperando, pastaDeRedeLiberada } from './dados'
@@ -32,10 +32,12 @@ import { ate, fecharChat, fecharTerminal, MOTIVO_RASCUNHO, vigiarTroca } from '.
 import { MotorDoChat } from './motorChat'
 import { MotorDoCodex, encerrarLeitoresDoCodex, lerHistoricoComServidorProprio } from './motorCodex'
 import { confiancaDoCodex, NOTA_PASTA_FORA_DA_LISTA_DO_CODEX, programaDoCodex, type ProgramaDoCodex } from './codexLocal'
-import { anotarUso } from './usoDaConta'
+import { anotarUso, ligarConferenciaDaConta, zerarUsoDaConta } from './usoDaConta'
+import { aceitouTrocarDeConta, chaveQueVenceOLogin, cliDoClaude, contaSeguraAbertura, encerrarTrocaDeConta, guardaDaConta, ligarLivroDePedidos, ligarTrocaDeConta, registrarIpcDaConta, type LivroDePedidos } from './trocaDeConta'
+import { CANAIS_CONTA, type MotivoDaEsperaDaConta } from '../shared/conta'
 import { depsReaisDaStatusline, linhaDeTerminalComStatusline } from './statuslineDoClaude'
 import { criarPermissoesDoChat } from './permissoesDoChatLigacao'
-import { definirTrocadorDeMotor, registrarChat, tirarChat, type PonteDoChat } from './chatDoCartao'
+import { chatDe, definirTrocadorDeMotor, depsDaCaixaEmChat, registrarChat, tirarChat, type PonteDoChat } from './chatDoCartao'
 import { programaNoPath } from './andaresGit'
 import { destinoDaEscrita, LIMITE_DA_SUBIDA_MS, agenteSubindo } from './teclasDaSubida.puro'
 import { arquivoDoClaude, confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
@@ -80,6 +82,10 @@ export interface Sessao {
   esperandoVaga?: boolean
   /** espera a pergunta da pasta de rede: ainda sem processo, mas já com vaga do teto */
   esperandoRede?: boolean
+  /** 2.0: nasceu (ou foi reaberto) durante a troca de conta e abre quando o login terminar. */
+  esperandoConta?: boolean
+  /** 2.0: nasceu depois da espera e ainda está subindo: nada é digitado nele até ficar pronto. */
+  abrindoNaConta?: boolean
   /** Modelo/esforço inválido descartado na última sincronização: reaparece na tela se o cartão for reaberto (troca). */
   avisoModelo?: string
   /** Cartões se ligando: a saída fica guardada até o retrato ficar pronto. */
@@ -189,7 +195,8 @@ export function linhaDeComando(espec: EspecTerminal): string {
   return comando
 }
 
-function ambiente(s: Sessao): Record<string, string> {
+/** O ambiente deste computador, sem o que é do app ou de uma sessão de fora. */
+function ambienteDaMaquina(): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [chave, valor] of Object.entries(process.env)) if (valor !== undefined) env[chave] = valor
   // aberto de dentro do Claude Code (desenvolvimento, autoteste): o terminal não herda o modo Node do Electron nem
@@ -200,12 +207,19 @@ function ambiente(s: Sessao): Record<string, string> {
       if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_EFFORT$|CLAUDE_AGENT_SDK|AI_AGENT$)/.test(chave)) delete env[chave]
     }
   }
+  return env
+}
+
+function ambiente(s: Sessao): Record<string, string> {
+  const env = ambienteDaMaquina()
   const { pastaBin, variaveis } = ambienteDoComando(s)
   const chavePath = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH'
   env[chavePath] = `${pastaBin}${delimiter}${env[chavePath] ?? ''}`
   // a sugestão de próxima mensagem ("fantasma") no campo do Claude embaralha a leitura do campo; desligada só no
   // ambiente do cartão, sem tocar no ~/.claude do usuário
-  const doAgente = s.espec.agente === 'claude' ? AMBIENTE_DO_CLAUDE : {}
+  const doAgente: Record<string, string> = s.espec.agente === 'claude' ? { ...AMBIENTE_DO_CLAUDE } : {}
+  // 2.0: quem já trocou de conta pelo Orkester não é perguntado de novo se a conversa segue na outra conta (o chat pararia)
+  if (s.espec.agente === 'claude' && aceitouTrocarDeConta()) doAgente.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG = '1'
   return { ...env, ...variaveis, ...doAgente, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
 }
 
@@ -229,6 +243,14 @@ function avisarVistas(s: Sessao, canal: string, valor: unknown): void {
 }
 
 function iniciarProcesso(s: Sessao): void {
+  // 2.0: com a conta trocando, processo novo do Claude espera o login terminar (a dormente continua dormente)
+  s.esperandoConta = false
+  if (contaSeguraAbertura(s.espec.agente)) {
+    if (s.dormente) return
+    s.esperandoConta = true
+    escreverAviso(s, `\x1b[2m— ${TEXTO_ESPERA_DA_CONTA} —\x1b[0m\r\n`)
+    return
+  }
   s.dormente = false // qualquer caminho que abre o processo acorda a conversa guardada
   // 1.9.10: terminal com pasta de rede cuja pergunta ainda está aberta ESPERA a resposta (não é pasta inexistente)
   if (pastaDeRedeEsperando(s.espec.pasta)) {
@@ -541,6 +563,7 @@ function abrirChat(s: Sessao, programa: Extract<ProgramaDoChat, { arquivo: strin
   s.geracao = ++geracoes
   fechamentos.nasceu(s.id)
   let motor!: MotorDoChat
+  const nasceu = Date.now()
   try {
     motor = new MotorDoChat({
       programa: programa.arquivo,
@@ -551,7 +574,8 @@ function abrirChat(s: Sessao, programa: Extract<ProgramaDoChat, { arquivo: strin
       pendentes: () => permissoes.fila.pendentes(s.id),
       aoEvento: (ev) => receberDoChat(s, motor, ev),
       aoSair: (codigo, erro, visto) => sairDoChat(s, motor, codigo, erro, visto),
-      aoUso: anotarUso
+      // 2.0: o processo aberto antes de uma troca de conta não conta mais no velocímetro
+      aoUso: (quem, bruto) => anotarUso(quem, bruto, nasceu)
     })
   } catch (e) {
     s.cracha = ''
@@ -756,6 +780,191 @@ function avisarFalhaDaTroca(s: Sessao, motivo: string): void {
 }
 
 /**
+ * Fecha DE VERDADE o processo do cartão (terminal ou chat), marcando de propósito. `null` = morreu (ou não havia).
+ * Usado pela troca Chat ⇄ Terminal e pela troca de conta.
+ */
+async function fecharProcesso(s: Sessao): Promise<Extract<ResultadoDaTroca, { ok: false }> | null> {
+  const antes = s.processo
+  if (!antes) return null
+  const m = motorDe(s)
+  if (!m) {
+    // o pty é um SHELL com o Claude dentro. A conferência do rascunho vem ANTES de qualquer marca ou tecla: `/exit`
+    // digitado sobre um texto do usuário viraria um prompt de verdade (G1 da revisão).
+    const r = await fecharTerminal({
+      rascunho: () => s.usuario.rascunho > 0,
+      digitar: (t) => antes.write(t),
+      voltouAoPrompt: async () => agenteSaiuParaOShell(await telaDe(s, 20)),
+      morreu: () => s.processo !== antes,
+      matar: () => {
+        try {
+          antes.kill()
+        } catch {
+          // já tinha saído
+        }
+      },
+      matarArvore: () => matarArvores(antes.pid ? [antes.pid] : [])
+    })
+    if (!r.ok) {
+      // recusou: o terminal segue como estava (o pty ainda vive, ou morreu e o cartão fica parado, com o aviso)
+      if (!r.semEfeito) fechamentos.marcar(s.id, s.geracao)
+      return { ok: false, motivo: r.motivo, ...(r.motivo === MOTIVO_RASCUNHO ? { recusa: 'rascunho' as const } : {}) }
+    }
+    fechamentos.marcar(s.id, s.geracao)
+    return null
+  }
+  fechamentos.marcar(s.id, s.geracao)
+  permissoes.fila.negarTodos(s.id, 'troca')
+  const r = await fecharChat(m, (pid) => matarArvores(pid ? [pid] : []))
+  if (r.ok) return null
+  // não fica chat zumbi (entrada fechada, "livre" para sempre): vira encerrado, com aviso
+  s.processo = null
+  s.saiu = 1
+  s.cracha = ''
+  tirarChat(s.id)
+  publicarDoChat(s, { tipo: 'aviso', texto: r.motivo, grave: true })
+  publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
+  return { ok: false, motivo: r.motivo }
+}
+
+// ---------- trocar de conta (2.0): o que só este arquivo sabe das sessões; o fluxo está em `trocaDeConta.ts` ----------
+
+const TEXTO_ESPERA_DA_CONTA = 'trocando de conta: este cartão abre quando o login terminar'
+
+/** Cartões do Claude com o agente rodando: chat vivo, ou um terminal onde o app lançou o Claude. */
+const agentesDaConta = (): Array<{ id: string; nome: string }> =>
+  [...sessoes.values()].filter((s) => s.espec.agente === 'claude' && !s.fim && s.processo && (motorDe(s) || s.lancouAgente)).map((s) => ({ id: s.id, nome: s.espec.nome }))
+
+async function motivoDaEsperaDaConta(id: string): Promise<MotivoDaEsperaDaConta | 'sumiu' | null> {
+  const s = sessoes.get(id)
+  if (!s || s.fim || s.espec.agente !== 'claude') return 'sumiu'
+  if (s.chat?.trocando || s.chat?.abrindo || s.esperandoRede || s.abrindoNaConta) return 'abrindo'
+  if (!s.processo) return 'sumiu'
+  const sit = await situacaoParaTroca(s)
+  if (sit === 'pergunta' || sit === 'trabalhando') return sit
+  // o Claude já saiu para o shell: não há conversa aberta para reabrir
+  if (sit === 'encerrado') return 'sumiu'
+  return !motorDe(s) && s.usuario.rascunho > 0 ? 'rascunho' : null
+}
+
+async function reabrirNaContaNova(id: string): Promise<boolean> {
+  const s = sessoes.get(id)
+  if (!s || s.fim) return true
+  const d = dadosDoChat(s)
+  if (d.trocando) return false
+  d.trocando = true // como na troca de motor: a saída do processo antigo não vira "o agente saiu" na tela
+  s.abrindoNaConta = true // até voltar pronto: nada é digitado nele e o vigia do Auto não conclui nada
+  try {
+    if (await fecharProcesso(s)) return false
+    // o cartão foi apagado (ou o espaço saiu) enquanto o processo fechava: nada de Claude sem dono
+    if (sessoes.get(s.id) !== s || s.fim) return true
+    s.espelho.write('\r\n\x1b[2m— conta trocada: a conversa continua aqui —\x1b[0m\r\n')
+    avisarVistas(s, CANAIS.dados, '\r\n\x1b[2m— conta trocada: a conversa continua aqui —\x1b[0m\r\n')
+    s.esperandoRede = false
+    iniciarProcesso(s)
+    d.trocando = false
+    if (!s.processo && !chatAbrindo(s)) return false
+    return await subiu(s)
+  } finally {
+    d.trocando = false
+    s.abrindoNaConta = false
+  }
+}
+
+/** Só volta com o agente pronto: antes disso, um recado cairia no shell, e não no Claude. `false` = não subiu. */
+async function subiu(s: Sessao): Promise<boolean> {
+  const { aguardarPronto } = await import('./espera')
+  const r = await aguardarPronto(s, 60_000, () => sessoes.get(s.id) !== s || !!s.fim, { daTroca: true })
+  return r !== 'encerrado' && r !== 'saiu'
+}
+
+function soltarAberturasDaConta(): void {
+  for (const s of sessoes.values()) {
+    if (!s.esperandoConta || s.fim) continue
+    s.esperandoConta = false
+    if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) porNaFila(s)
+    else {
+      s.abrindoNaConta = true
+      iniciarProcesso(s)
+      void subiu(s).finally(() => (s.abrindoNaConta = false))
+    }
+  }
+}
+
+/** Pedidos guardados numa troca de conta que o app fechou sem digitar: o cartão de destino e quem pediu ficam sabendo. */
+function avisarSobras(s: Sessao, livro: LivroDePedidos): void {
+  for (const { pedido, como } of livro.sobrasDe(s.id)) {
+    const comeco = pedido.texto.slice(0, 300)
+    const quando = new Date(pedido.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    const paraOAutor = `O que você mandou para "${pedido.paraNome}" em ${quando} NÃO chegou: estava guardado desde uma troca de conta e o app fechou antes de digitar. Confira se ainda precisa antes de mandar de novo. Começo do texto:\n${comeco}`
+    const paraODestino = `Um pedido para este cartão, guardado em ${quando} durante uma troca de conta, NÃO foi digitado: o app fechou antes. Começo: ${comeco}`
+    const texto = como === 'autor' ? paraOAutor : paraODestino
+    void (async () => {
+      const { aguardarPronto, caixa, registrar } = await import('./espera')
+      if (como === 'destino') {
+        registrar(s, null, 'pedido-nao-digitado-na-troca', pedido.texto)
+        if (!pedido.de) (await import('./bandeja')).avisarNaBandeja('Orkester', `O pedido para "${pedido.paraNome}" não foi digitado: o app fechou antes.`)
+      }
+      // conversa só no Chat guardada: o aviso fica escrito nela, sem subir processo nem gastar um turno
+      if (s.dormente) return void historico.anexar(s.id, [{ tipo: 'aviso', texto }])
+      await aguardarPronto(s, 60_000, () => sessoes.get(s.id) !== s)
+      if (sessoes.get(s.id) !== s) return
+      if (como === 'autor') caixa.enfileirar({ tipo: 'aviso', de: null, deNome: 'Orkester', para: s.id, texto })
+      else if (motorDoCartao(s.espec) === 'chat') publicarDoChat(s, { tipo: 'aviso', texto, grave: true })
+      else escreverAviso(s, `\r\n\x1b[33m— ${texto} —\x1b[0m\r\n`)
+    })()
+  }
+}
+
+let livroDaTroca: LivroDePedidos | undefined
+
+/**
+ * No autoteste só o Claude de mentira (`ORK_CLAUDE_FALSO`): login e `auth status` de verdade nunca rodam ali.
+ * Ele roda no `node` do sistema quando há um: o executável do Electron como Node não recebe o teclado num terminal do
+ * Windows, e o login de mentira precisa ler o que se digita.
+ */
+function programaDaConta(): { arquivo: string; prefixo: string[] } | null {
+  if (AUTOTESTE) {
+    const falso = process.env.ORK_CLAUDE_FALSO
+    return falso && existsSync(falso) ? { arquivo: programaNoPath('node') ?? process.execPath, prefixo: [falso] } : null
+  }
+  const achado = programaNoPath('claude')
+  return achado ? { arquivo: achado, prefixo: [] } : null
+}
+
+function registrarTrocaDeConta(): void {
+  const env = (): Record<string, string> => ({ ...ambienteDaMaquina(), ...(AUTOTESTE ? { ELECTRON_RUN_AS_NODE: '1' } : {}) })
+  const pastaDaConta = AUTOTESTE ? join(tmpdir(), 'orkester-autoteste') : process.env.ORK_DADOS || join(homedir(), '.orkester')
+  livroDaTroca = ligarLivroDePedidos(pastaDaConta)
+  const salvos = idsDeCartoesSalvos()
+  if (salvos) livroDaTroca.limpar((id) => salvos.includes(id))
+  const paraAsJanelas = (canal: string, valor: unknown): void => {
+    for (const j of BrowserWindow.getAllWindows()) if (!j.isDestroyed()) j.webContents.send(canal, valor)
+  }
+  const troca = ligarTrocaDeConta({
+    ...cliDoClaude({ programa: programaDaConta, env, casa: homedir(), pty, ptyOpcoes: () => sistema.ptyOpcoes(), matarArvore: (pid) => matarArvores([pid]) }),
+    ...guardaDaConta(pastaDaConta),
+    chaveNoAmbiente: () => chaveQueVenceOLogin(ambienteDaMaquina()),
+    agentes: agentesDaConta,
+    motivoDe: motivoDaEsperaDaConta,
+    temSegundoPlano: async (id) => {
+      const s = sessoes.get(id)
+      if (!s?.processo) return false
+      return motorDe(s) ? depsDaCaixaEmChat(chatDe).segundoPlano(id) : emSegundoPlano(await telaDe(s, 6))
+    },
+    reabrir: reabrirNaContaNova,
+    soltarAberturas: soltarAberturasDaConta,
+    zerarUso: (dentroDoApp) => zerarUsoDaConta('claude', dentroDoApp),
+    avisar: (estado) => paraAsJanelas(CANAIS_CONTA.mudou, estado),
+    avisarDados: (dados) => paraAsJanelas(CANAIS_CONTA.dados, dados),
+    agora: () => Date.now(),
+    esperar: (ms) => new Promise((r) => setTimeout(r, ms))
+  })
+  registrarIpcDaConta(ipcMain, troca)
+  ligarConferenciaDaConta((forcar) => troca.observar(forcar))
+  void troca.observar(true) // ao abrir o app: trocou por fora enquanto estava fechado?
+}
+
+/**
  * Fecha o motor de agora DE VERDADE e abre o outro com `--resume` do mesmo id, na mesma pasta. Duas pontas ao mesmo
  * tempo bifurcam a conversa em silêncio (E0.3): por isso só abre o novo depois que o antigo morreu.
  */
@@ -765,7 +974,7 @@ const AUTOTESTE_FALSO = (agente: string = 'claude'): boolean =>
 
 /** O chat está abrindo (conferindo a confiança) ou no meio de uma troca: ainda não há processo, mas o cartão não terminou. */
 export function chatAbrindo(s: Sessao): boolean {
-  return !!s.chat && (!!s.chat.abrindo || !!s.chat.trocando)
+  return !!s.esperandoConta || (!!s.chat && (!!s.chat.abrindo || !!s.chat.trocando))
 }
 
 /** Terminal → chat em pasta sem confiança: o chat não abre. `null` = pode seguir. */
@@ -804,48 +1013,10 @@ async function executarTroca(s: Sessao, alvo: MotorDoCartao): Promise<ResultadoD
         return b
       }
     }
-    const antes = s.processo
-    if (antes) {
-      const m = motorDe(s)
-      if (!m) {
-        // terminal → chat: o pty é um SHELL com o Claude dentro. A conferência do rascunho vem ANTES de qualquer marca ou
-        // tecla: `/exit` digitado sobre um texto do usuário viraria um prompt de verdade (G1 da revisão).
-        const r = await fecharTerminal({
-          rascunho: () => s.usuario.rascunho > 0,
-          digitar: (t) => antes.write(t),
-          voltouAoPrompt: async () => agenteSaiuParaOShell(await telaDe(s, 20)),
-          morreu: () => s.processo !== antes,
-          matar: () => {
-            try {
-              antes.kill()
-            } catch {
-              // já tinha saído
-            }
-          },
-          matarArvore: () => matarArvores(antes.pid ? [antes.pid] : [])
-        })
-        if (!r.ok) {
-          // recusou: o terminal segue como estava (o pty ainda vive, ou morreu e o cartão fica parado, com o aviso)
-          if (!r.semEfeito) fechamentos.marcar(s.id, s.geracao)
-          return { ok: false, motivo: r.motivo, ...(r.motivo === MOTIVO_RASCUNHO ? { recusa: 'rascunho' as const } : {}) }
-        }
-        fechamentos.marcar(s.id, s.geracao)
-      } else {
-        fechamentos.marcar(s.id, s.geracao)
-        permissoes.fila.negarTodos(s.id, 'troca')
-        const r = await fecharChat(m, (pid) => matarArvores(pid ? [pid] : []))
-        if (!r.ok) {
-          // não fica chat zumbi (entrada fechada, "livre" para sempre): vira encerrado, com aviso
-          s.processo = null
-          s.saiu = 1
-          s.cracha = ''
-          tirarChat(s.id)
-          publicarDoChat(s, { tipo: 'aviso', texto: r.motivo, grave: true })
-          publicarDoChat(s, { tipo: 'estado', estado: estadoDoChat(s) })
-          return { ok: false, motivo: r.motivo }
-        }
-      }
-    }
+    const falha = await fecharProcesso(s)
+    if (falha) return falha
+    // o cartão saiu enquanto o processo fechava: abrir agora deixaria um processo que ninguém alcança
+    if (sessoes.get(s.id) !== s || s.fim) return { ok: false, motivo: 'cartão não encontrado' }
     s.espec = { ...s.espec, motor: alvo }
     s.espelho.write(`
 [2m— ${alvo === 'chat' ? 'chat: a conversa continua aqui' : 'terminal: a conversa continua aqui'} —[0m
@@ -1056,10 +1227,12 @@ function criarSessao(espacoId: string, espec: EspecTerminal, aviso?: string): Se
     // conversa só no Chat guardada: nada sobe agora (o processo nasce quando o usuário escreve) e a vaga do teto fica livre
     s.dormente = true
     if (parouNoMeio(historico.ler(s.id).map((i) => i.evento))) historico.anexar(s.id, [{ tipo: 'aviso', texto: TEXTO_PAROU_AQUI }])
+    if (livroDaTroca) avisarSobras(s, livroDaTroca)
     return s
   }
   if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) porNaFila(s)
   else iniciarProcesso(s)
+  if (livroDaTroca) avisarSobras(s, livroDaTroca)
   return s
 }
 
@@ -1113,6 +1286,7 @@ async function acordar(s: Sessao): Promise<boolean> {
   const em = acordando.get(s.id)
   if (em) return em // dois recados ao mesmo tempo esperam o mesmo processo subir
   if (!s.dormente) return !!motorDe(s)
+  if (contaSeguraAbertura(s.espec.agente)) return false // 2.0: trocando de conta; o recado fica na fila
   // 1.9.14 (M1): acordar também respeita o teto: cheio, a conversa continua dormente e quem mandou sabe (false = ficou)
   if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) return false
   const p = (async () => {
@@ -1153,6 +1327,7 @@ function encerrar(id: string, apagarCache = false): void {
   fechamentos.marcar(id, s.geracao)
   esquecerAvisos(id) // 1.9.14 (M2/L5): o que estava guardado para ele não vale mais
   sessoes.delete(id)
+  s.esperandoConta = false // fechado enquanto esperava a troca de conta: quem segurava o objeto não fica esperando ele abrir
   if (s.fim) clearTimeout(s.fim)
   const processo = s.processo
   s.processo = null
@@ -1366,16 +1541,23 @@ function vigiar(janela: WebContents): void {
 
 /** Cache de conversa de cartão que não existe em espaço nenhum (apagado com o app fechado). Se algum espaço não carregar, não apaga nada. */
 export function limparHistoricosOrfaos(): number {
+  const ids = idsDeCartoesSalvos()
+  if (!ids) return 0
+  for (const x of sessoes.keys()) ids.push(x) // cartão novo que o quadro ainda não gravou (L8)
+  return historico.limparOrfaos(ids)
+}
+
+/** Os cartões gravados em todos os espaços; `null` = algum não carregou (então nada se apaga). */
+function idsDeCartoesSalvos(): string[] | null {
   const ids: string[] = []
   for (const id of idsDosEspacos()) {
     const e = lerEspacoSalvo(id)
-    if (!e) return 0
+    if (!e) return null
     // 1.9.14: térreo, andares E o `fora` (conversas só no Chat): esquecer o `fora` apagaria o cache de quem está nele
     const planos = planosComTerminais(e as { andares?: readonly { nos?: Array<{ id: string; tipo: string }> }[]; fora?: { nos?: Array<{ id: string; tipo: string }> }; nos?: Array<{ id: string; tipo: string }> })
     for (const p of planos) for (const n of p.nos ?? []) if (n.tipo === 'terminal') ids.push(n.id)
   }
-  for (const x of sessoes.keys()) ids.push(x) // cartão novo que o quadro ainda não gravou (L8)
-  return historico.limparOrfaos(ids)
+  return ids
 }
 
 export function registrarTerminais(): void {
@@ -1385,6 +1567,7 @@ export function registrarTerminais(): void {
     if (s) publicarDoChat(s, ev)
   })
   registrarIpcDoChat()
+  registrarTrocaDeConta()
   setTimeout(() => {
     try {
       limparHistoricosOrfaos()
@@ -1538,7 +1721,7 @@ export function registrarTerminais(): void {
     avisarVistas(s, CANAIS.dados, '\r\n\x1b[2m— reaberto —\x1b[0m\r\n')
     iniciarProcesso(s)
     // o Codex em chat abre depois de ler o config.toml (assíncrono): `abrindo` = a abertura foi aceita e está a caminho
-    return !!s.processo || !!s.chat?.abrindo
+    return !!s.processo || !!s.chat?.abrindo || !!s.esperandoConta
   })
 }
 
@@ -1590,7 +1773,8 @@ export const aceitaColagem = (s: Sessao): boolean => s.espelho.modes.bracketedPa
 export async function esperarSessao(id: string, ms: number): Promise<Sessao | undefined> {
   for (const limite = Date.now() + ms; Date.now() < limite; await new Promise((r) => setTimeout(r, 50))) {
     const s = sessoes.get(id)
-    if (s?.processo) return s
+    // 2.0: o cartão que espera a troca de conta existe e vai abrir: quem pediu o segura (`aguardarPronto` espera)
+    if (s?.processo || (s?.esperandoConta && !s.fim)) return s
   }
   return undefined
 }
@@ -1609,6 +1793,7 @@ export function encerrarDoEspaco(espacoId: string): void {
 }
 
 export function encerrarTodos(): void {
+  encerrarTrocaDeConta() // 2.0: o `claude auth login` aberto não sobrevive ao app
   encerrarLeitoresDoCodex() // 1.9.17: o app-server aberto só para ler uma conversa não sobrevive ao app
   // os pids antes de encerrar: depois do `encerrar` a sessão já não tem processo para perguntar
   const pids = [...sessoes.values()].flatMap((s) => (s.processo?.pid ? [s.processo.pid] : []))

@@ -5,6 +5,9 @@
 //    `rate_limits` nas sessões em `~/.codex/sessions` (SÓ LEITURA; cobre o Codex de terminal), lido ao abrir o app e ao abrir
 //    o painel (no máximo 1 vez por minuto). Do arquivo sai só o `rate_limits`: nenhum texto de conversa é guardado nem copiado.
 // O último número de cada conta fica em `~/.orkester/uso.json` (sem id de conta, sem e-mail). Sem dado = "não sei", nunca 0 %.
+// 2.0: a conta pode trocar (pelo Orkester ou por fora, com `/login`). Os números de duas contas nunca se misturam:
+// `zerar` apaga o motor, grava `valeDesde` (leitura mais velha é ignorada) e guarda as janelas da conta que saiu (`antigas`:
+// um processo que ainda não percebeu a troca continua mandando as mesmas horas de reset, e é ignorado).
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -20,6 +23,15 @@ const CAUDA = 512 * 1024
 /** Quantas sessões, das mais novas, se olham até achar um `token_count` com `rate_limits`. */
 const SESSOES_OLHADAS = 6
 const MOTORES: MotorDaConta[] = ['claude', 'codex']
+/** Na mesma conta a hora de reset de uma janela não muda; a diferença tolerada entre duas fontes. */
+const FOLGA_DO_RESET = 90_000
+
+interface Antiga {
+  chave: string
+  reseta: number
+}
+
+const mesmoReset = (a: number, b: number): boolean => Math.abs(a - b) <= FOLGA_DO_RESET
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -178,22 +190,35 @@ export interface DepsDoUso {
   agora(): number
   /** Avisa as janelas abertas que o estado mudou. */
   avisar(estado: EstadoDoUso): void
+  /**
+   * 2.0: confere (pelo `auth status`) se a conta mudou e, se mudou, chama `zerar`. Pedido só quando uma leitura do Claude
+   * traz outra hora de reset para uma janela que ainda não venceu, o sinal barato de outra conta. Ausente = junta direto.
+   */
+  conferirConta?(motor: MotorDaConta): Promise<void>
 }
 
 export interface Uso {
-  anotar(motor: MotorDaConta, bruto: unknown): void
+  /** `nascidoEm`: quando o processo que manda abriu (só o chat sabe): o de antes da troca é ignorado. */
+  anotar(motor: MotorDaConta, bruto: unknown, nascidoEm?: number): void
   /** O que se sabe agora (sem as janelas que já zeraram). */
   estado(): EstadoDoUso
   /** Lê o Codex das sessões; no máximo 1 vez por minuto. `true` = leu de fato. */
   lerSessoes(): Promise<boolean>
   /** Lê o arquivo da statusline do Claude (barato, sem limite de frequência). `true` = achou uma leitura válida. */
   lerStatusline(): boolean
+  /** 2.0: a conta deste motor mudou: o que se sabia não vale mais, nem leitura anterior a agora. */
+  zerar(motor: MotorDaConta, dentroDoApp?: boolean): void
 }
 
 export function criarUso(d: DepsDoUso): Uso {
   const contas = new Map<MotorDaConta, UsoDaConta>()
   let ultimaLeitura = -Infinity
   let ultimoGravado = ''
+  const valeDesde = new Map<MotorDaConta, number>()
+  const antigas = new Map<MotorDaConta, Antiga[]>()
+  const emConferencia = new Set<string>()
+  /** Troca feita pelo app: processo aberto antes disto ainda fala pela conta antiga (memória: reabrir o app fecha todos). */
+  const nascidoDesde = new Map<MotorDaConta, number>()
 
   if (d.arquivo) {
     try {
@@ -203,6 +228,12 @@ export function criarUso(d: DepsDoUso): Uso {
         const u = sanearUso(item)
         if (u) contas.set(u.motor, u)
       }
+      for (const m of MOTORES) {
+        const desde = ehObjeto(lido) && ehObjeto(lido.valeDesde) ? lido.valeDesde[m] : undefined
+        if (typeof desde === 'number' && Number.isFinite(desde)) valeDesde.set(m, desde)
+        const velhas = ehObjeto(lido) && ehObjeto(lido.antigas) ? lido.antigas[m] : undefined
+        if (Array.isArray(velhas)) antigas.set(m, velhas.filter((a): a is Antiga => ehObjeto(a) && typeof a.chave === 'string' && typeof a.reseta === 'number'))
+      }
     } catch {
       // sem arquivo ou estragado: começa vazio ("não sei")
     }
@@ -210,9 +241,12 @@ export function criarUso(d: DepsDoUso): Uso {
 
   const estado = (): EstadoDoUso => semVencidas(MOTORES.flatMap((m) => (contas.has(m) ? [contas.get(m)!] : [])), d.agora())
 
+  const marcas = (): object => (valeDesde.size ? { valeDesde: Object.fromEntries(valeDesde), antigas: Object.fromEntries(antigas) } : {})
+  const retrato = (atual: EstadoDoUso): string => JSON.stringify([atual, marcas()])
+
   const depoisDeMudar = (): void => {
     const atual = estado()
-    const texto = JSON.stringify(atual)
+    const texto = retrato(atual)
     if (texto === ultimoGravado) return
     ultimoGravado = texto
     if (d.arquivo) {
@@ -220,7 +254,7 @@ export function criarUso(d: DepsDoUso): Uso {
         mkdirSync(join(d.arquivo, '..'), { recursive: true })
         const temp = `${d.arquivo}.${process.pid}.tmp`
         try {
-          writeFileSync(temp, JSON.stringify({ versao: 1, uso: atual }, null, 2), 'utf8')
+          writeFileSync(temp, JSON.stringify({ versao: 1, uso: atual, ...marcas() }, null, 2), 'utf8')
           renameSync(temp, d.arquivo)
         } catch (e) {
           try {
@@ -241,15 +275,56 @@ export function criarUso(d: DepsDoUso): Uso {
     }
   }
 
-  ultimoGravado = JSON.stringify(estado())
+  ultimoGravado = retrato(estado())
+
+  const juntarEAvisar = (novo: UsoDaConta): void => {
+    const antes = JSON.stringify(contas.get(novo.motor))
+    contas.set(novo.motor, juntar(contas.get(novo.motor), novo))
+    if (JSON.stringify(contas.get(novo.motor)) !== antes) depoisDeMudar()
+  }
+
+  /** Os números da conta que saiu: todas as janelas com hora batem com as dela. */
+  const daContaAntiga = (novo: UsoDaConta): boolean => {
+    const velhas = (antigas.get(novo.motor) ?? []).filter((a) => a.reseta > d.agora())
+    const comHora = novo.janelas.filter((j) => j.reseta !== undefined)
+    return comHora.length > 0 && comHora.every((j) => velhas.some((a) => a.chave === chaveDaJanela(j) && mesmoReset(a.reseta, j.reseta!)))
+  }
+
+  const receber = (novo: UsoDaConta): void => {
+    if (novo.em < (valeDesde.get(novo.motor) ?? 0) || daContaAntiga(novo)) return
+    const guardadas = contas.get(novo.motor)?.janelas ?? []
+    // hora de reset que não se conhecia (outra hora, ou janela nova), mesmo que a guardada daquela janela já tenha vencido
+    const conhecidas = guardadas.some((g) => g.reseta !== undefined)
+    const outroReset = conhecidas ? novo.janelas.find((j) => j.reseta !== undefined && !guardadas.some((g) => chaveDaJanela(g) === chaveDaJanela(j) && g.reseta !== undefined && mesmoReset(g.reseta, j.reseta!))) : undefined
+    if (novo.motor !== 'claude' || !outroReset || !d.conferirConta) return juntarEAvisar(novo)
+    // a leitura espera a conferência: se a conta mudou, `zerar` já rodou e ela entra sozinha; senão, junta como sempre
+    const chave = `${chaveDaJanela(outroReset)}|${outroReset.reseta}`
+    if (emConferencia.has(chave)) return
+    emConferencia.add(chave)
+    void d
+      .conferirConta(novo.motor)
+      .catch(() => undefined)
+      .then(() => {
+        emConferencia.delete(chave)
+        if (!daContaAntiga(novo)) juntarEAvisar(novo)
+      })
+  }
 
   return {
-    anotar(motor, bruto) {
+    zerar(motor, dentroDoApp) {
+      if (dentroDoApp) nascidoDesde.set(motor, d.agora())
+      const saiu = (contas.get(motor)?.janelas ?? []).filter((j) => j.reseta !== undefined && j.reseta > d.agora())
+      antigas.set(motor, saiu.map((j) => ({ chave: chaveDaJanela(j), reseta: j.reseta! })))
+      contas.delete(motor)
+      valeDesde.set(motor, d.agora())
+      depoisDeMudar()
+    },
+    anotar(motor, bruto, nascidoEm) {
       try {
+        if (nascidoEm !== undefined && nascidoEm < (nascidoDesde.get(motor) ?? 0)) return
         const novo = motor === 'claude' ? doEventoDoClaude(bruto, undefined, d.agora()) : motor === 'codex' ? doCodex(bruto, 'chat', d.agora()) : null
         if (!novo) return
-        contas.set(motor, juntar(contas.get(motor), novo))
-        depoisDeMudar()
+        receber(novo)
       } catch {
         // nunca derruba quem chamou
       }
@@ -263,9 +338,7 @@ export function criarUso(d: DepsDoUso): Uso {
         const gravadoEm = ehObjeto(bruto) && typeof bruto.em === 'number' && Number.isFinite(bruto.em) ? bruto.em : statSync(d.arquivoDaStatusline).mtimeMs
         const novo = doStatusline(bruto, Math.min(gravadoEm, agora))
         if (!novo) return false
-        const antes = JSON.stringify(contas.get('claude'))
-        contas.set('claude', juntar(contas.get('claude'), novo))
-        if (JSON.stringify(contas.get('claude')) !== antes) depoisDeMudar()
+        receber(novo)
         return true
       } catch {
         return false // sem arquivo, estragado ou sem permissão: fica o que havia
@@ -278,7 +351,7 @@ export function criarUso(d: DepsDoUso): Uso {
         const lido = await usoDoCodexDasSessoes(d.sessoesDoCodex, d.agora())
         const atual = contas.get('codex')
         // o que o chat acabou de dizer é mais novo que a sessão do terminal: não pisa por cima
-        if (lido && (!atual || lido.em > atual.em)) {
+        if (lido && lido.em >= (valeDesde.get('codex') ?? 0) && (!atual || lido.em > atual.em)) {
           contas.set('codex', juntar(atual, lido))
           depoisDeMudar()
         }
@@ -305,6 +378,7 @@ function depsReais(): DepsDoUso {
     arquivoDaStatusline: autoteste ? undefined : caminhoDaStatusline(raiz),
     sessoesDoCodex: !autoteste && existsSync(sessoes) ? sessoes : undefined,
     agora: () => Date.now(),
+    conferirConta: (motor) => (motor === 'claude' && conferirClaude ? conferirClaude(true) : Promise.resolve()),
     avisar: (estado) => {
       void import('electron').then(({ BrowserWindow }) => {
         for (const j of BrowserWindow.getAllWindows()) if (!j.isDestroyed()) j.webContents.send(CANAIS_USO.mudou, estado)
@@ -314,15 +388,24 @@ function depsReais(): DepsDoUso {
 }
 
 let instancia: Uso | undefined
+let conferirClaude: ((forcar: boolean) => Promise<void>) | undefined
+
+/** 2.0: quem sabe conferir a conta do Claude (`trocaDeConta`, ligado pelo `terminais.ts`). */
+export function ligarConferenciaDaConta(conferir: (forcar: boolean) => Promise<void>): void {
+  conferirClaude = conferir
+}
+
+/** 2.0: a conta deste motor mudou. */
+export const zerarUsoDaConta = (motor: MotorDaConta, dentroDoApp: boolean): void => doApp().zerar(motor, dentroDoApp)
 const doApp = (): Uso => (instancia ??= criarUso(depsReais()))
 
 /**
  * Quem sabe o uso entrega o bruto aqui: o `MotorDoChat` com o `rate_limit_event` do Claude, o `MotorDoCodex` com o
  * `account/rateLimits/updated`. Nunca lança e nunca bloqueia (fonte desconhecida = ignora).
  */
-export function anotarUso(motor: MotorDaConta, bruto: unknown): void {
+export function anotarUso(motor: MotorDaConta, bruto: unknown, nascidoEm?: number): void {
   try {
-    doApp().anotar(motor, bruto)
+    doApp().anotar(motor, bruto, nascidoEm)
   } catch {
     // nunca derruba a conversa
   }
@@ -332,6 +415,8 @@ export function anotarUso(motor: MotorDaConta, bruto: unknown): void {
 export function registrarUsoDaConta(ipc: Pick<IpcMain, 'handle'>): void {
   ipc.handle(CANAIS_USO.ler, async (_evento, atualizar?: unknown): Promise<EstadoDoUso> => {
     const uso = doApp()
+    // abrir o painel é um momento barato de ver se a conta mudou por fora (no máx. 1 vez a cada 30 s)
+    if (atualizar === true) await conferirClaude?.(false)
     uso.lerStatusline()
     if (atualizar === true) await uso.lerSessoes()
     return uso.estado()

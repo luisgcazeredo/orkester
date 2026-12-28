@@ -111,6 +111,8 @@ export interface Tarefa {
   colunaDesde?: number
   /** Entrou na coluna `final`. */
   concluidaEm?: number
+  /** Trazida de volta (do arquivo morto, ou da lixeira já concluída): conta como recente e não é arquivada de novo logo. */
+  desarquivadaEm?: number
   /** Só na lixeira. */
   apagadaEm?: number
   apagadaPor?: Quem
@@ -180,6 +182,8 @@ export interface LeituraDoKanban {
   coordenador: string | null
   naFila: number[]
   soLeitura?: string
+  /** Quantas concluídas estão no arquivo morto do espaço. */
+  arquivadas?: number
 }
 
 /** A função que coordena um espaço que não tem o campo (todos os de antes da 1.9.8b): para eles, nada muda. */
@@ -255,6 +259,62 @@ export const LIMITES_DO_KANBAN = {
   /** Em bytes (UTF-8): o tanto da descrição que vai no pedido ao Maestro. */
   descricaoNoPedido: 2 * 1024
 } as const
+
+/**
+ * Quantas concluídas ficam no quadro (as mais recentes); as outras vão sozinhas para o arquivo morto do espaço e param
+ * de contar. Ficam menos se as tarefas que não podem sair precisarem das vagas de `LIMITES_DO_KANBAN.tarefas`.
+ */
+export const CONCLUIDAS_NO_QUADRO = 100
+
+/**
+ * Só sai do quadro a tarefa concluída (entrou na final: `concluidaEm`) que ninguém segura (`presas`: Auto/lote aberto,
+ * recado na fila). Coluna que vira final porque a outra foi apagada não conclui o que já estava nela.
+ */
+const podeArquivar = (t: Tarefa, final: string | undefined, presas: ReadonlySet<number>): boolean => t.coluna === final && t.concluidaEm !== undefined && !presas.has(t.numero)
+
+const recencia = (t: Tarefa): number => Math.max(t.concluidaEm ?? t.atualizadaEm, t.desarquivadaEm ?? 0)
+
+/** Concluída, trazida de volta ou comentada há menos disto está em uso: fica, mesmo passando das 100 (se houver vaga). */
+export const EM_USO_MS = 24 * 60 * 60 * 1000
+const emUsoAgora = (t: Tarefa, agora: number): boolean => agora - Math.max(t.concluidaEm ?? 0, t.desarquivadaEm ?? 0, t.comentarios.at(-1)?.em ?? 0) < EM_USO_MS
+
+/** Divide o arquivo entre o que fica no quadro e o que vai para o arquivo morto. Não mexe na entrada. */
+export function separarArquivo(arquivo: ArquivoDoKanban, presas: ReadonlySet<number>, agora = Date.now()): { quadro: ArquivoDoKanban; saem: Tarefa[] } {
+  const final = arquivo.colunas.find((c) => c.final)?.id
+  const candidatas = arquivo.tarefas.filter((t) => podeArquivar(t, final, presas))
+  const emUso = new Set(candidatas.filter((t) => emUsoAgora(t, agora)).map((t) => t.numero))
+  // o teto manda: sem vaga, até as em uso saem (as mais antigas primeiro)
+  const ficam = Math.max(0, Math.min(Math.max(CONCLUIDAS_NO_QUADRO, emUso.size), LIMITES_DO_KANBAN.tarefas - (arquivo.tarefas.length - candidatas.length)))
+  if (candidatas.length <= ficam) return { quadro: arquivo, saem: [] }
+  const saem = [...candidatas].sort((a, b) => Number(emUso.has(b.numero)) - Number(emUso.has(a.numero)) || recencia(b) - recencia(a) || b.numero - a.numero).slice(ficam)
+  const fora = new Set(saem.map((t) => t.numero))
+  return { quadro: { ...arquivo, tarefas: renumerar(arquivo.tarefas.filter((t) => !fora.has(t.numero))) }, saem }
+}
+
+/** Uma tarefa lida do arquivo morto (não confiável, como o resto). Guarda a coluna em que foi concluída. */
+export function tarefaArquivada(json: unknown, agora = Date.now()): Tarefa | null {
+  const coluna = (json as { coluna?: unknown } | null)?.coluna
+  return tarefaLida(json, [{ id: typeof coluna === 'string' && ID_DE_COLUNA.test(coluna) ? coluna : 'feito', nome: 'Feito', final: true }], agora)
+}
+
+/** A linha da lista de arquivadas da página. */
+export interface ResumoDaArquivada {
+  numero: number
+  titulo: string
+  concluidaEm?: number
+}
+
+/** Quantas arquivadas a lista traz de uma vez; o resto se acha pela busca. */
+export const ARQUIVADAS_NA_LISTA = 100
+
+/** As arquivadas que batem com a busca (título, descrição ou `#n`), das concluídas por último para as mais antigas. */
+export function buscarArquivadas(tarefas: readonly Tarefa[], busca: unknown): { lista: ResumoDaArquivada[]; achadas: number } {
+  const texto = normalizar(linha(busca))
+  const numero = /^#\d+$/.test(texto) ? numeroDaTarefa(texto) : null
+  const achadas = tarefas.filter((t) => !texto || (numero !== null ? t.numero === numero : normalizar(`#${t.numero} ${t.titulo} ${t.descricao}`).includes(texto)))
+  achadas.sort((a, b) => recencia(b) - recencia(a) || b.numero - a.numero)
+  return { lista: achadas.slice(0, ARQUIVADAS_NA_LISTA).map((t) => ({ numero: t.numero, titulo: t.titulo, ...(t.concluidaEm ? { concluidaEm: t.concluidaEm } : {}) })), achadas: achadas.length }
+}
 
 /** Quantas tarefas da coluna final o `ver` mostra (as mais recentes). */
 const FINAL_NO_VER = 5
@@ -449,6 +509,7 @@ function tarefaLida(t: unknown, colunas: Coluna[], agora: number): Tarefa | null
   // (1.9.12) a hora de entrada só vale se a coluna gravada ainda existe (senão a tarefa caiu na 1ª e o campo sai); negativo ou no futuro (relógio errado, arquivo mexido) é descartado: a tela cai no "há pelo menos X"
   if (numeroOk(x.colunaDesde) && x.colunaDesde >= 0 && x.colunaDesde <= agora && x.coluna === coluna) tarefa.colunaDesde = x.colunaDesde
   if (numeroOk(x.concluidaEm) && colunas.find((c) => c.id === coluna)?.final) tarefa.concluidaEm = x.concluidaEm
+  if (numeroOk(x.desarquivadaEm)) tarefa.desarquivadaEm = x.desarquivadaEm
   if (numeroOk(x.apagadaEm)) tarefa.apagadaEm = x.apagadaEm
   const apagadaPor = quemLido(x.apagadaPor)
   if (apagadaPor) tarefa.apagadaPor = apagadaPor
@@ -639,6 +700,11 @@ export type OperacaoDoKanban =
   | { tipo: 'apagar'; numero: number }
   | { tipo: 'restaurar'; numero: number }
   | { tipo: 'esvaziar' }
+  /** Traz uma arquivada de volta para a coluna final (só o usuário). */
+  | { tipo: 'desarquivar'; numero: number }
+  /** Só leitura, respondidas pelo principal sem gravar: a lista do arquivo morto e uma tarefa dele. */
+  | { tipo: 'arquivadas'; busca?: string }
+  | { tipo: 'arquivada'; numero: number }
   | { tipo: 'coluna'; acao: 'criar'; nome: string }
   | { tipo: 'coluna'; acao: 'renomear'; coluna: string; nome: string }
   | { tipo: 'coluna'; acao: 'apagar'; coluna: string }
@@ -674,6 +740,13 @@ export interface ContextoDoKanban {
    */
   coordenador?: string | null
   regras?: RegrasDoKanban
+  /**
+   * Os números que não podem ir para o arquivo morto. Ausente = nenhum; `null` = não se arquiva agora (arquivo morto
+   * indisponível), e o limite conta todas as tarefas do quadro.
+   */
+  presas?: ReadonlySet<number> | null
+  /** A tarefa que está no arquivo morto (e não no quadro nem na lixeira). */
+  morto?: (numero: number) => Tarefa | undefined
 }
 
 /**
@@ -729,6 +802,10 @@ export type ResultadoDoKanban =
       avisos?: AvisoDoKanban[]
       /** Só na operação `organizar`: o estado anterior das tarefas que mudaram (vazio = nada mudou). */
       antes?: AntesDeOrganizar[]
+      /** Só nas leituras do arquivo morto (`arquivadas`, `arquivada`). */
+      arquivadas?: ResumoDaArquivada[]
+      achadas?: number
+      arquivada?: Tarefa
     }
   | { ok: false; erro: string }
 
@@ -1083,11 +1160,25 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
     const { delegada, ...resto } = x
     return delegada ? { ...resto, trabalhando: resto.trabalhando.filter((p) => p.id !== delegada.id) } : x
   }
+  /** Sem vaga = as que não podem ir para o arquivo morto já ocupam o teto. Devolve o erro, ou null. */
+  const semVaga = (): string | null => {
+    const final = a.colunas.find((c) => c.final)?.id
+    const presas = ctx.presas === undefined ? new Set<number>() : ctx.presas
+    const ocupadas = presas === null ? a.tarefas.length : a.tarefas.filter((t) => !podeArquivar(t, final, presas)).length
+    if (ocupadas < LIMITES_DO_KANBAN.tarefas) return null
+    const nomeDaFinal = a.colunas.find((c) => c.final)?.nome
+    // a leitura sempre marca uma final; se um quadro chegar aqui sem, "conclua" não seria saída
+    if (nomeDaFinal === undefined) return `o kanban já tem ${LIMITES_DO_KANBAN.tarefas} tarefas e nenhuma coluna de concluídas, então nada vai para o arquivo morto: apague algumas`
+    return presas === null
+      ? `o kanban já tem ${LIMITES_DO_KANBAN.tarefas} tarefas e o arquivo morto não está disponível agora (kanban-arquivo.jsonl na pasta do espaço, ou a fila do Auto): apague algumas`
+      : `o kanban já tem ${LIMITES_DO_KANBAN.tarefas} tarefas que não podem ir para o arquivo morto (abertas, no Auto ou com entrega na fila): conclua (leve para ${nomeDaFinal}) ou apague algumas`
+  }
   const achar = (valor: unknown): Tarefa | string => {
     const n = numeroDaTarefa(valor)
     const t = n === null ? undefined : a.tarefas.find((x) => x.numero === n)
     if (t) return t
     if (n !== null && a.lixeira.some((x) => x.numero === n)) return `a #${n} está na lixeira (a página recupera)`
+    if (n !== null && ctx.morto?.(n)) return `a #${n} está no arquivo morto (concluída; o usuário a traz de volta na página Kanban)`
     return `não há #${n ?? String(valor)} neste espaço (ork kanban ver)`
   }
   /** A delegação de `t` foi desfeita: aviso ao Maestro dela, marcado para o principal cancelar o pedido ainda na fila. */
@@ -1099,7 +1190,8 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
 
   switch (o?.tipo) {
     case 'criar': {
-      if (a.tarefas.length >= LIMITES_DO_KANBAN.tarefas) return erro(`o kanban já tem ${LIMITES_DO_KANBAN.tarefas} tarefas; apague ou conclua algumas`)
+      const cheio = semVaga()
+      if (cheio) return erro(cheio)
       const titulo = tituloOuErro(o.titulo)
       if (typeof titulo !== 'string') return erro(titulo.erro)
       const descricao = descricaoOuErro(o.descricao ?? '')
@@ -1525,7 +1617,8 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
       const n = numeroDaTarefa(o.numero)
       const t = n === null ? undefined : a.lixeira.find((x) => x.numero === n)
       if (!t) return erro(`a #${n ?? String(o.numero)} não está na lixeira`)
-      if (a.tarefas.length >= LIMITES_DO_KANBAN.tarefas) return erro(`o kanban já tem ${LIMITES_DO_KANBAN.tarefas} tarefas; apague ou conclua algumas`)
+      const cheio = semVaga()
+      if (cheio) return erro(cheio)
       // nunca volta delegada: quem estava em Com o Maestro volta para Demandas (delegar de novo é arrastar)
       const original = a.colunas.find((c) => c.id === t.coluna)
       const coluna = (original?.papel === 'delegar' ? colunaDoPapel(a.colunas, 'entrada') : original) ?? a.colunas[0]
@@ -1533,7 +1626,21 @@ function aplicarSemAutomatico(arquivo: ArquivoDoKanban, op: unknown, ctx: Contex
       a.lixeira = a.lixeira.filter((x) => x.numero !== t.numero)
       a.tarefas.push({ ...viva, coluna: coluna.id, ordem: tarefasDa(a, coluna.id).length, colunaDesde: agora, atualizadaEm: agora, atualizadaPor: por })
       marcarConclusao(a, t.numero, agora)
+      if (coluna.final) a.tarefas = a.tarefas.map((x) => (x.numero === t.numero ? { ...x, desarquivadaEm: agora } : x))
       return ok(`#${t.numero} voltou para "${coluna.nome}".`, t.numero)
+    }
+
+    case 'desarquivar': {
+      if (por.id) return erro('trazer do arquivo morto é do usuário (página Kanban › ⋯ › Arquivadas)')
+      const n = numeroDaTarefa(o.numero)
+      const t = n === null ? undefined : ctx.morto?.(n)
+      const coluna = a.colunas.find((c) => c.final)
+      if (!t || !coluna) return erro(`a #${n ?? String(o.numero)} não está no arquivo morto`)
+      // concluída trazida de volta ocupa vaga só se couber: sem vaga, voltaria para o arquivo na mesma gravação
+      const cheio = semVaga()
+      if (cheio) return erro(cheio)
+      a.tarefas.push({ ...t, coluna: coluna.id, ordem: tarefasDa(a, coluna.id).length, colunaDesde: agora, desarquivadaEm: agora, atualizadaEm: agora, atualizadaPor: por })
+      return ok(`#${t.numero} voltou do arquivo morto para "${coluna.nome}".`, t.numero)
     }
 
     case 'esvaziar': {
@@ -1706,18 +1813,20 @@ function quando(ms: number): string {
 }
 
 /** A tarefa inteira: coluna, quem trabalha nela (e a situação), a delegação, etiquetas, descrição e os 5 comentários mais recentes. */
-export function textoDaTarefa(arquivo: ArquivoDoKanban, numero: unknown, agentes: readonly AgenteDoKanban[]): string {
+export function textoDaTarefa(arquivo: ArquivoDoKanban, numero: unknown, agentes: readonly AgenteDoKanban[], morta?: Tarefa): string {
   const n = numeroDaTarefa(numero)
-  const t = n === null ? undefined : arquivo.tarefas.find((x) => x.numero === n)
+  const viva = n === null ? undefined : arquivo.tarefas.find((x) => x.numero === n)
+  const noMorto = !viva && morta?.numero === n && !arquivo.lixeira.some((x) => x.numero === n) ? morta : undefined
+  const t = viva ?? noMorto
   if (!t) {
     if (n !== null && arquivo.lixeira.some((x) => x.numero === n)) throw new Error(`a #${n} está na lixeira (a página recupera)`)
     throw new Error(`não há #${n ?? String(numero)} neste espaço (ork kanban ver)`)
   }
-  const coluna = arquivo.colunas.find((c) => c.id === t.coluna)!
+  const coluna = (noMorto ? arquivo.colunas.find((c) => c.final) : arquivo.colunas.find((c) => c.id === t.coluna))!
   const lugar = tarefasDa(arquivo, coluna.id).findIndex((x) => x.numero === t.numero) + 1
   const linhas = [
     `#${t.numero} ${linha(t.titulo)}`,
-    `Coluna: ${coluna.nome} (${ordinal(lugar)} de ${tarefasDa(arquivo, coluna.id).length})`,
+    noMorto ? `Arquivada: concluída, no arquivo morto do espaço (o usuário a traz de volta na página Kanban)` : `Coluna: ${coluna.nome} (${ordinal(lugar)} de ${tarefasDa(arquivo, coluna.id).length})`,
     `Trabalhando: ${t.trabalhando.length ? textoDoTrabalhando(t, agentes) : 'ninguém'}`,
     ...(t.delegada ? [`Entregue a "${t.delegada.nome}" em ${quando(t.delegada.em)}`] : []),
     ...(t.etiquetas.length ? [`Etiquetas: ${t.etiquetas.join(', ')}`] : []),

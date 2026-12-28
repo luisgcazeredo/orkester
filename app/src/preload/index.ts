@@ -36,6 +36,7 @@ import {
   type PedidoDoAgente, CANAIS_CHAVES, type ApiChaves, CANAIS_FUNCOES, type ApiFuncoes, CANAIS_PORTAIS, type ApiPortais, CANAIS_TEMAS, type ApiTemas, CANAIS_KANBAN, type ApiKanban, CANAIS_KANBAN_AUTO, type ApiKanbanAuto, CANAIS_FLUXOS, type ApiFluxos, CANAIS_CREDENCIAIS, type ApiCredenciais, type ResumoDaCaixa, type RespostaAoFechar, CANAIS_PAGINAS, type ApiPaginas, CANAIS_MCP_FORA, CANAL_MCP_FORA_MUDOU, type ApiMcpFora, type SaidaDoTerminal, CANAIS_MODELOS, type ApiModelos } from '../shared/api'
 import { CANAIS_CONFIANCA_DO_CHAT } from '../shared/permissaoDoChat'
 import { CANAIS_USO, type ApiUso, type EstadoDoUso } from '../shared/usoDaConta'
+import { CANAIS_CONTA, type ApiConta, type EstadoDaConta } from '../shared/conta'
 import type { ApiChat, EventoDoChat, ModoDePermissao, MotorDoCartao } from '../shared/chat'
 
 /** Cada canal vira uma função que chama o processo principal e devolve a resposta. */
@@ -305,6 +306,30 @@ const uso: ApiUso = {
   }
 }
 
+// 2.0: troca de conta.
+const ouvintesDaConta = new Set<(estado: EstadoDaConta) => void>()
+ipcRenderer.on(CANAIS_CONTA.mudou, (_evento, estado: EstadoDaConta) => ouvintesDaConta.forEach((o) => o(estado)))
+const ouvintesDoLogin = new Set<(dados: string) => void>()
+ipcRenderer.on(CANAIS_CONTA.dados, (_evento, dados: string) => ouvintesDoLogin.forEach((o) => o(dados)))
+const conta: ApiConta = {
+  estado: () => ipcRenderer.invoke(CANAIS_CONTA.estado),
+  preparar: (motor) => ipcRenderer.invoke(CANAIS_CONTA.preparar, motor),
+  trocar: (motor) => ipcRenderer.invoke(CANAIS_CONTA.trocar, motor),
+  cancelar: (motor) => ipcRenderer.invoke(CANAIS_CONTA.cancelar, motor),
+  adiar: (motor, id) => ipcRenderer.invoke(CANAIS_CONTA.adiar, motor, id),
+  aoMudar: (ouvinte) => {
+    ouvintesDaConta.add(ouvinte)
+    return () => void ouvintesDaConta.delete(ouvinte)
+  },
+  tela: () => ipcRenderer.invoke(CANAIS_CONTA.tela),
+  aoDados: (ouvinte) => {
+    ouvintesDoLogin.add(ouvinte)
+    return () => void ouvintesDoLogin.delete(ouvinte)
+  },
+  escrever: (dados) => ipcRenderer.send(CANAIS_CONTA.escrever, dados),
+  redimensionar: (colunas, linhas) => ipcRenderer.send(CANAIS_CONTA.redimensionar, colunas, linhas)
+}
+
 // A janela não tem acesso ao Node: só a estas funções, nesta forma.
 const modelos: ApiModelos = { ler: () => ipcRenderer.invoke(CANAIS_MODELOS.ler) }
 
@@ -313,6 +338,7 @@ const api: ApiOrkester = {
   chat,
   funcoes,
   uso,
+  conta,
   terminal: {
     sincronizar: (espacoId, terminais, cordas) => ipcRenderer.invoke(CANAIS.sincronizar, espacoId, terminais, cordas),
     ligar: (id) => ipcRenderer.invoke(CANAIS.ligar, id),

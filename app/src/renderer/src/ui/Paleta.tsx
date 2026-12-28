@@ -20,7 +20,7 @@ import {
   Sun,
   Type,
   Users,
-  type LucideIcon, Settings, Bot, Clock, Palette, Plug, Workflow, SquareKanban } from 'lucide-react'
+  type LucideIcon, Settings, Bot, Clock, Palette, Plug, Workflow, SquareKanban, MessagesSquare, BookOpen } from 'lucide-react'
 import type { No } from '../../../shared/modelo'
 import { temaEscuro } from '../../../shared/temas'
 import {
@@ -182,6 +182,8 @@ function montarItens(): Item[] {
     { rotulo: 'Rotinas (página)', grupo: 'Comando', icone: Clock, acao: () => abrirRotinas() },
     { rotulo: 'Kanban (página)', grupo: 'Comando', icone: SquareKanban, acao: () => abrirKanban() },
     { rotulo: 'Fluxos (página)', grupo: 'Comando', icone: Workflow, acao: () => void irParaPagina('fluxos') },
+    { rotulo: 'Chat (página)', grupo: 'Comando', icone: MessagesSquare, acao: () => void irParaPagina('chat') },
+    { rotulo: 'Leitor (página)', grupo: 'Comando', icone: BookOpen, acao: () => void irParaPagina('leitor') },
     { rotulo: 'Agentes (página)', grupo: 'Comando', icone: Bot, acao: () => abrirAgentes('agora') },
     { rotulo: 'Funções (página Agentes)', grupo: 'Comando', icone: Bot, acao: () => abrirAgentes('funcoes') },
     { rotulo: 'Presets (página Agentes)', grupo: 'Comando', icone: Bot, acao: () => abrirAgentes('presets') },

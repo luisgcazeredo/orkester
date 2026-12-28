@@ -3,7 +3,7 @@ import { CANAIS_PANORAMA, CANAIS_ROTINAS, type AcaoNaRotina, type AvisoDePausa, 
 import type { ResultadoDaRotina, Rotina } from '../shared/modelo'
 import { aplicarDisparo, aplicarTeste, proximaDe, rotinaValida, vencidas } from '../shared/rotinas'
 import { gravarRotinaSalva, rotinasSalvas } from './dados'
-import { dispararNoTerminal } from './espera'
+import { dispararNoTerminal, idSeguradoNaConta } from './espera'
 import { donoDe } from './janelas'
 
 // O relógio das rotinas. Quem conta o tempo e digita é o processo principal, porque é ele que tem o processo
@@ -34,6 +34,9 @@ function avisar(janela: number, aviso: AvisoRotina): void {
   if (conteudo && !conteudo.isDestroyed()) conteudo.send(CANAIS_ROTINAS.aviso, aviso)
 }
 
+/** 2.0: rotinas cuja vez a troca de conta adiou. */
+const adiadas = new Set<string>()
+
 async function conferir(): Promise<void> {
   if (disparando) return
   disparando = true
@@ -46,7 +49,15 @@ async function conferir(): Promise<void> {
         continue
       }
       for (const rotina of vencidas(dados.rotinas, agora)) {
+        // 2.0: durante a troca de conta a vez fica vencida e roda uma vez quando o cartão é solto (nunca "pulou")
+        if (idSeguradoNaConta(rotina.terminal)) {
+          adiadas.add(rotina.id)
+          continue
+        }
         const resultado = await dispararNoTerminal(rotina.terminal, rotina.texto)
+        // adiada pela troca e o cartão ainda ocupado (a fila dele soltou junto): continua vencida, sem virar "pulou"
+        if (adiadas.has(rotina.id) && (resultado === 'ocupado' || resultado === 'pergunta')) continue
+        adiadas.delete(rotina.id)
         const em = new Date()
         // digitar leva tempo: a lista pode ter mudado no meio (pausa pela página, rotina apagada)
         const atual = dados.rotinas.find((r) => r.id === rotina.id)

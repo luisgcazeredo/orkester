@@ -10,8 +10,15 @@
 
 English · [Português](README.pt-BR.md)
 
-Claude Code, Codex and PowerShell run for real inside the cards, next to sticky notes, files and sketches.
+Claude Code, Codex and the terminal (PowerShell on Windows) run for real inside the cards, next to sticky notes, files and sketches.
 The line you draw between two cards is the permission for one agent to talk to the other.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/fotos/1-quadro-escuro.png">
+  <img src="docs/fotos/1-quadro-claro.png" alt="Four agents on the Orkester canvas, linked by lines, next to a code viewer">
+</picture>
+
+*A team on the canvas: the coordinator splits the work, the lines say who can talk to whom, and the code viewer shows what the agent changed. Sample project; agent messages are staged. The screenshots show the app in Portuguese.*
 
 ---
 
@@ -41,7 +48,7 @@ Three ideas hold the rest together:
 
 | | |
 |---|---|
-| **Real terminals** | Claude Code, Codex or PowerShell inside a card, with scrollback, zoom and copy. They survive workspace switches and resume the conversation when the app reopens. |
+| **Real terminals** | Claude Code, Codex or a terminal (PowerShell on Windows) inside a card, with scrollback, zoom and copy. They survive workspace switches and resume the conversation when the app reopens. |
 | **Delegation** | An agent opens another one already carrying context, waits for the answer, reads the screen, replies to menus and closes what it opened. |
 | **Roles** | Name + prompt + folder. An agent is born knowing its part instead of being born empty. |
 | **Bands** | Groups drawn as a frame: whoever sits inside talks to everyone else inside. |
@@ -54,6 +61,24 @@ Three ideas hold the rest together:
 | **Code trees** | The files an agent touches become cards beside it, with the git diff, grouped by line of work. |
 | **Several windows** | Each workspace opens in its own window, and the app reopens the ones you had open, where you had them. |
 | **The rest of the canvas** | Sticky notes stored as `.md`, text, attachments, an embedded browser, freehand drawing, undo for everything, light and dark themes. |
+
+<p align="center">
+  <img src="docs/fotos/2-chat.png" alt="Chat with the agent in messages, the team beside it, and an approval request before a file changes">
+</p>
+
+*The same conversation as messages, with the team beside it. The agent asks for your approval before changing a file.*
+
+<p align="center">
+  <img src="docs/fotos/3-kanban.png" alt="Kanban board with the Auto column running one task and the others waiting in line">
+</p>
+
+*Put a task in the Auto column and an agent runs it. The others wait in line.*
+
+<p align="center">
+  <img src="docs/fotos/4-fluxos.png" alt="A flow drawn as nodes: a trigger reads a task and sends a message to an agent">
+</p>
+
+*A task moved to Review? The flow reads it and sends the right message to the agent. Sample project; agent messages are staged.*
 
 ## Download
 
@@ -69,7 +94,7 @@ Two things you should know before running it:
   PC". Click **More info → Run anyway**. If that bothers you — and it is a fair thing to be bothered by —
   build it yourself from the source instead; the instructions are below.
 - **The agents are not included.** Orkester runs the terminals; `claude` and `codex` are separate tools with
-  their own accounts, and you install them yourself. Without either, the PowerShell cards still work.
+  their own accounts, and you install them yourself. Without either, the terminal cards still work.
 
 Your boards live in `%USERPROFILE%\.orkester` — the canvas as JSON and sticky notes as `.md`, readable
 outside the app — and are not deleted when you uninstall.
@@ -78,7 +103,7 @@ What changed in each version: [Releases](https://github.com/luisgcazeredo/orkest
 
 ## Build from source
 
-Requires **Node 24** and **Windows 11 x64** (Linux and Mac: in test).
+Requires **Node 24** and **Windows 11 x64** (Linux: in test). Tested with Claude Code 2.1.357 and Codex 0.177.4.
 
 ```powershell
 git clone https://github.com/luisgcazeredo/orkester.git
@@ -149,12 +174,11 @@ docs/              the user manual, the `ork` and MCP references and the flows a
 
 ## Status
 
-In daily use on Windows 11 x64. **Linux and Mac are under test**: there is no installer for them yet, only test packages built by CI.
+In daily use on Windows 11 x64. **Linux is under test**: there is no installer for it yet, only a test package built by CI.
 
-### Install on Linux and Mac (test builds)
+### Install on Linux (test build)
 
 - **Linux (x64)**: download the `.AppImage`, run `chmod +x Orkester-*.AppImage`, then open it. It needs `libfuse2` (on Ubuntu: `sudo apt install libfuse2`).
-- **Mac (universal `.dmg`, no signature)**: open the `.dmg` and drag Orkester to Applications. On the first opening, right-click the app and choose **Open**.
 - On Linux the app has no tray icon: closing the last window stops the running flows and Auto tasks, and Orkester warns you first.
 
 ## License

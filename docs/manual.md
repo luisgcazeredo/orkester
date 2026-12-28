@@ -46,7 +46,7 @@ inside the cards, next to sticky notes, files, a browser and drawings. Three ide
 - **The agent has hands.** Inside any terminal on the canvas there is the `ork` command: with it the agent opens
   other agents, delegates, reads the screen of whoever is linked to it and arranges the canvas.
 
-It needs Windows 11 x64 (Linux and Mac are under test: see Operating systems). Orkester does not ship Claude Code or Codex: install them separately, with your own
+It needs Windows 11 x64 (Linux is under test: see Operating systems). Tested with Claude Code 2.1.357 and Codex 0.177.4. Orkester does not ship Claude Code or Codex: install them separately, with your own
 accounts. Without them, terminal cards work just the same.
 
 ## First steps
@@ -414,22 +414,20 @@ in the [MCP guide](mcp.md).
 ### Tray and approval outside Windows (1.9.21)
 
 - **Icon without a plate**: the app icon (taskbar, shortcut, installer) is the symbol without the white plate, on every system.
-- **Mac**: the tray uses a template icon: the system tints it for a light or dark menu bar. A notice comes through the system notifications.
 - **Linux**: there is no tray icon, so the app does not keep itself running in the background. When you close the last window and a flow is on or an Auto task is running, Orkester warns **"Há fluxos ligados / tarefas no Auto; ao fechar, eles param"** (Flows are on / Auto tasks are running; when you close, they stop) with **Fechar e parar** (Close and stop) and **Voltar** (Back).
-- **Approval of dangerous commands in Codex (Linux and Mac)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` and `poweroff` ask for your approval. This applies to Codex; Claude has no such rule in this version.
+- **Approval of dangerous commands in Codex (Linux)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` and `poweroff` ask for your approval. This applies to Codex; Claude has no such rule in this version.
 - **Old icon after installing on Windows**: it is the Explorer's icon cache. Unpin and pin the app again on the taskbar, or restart the Explorer (Task Manager › **Windows Explorer** › **Restart**).
 - **Tests**: they run on the three systems in the private repository (manual dispatch).
 
 ## Operating systems (1.9.19)
 
-Windows does not change in this version. Linux and Mac are **under development**: the app runs only as a development build, with no official installer outside Windows (test packages exist), and it is not ready for use. When Mac arrives, it will be unsigned.
+Windows does not change in this version. Linux is **under test**: there is an AppImage package built by CI, with no official installer, and it is not ready for use yet.
 
-- **Codex**: Orkester looks for `codex` on the PATH and also in each system's usual folders (on Mac, Homebrew; on Linux and Mac, `~/.local/bin`, `~/.npm-global/bin` and `~/.bun/bin`).
-- **Terminal on Mac**: the shell opens as a login shell, so the Homebrew PATH comes from the profile.
-- **Tests**: the real-process tests run on GitHub, on Windows, Linux and Mac. That workflow is temporary and goes away before 2.0.
+- **Codex**: Orkester looks for `codex` on the PATH and also in the usual folders of each system (on Linux, `~/.local/bin`, `~/.npm-global/bin` and `~/.bun/bin`).
+- **Tests**: the real-process tests run in the private test repository, on Windows and Linux, by manual dispatch.
 
 - **Browser** (outside Windows): Orkester no longer uses PowerShell to close the profile browser. Closing it only reaches the app's own profile; your everyday browser is not closed.
-- **Packages in test**: an AppImage for Linux x64 and a universal .dmg for Mac, built by CI, still under test and **with no official installer**. On Mac, without a developer signature: on the first opening, right-click the app and choose **Open**.
+- **Package in test**: an AppImage for Linux x64, built by CI, with **no official installer**.
 ## Codex in chat (1.9.16)
 
 Codex has a chat too, like Claude. A Codex card **starts in chat** (one `codex app-server` process per card), and the
@@ -768,7 +766,7 @@ Shows how much of the Claude and Codex account has been used. It is information 
 
 - **Summary**: the speedometer shows only the agents that already gave a number. An agent that does not report does not show as 0%.
 - **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). The colour turns amber from 80% and red from 95%. (In 1.9.17 the badge in the page bar is gone.)
-- **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o uso da conta** (show account usage), on by default.
+- **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o velocímetro de uso da conta** (show the account usage meter), on by default.
 - **Claude**: the **week** window; the **5-hour** window from the status line, terminal only (below). The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
 - **Codex**: the **5-hour** window and the **week** window.
 - **The Claude 5-hour window, from the status line (1.9.17, terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. The 5-hour line **only shows with a number**, or with **não se aplica** (does not apply) when the status line confirms the account does not have the window. With neither, it does not show; never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
@@ -827,6 +825,31 @@ team is raised (or the role's folder). Code cards, folder cards and portals are 
 - **Renaming and deleting**: Agentes page, Partituras tab. Deleting does not touch the cards already raised.
 - They work for every space. Up to 50 scores, 40 cards each. An agent raises a team with
   `ork partitura usar "Nome"`.
+
+### Switching the Claude account (2.0)
+
+Switch the Claude account without losing the conversations. It applies to the **whole computer**: Claude in VSCode and in the other terminals changes too. There is no `ork` command and no MCP tool for it: only the app window.
+
+1. On the speedometer (bottom right), open **Uso da conta** (Account usage) and click **Trocar de conta** in the Claude block. The panel shows the e-mail in use (on this computer only) and the organization, if there is one.
+2. Confirm in **Trocar de conta do Claude**. The open conversations continue in the new account, which receives their history; whoever is answering finishes first; what runs in the background stops.
+3. Before the login, the progress card waits for the Claude agents to be free. Each one still answering, asking a question, holding unsent text, or still opening is listed, with **Ver** (see), which opens the card. After the login, whoever has not reopened yet is listed with **Deixar este para depois** (leave this one for later): it does not reopen now: it stays as it was and receives messages again. To be sure it uses the new account, reopen the card.
+4. Sign in to the other account in the `claude auth login` terminal that appears on the card. Claude Code itself signs in, in the browser; Orkester does not see or keep the password or token. If the browser signs in to the old account by itself, sign out there or use a private window. **Shift+Tab** leaves the terminal.
+5. Once the new account is checked, Orkester reopens each Claude agent in the same conversation and resets the Claude usage.
+
+**During the switch**
+- A message for an agent that is switching is kept and arrives once, when that agent is free.
+- An Auto task with Claude waits until the switch ends. An Auto task with Codex keeps running.
+- A routine or flow that would use Claude waits until its card is free, and runs afterwards.
+
+**Same account**: if you sign in to the same account again, nothing is reopened and the usage stays. The same e-mail in **another organization** still counts as a switch: the notice names the organization.
+
+**If the app closes in the middle**: the new account is saved before the cards reopen, so it stays in force at the next start. Whoever had a message waiting is told when the app opens again.
+
+**Cancel** works while the switch waits or waits for the login. Once the account has switched, the button does not go back.
+
+Orkester never runs `claude auth logout` (signing out would also erase the MCP logins) and does not copy credentials. **Switching outside the app** (in a terminal, with `claude auth login`) also works: Orkester notices at the next check and resets the usage, but does not reopen the cards.
+
+**Codex**: not yet possible; the button says so.
 
 ## Code viewer and code trees
 
@@ -1254,6 +1277,18 @@ the task while you do something else. It is the same kanban as always: no coordi
 - **Proposed limit**: when you confirm a batch bigger than the limit, the form proposes a limit of **2** (only when the batch goes to a new floor; the space folder does not propose it) and warns what it means for the quota (more than one agent at the same time). You confirm or adjust. Whoever confirms raises the PC limit.
 - **The batch is one set**: the counter shows progress, for example `Lote · 1 de 3 terminadas`; errors and cancelled ones are shown apart (`· 1 com erro · 1 cancelada`). A **dismissed** task (already finished) leaves the batch and the total (batch · 1 of 3 finished). **Tirar o lote** (take out the batch) removes the whole batch; removing one task only shrinks the total.
 - **Wait for the folder**: tasks that use the **same folder** run one at a time; the others show **esperando a pasta** (waiting for the folder), on the column and on the task badge. The folder is compared by its real path: a junction and a difference in capitals count as the same. Spaces in different folders run together, even when they belong to the same repository.
+### Archived tasks (2.0)
+
+A space keeps up to 500 tasks on the board. When the **finished** ones pass 100, the oldest go by themselves to the space's archive. They leave the board and stop counting toward the limit; they are not deleted. Only what is in the final column (**Feito** by default) goes to the archive; work in progress stays.
+
+- The board keeps the 100 most recent finished tasks. A task finished or commented on in the last 24 hours stays, even past 100, while there is room.
+- A task in the Auto column (or in an open batch) stays, and so does one with a message waiting in the queue.
+- The notice "The old finished tasks went to Archived (menu ⋯). Nothing was deleted." appears once per space.
+- **⋯ › Archived (N)** (Arquivadas) shows the list, with search by title, description or #number. **#N** opens the task to read only. **Trazer de volta** (bring back) puts the task on the board again.
+- From the `ork`, `ork kanban ver N` reads an archived task.
+- It also leaves the team timeline, the flow lookups and the page filter.
+- With 500 open or in-use tasks, there is nothing to archive: creating a task is refused with "finish it (move it to Feito) or delete it".
+
 ## The Fluxos page
 
 [//]: # "paginas/fluxos/{Fluxos,Lista,Pastas,Editor,PainelDoNo,Execucoes,ConfirmarLigar}.tsx, paginas/fluxos/editor/teclas.ts, shared/fluxos/*, main/fluxos/servico.ts, main/regrasDaBandeja.ts, main/bandeja.ts"
@@ -1622,6 +1657,7 @@ Unreadable files are not deleted: the app keeps a `.ruim` copy beside them befor
 
 ### Folders missing from the table (1.9.23)
 
+- `espacos/<id>/`: the folders of each space (its flows and per-space settings).
 - `chats/<card>.jsonl`: the Chat conversation, one line per event.
 - `funcoes/fotos/`: the function photos (see Function photo).
 - `kanban-auto.json`: the queue of the Kanban Auto column.

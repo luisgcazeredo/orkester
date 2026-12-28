@@ -2,6 +2,7 @@
 // Node executa as provas TypeScript direto e precisa da extensão neste import de execução.
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo.
 import { USO_ALERTA, USO_CRITICO, type JanelaDeUso, type MotorDaConta, type UsoDaConta } from '../../../shared/usoDaConta.ts'
+import type { CodigoDaConta, MotivoDaEsperaDaConta } from '../../../shared/conta'
 
 export type TomDoUso = 'ok' | 'alerta' | 'critico'
 
@@ -88,4 +89,55 @@ export function resumoDoSelo(estado: UsoDaConta[], instalados: ReadonlyArray<Mot
       return [`${NOME_DA_CONTA[m]} ${j ? porcento(j.usado) : 'não sei'}`]
     })
     .join(' · ')
+}
+
+// ---------- trocar de conta (2.0) ----------
+
+export const MOTIVO_DA_ESPERA: Record<MotivoDaEsperaDaConta, string> = {
+  trabalhando: 'ainda respondendo',
+  pergunta: 'parado numa pergunta: responda ou interrompa',
+  rascunho: 'com texto digitado e não enviado',
+  abrindo: 'ainda abrindo'
+}
+
+export function tituloDaEspera(n: number): string {
+  if (n === 0) return 'Preparando a troca…'
+  return n === 1 ? 'Esperando 1 agente terminar' : `Esperando ${n} agentes terminarem`
+}
+
+/** "Ver" leva ao cartão de quem só o usuário (ou o tempo) destrava; um cartão abrindo não tem o que ver. */
+export const podeVer = (motivo: MotivoDaEsperaDaConta): boolean => motivo !== 'abrindo'
+
+export const contaComOrganizacao = (email: string, organizacao?: string): string => (organizacao ? `${email} · ${organizacao}` : email)
+
+/** Como a troca terminou. `trocou`: o computador está na conta nova (mesmo que haja aviso); senão, `codigo`/`erro` dizem por quê. */
+export interface FimDaTroca {
+  trocou?: boolean
+  codigo?: CodigoDaConta
+  erro?: string
+  aviso?: string
+  email?: string
+  organizacao?: string
+  /** Nomes de quem o usuário deixou para depois. */
+  adiados?: string[]
+}
+
+export const textoDosAdiados = (nomes: string[] | undefined): string => (nomes?.length ? `Ficou para depois: ${nomes.join(', ')}. Segue como estava e volta a receber recados.` : '')
+
+export function fraseDoFim(f: FimDaTroca): { titulo: string; texto: string } {
+  const adiados = textoDosAdiados(f.adiados)
+  if (f.trocou) {
+    const agora = f.email ? `Agora em ${contaComOrganizacao(f.email, f.organizacao)}.` : 'Agora na conta nova.'
+    return {
+      titulo: f.codigo === 'trocou-apesar-do-cancelamento' ? 'A conta trocou mesmo assim' : 'Conta trocada',
+      texto: [f.aviso, agora, 'O velocímetro recomeça do zero.', adiados].filter(Boolean).join(' ')
+    }
+  }
+  const titulo =
+    f.codigo === 'mesma-conta' ? 'Mesma conta'
+    : f.codigo === 'cancelada' ? 'Troca cancelada'
+    : f.codigo === 'reabrir-falhou' ? 'A conta trocou, com um porém'
+    : f.codigo === 'sem-conferencia' ? 'Não deu para conferir a conta'
+    : 'A conta não foi trocada'
+  return { titulo, texto: [f.erro || 'Os agentes seguem como estavam.', adiados].filter(Boolean).join(' ') }
 }

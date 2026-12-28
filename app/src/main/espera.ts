@@ -18,6 +18,7 @@ import { acaoDoComando, anotarAcao } from './ultimaAcao'
 import { chatDe, depsDaCaixaEmChat, emModoChat, lembrarOrigem, situacaoDoCartaoEmChat } from './chatDoCartao'
 import { novaLinhaNoRegistro } from './linhaDoTime'
 import { pedidoDaAcao } from './portaoDaAprovacao'
+import { anotarPedidoNaEspera, contaSeguraEntrega } from './trocaDeConta'
 // ciclo de propósito (o kanban importa a caixa daqui): `maestroDo` só é chamado depois de tudo carregado
 import { maestroDo } from './kanban'
 
@@ -154,16 +155,70 @@ export async function aguardarFim(s: Sessao, ms: number, cancelado: () => boolea
   return false
 }
 
+// ---------- troca de conta (2.0) ----------
+
+/** O cartão espera a troca de conta: preso na fila dela, nascendo, ou ainda subindo na conta nova. */
+export const seguradoNaConta = (s: Sessao): boolean => sessaoPorId(s.id) === s && (!!s.esperandoConta || !!s.abrindoNaConta || contaSeguraEntrega(s.espec.agente, s.id))
+
+/** O mesmo, por id (rotinas: a vez é ADIADA até a troca acabar, não pulada). */
+export const idSeguradoNaConta = (id: string): boolean => {
+  const s = sessaoPorId(id)
+  return !!s && seguradoNaConta(s)
+}
+
+/** Volta quando a troca de conta solta o cartão (ou o cartão sai, ou desistem). */
+export async function quandoAContaLiberar(s: Sessao, cancelado: () => boolean = () => false): Promise<void> {
+  while (seguradoNaConta(s) && !cancelado()) await esperar(200)
+}
+
+/** Anota no disco um pedido que vai esperar a troca (o app fechando, quem pediu fica sabendo). Devolve a baixa. */
+export function guardarPedidoNaTroca(para: Sessao, texto: string, de?: Sessao): () => void {
+  return seguradoNaConta(para) ? anotarPedidoNaEspera({ para: para.id, paraNome: para.espec.nome, ...(de ? { de: de.id } : {}), texto }) : () => undefined
+}
+
+/**
+ * Cartões cujo 1º pedido (papel, tarefa) ainda não foi digitado → a baixa dele no livro da troca. Até lá a caixa, as
+ * rotinas e os fluxos não digitam ali: nenhum recado passa na frente do papel, por caminho nenhum, com ou sem troca.
+ */
+const primeiros = new Map<string, () => void>()
+
+/** Reserva o cartão para o 1º pedido (com `texto`, ele fica anotado se estiver esperando a troca). Devolve a baixa. */
+export function reservarParaOPrimeiroPedido(s: Sessao, texto?: string, de?: Sessao): () => void {
+  if (!primeiros.has(s.id)) primeiros.set(s.id, () => undefined)
+  if (texto !== undefined) {
+    primeiros.get(s.id)!()
+    primeiros.set(s.id, guardarPedidoNaTroca(s, texto, de))
+  }
+  return () => soltarPrimeiroPedido(s.id)
+}
+
+/** O 1º pedido saiu, ou não vai mais sair: a fila do cartão anda. */
+export function soltarPrimeiroPedido(id: string): void {
+  primeiros.get(id)?.()
+  primeiros.delete(id)
+}
+
+/** O que impede digitar o 1º pedido agora. Não é o da caixa: para ela o cartão reservado está sempre ocupado. */
+export async function motivoParaOPrimeiroPedido(s: Sessao): Promise<ReturnType<typeof motivoDeEspera>> {
+  if (sessaoPorId(s.id) !== s || s.fim) return 'encerrado' // fechado ou já sem processo: ninguém espera por ele
+  return seguradoNaConta(s) ? 'trabalhando' : motivoDeEspera(await situacao(s), s.usuario, Date.now())
+}
+
 /** Sessão recém-aberta: espera o agente desenhar a tela dele e sossegar, ou parar numa pergunta. */
 export async function aguardarPronto(
   s: Sessao,
   ms: number,
-  cancelado: () => boolean
+  cancelado: () => boolean,
+  /** só a própria troca de conta (que espera o cartão que ela reabriu) passa por cima da espera */
+  opcoes: { daTroca?: boolean } = {}
 ): Promise<'pronto' | 'confirmar' | 'desconhecido' | 'tempo' | 'encerrado' | 'saiu'> {
+  const naConta = (): boolean => !opcoes.daTroca && seguradoNaConta(s)
+  // o prazo do pedido não corre enquanto o usuário está no login da outra conta
+  while (naConta() && !cancelado()) await esperar(200)
   // Codex (1.5.3): o pulo da oferta de atualização termina ANTES de olhar a ficha. Em paralelo, a ficha podia cair na
   // oferta, e colar nela **instala o Codex**. O pulo recria a TUI: o resto da espera (tela parada e estável) cobre isso.
   // o prazo conta desde a chamada, incluindo a espera do pulo (ela não soma por cima dos `ms`)
-  const limite = Date.now() + ms
+  let limite = Date.now() + ms
   // chat (1.9.13): não há tela de abertura para ler; pronto = processo vivo e sem rodada aberta
   if (emModoChat(s.espec)) return aguardarProntoDoChat(s, limite, cancelado)
   if (s.espec.agente === 'codex' && s.puloDaAtualizacao) {
@@ -171,6 +226,11 @@ export async function aguardarPronto(
   }
   let anterior: string | null = null
   for (; Date.now() < limite && !cancelado(); await esperar(300)) {
+    if (naConta()) {
+      limite = Date.now() + ms
+      anterior = null
+      continue
+    }
     if (!s.processo) return 'encerrado'
     const quieto = Date.now() - s.ultimaSaida
     // agente: 3 s de tela parada. O Claude Code 2.1.322 desenha a tela de pronto antes de ligar a entrada, e
@@ -281,6 +341,7 @@ export async function avisoDeEnvio(s: Sessao, r: 'ficou' | 'incerto', linhas: nu
 export async function dispararNoTerminal(id: string, texto: string, sinal?: AbortSignal): Promise<ResultadoDaRotina> {
   const s = sessaoPorId(id)
   if (!s || s.fim) return 'sem-cartao'
+  if (seguradoNaConta(s) || primeiros.has(s.id)) return 'ocupado' // 2.0: trocando de conta: rotina e fluxo não digitam
   const agora = await situacao(s)
   if (agora !== 'livre') return agora === 'encerrado' ? 'encerrado' : agora === 'pergunta' ? 'pergunta' : 'ocupado'
   // o usuário escrevendo nesse cartão (ou com texto no campo) também é "ocupado": a rotina não cola por cima
@@ -328,7 +389,12 @@ export const caixa = criarCaixa({
   novoId: () => randomUUID(),
   situacao: async (id) => {
     const s = sessaoPorId(id)
-    return s && !s.fim ? situacao(s) : null
+    if (!s || s.fim) return null
+    // 2.0: durante a troca de conta os recados esperam na fila (e saem depois, uma vez)
+    if (seguradoNaConta(s)) return 'trabalhando'
+    const agora = await situacao(s)
+    // o 1º pedido ainda não saiu: o cartão livre não está livre para mais ninguém
+    return agora === 'livre' && primeiros.has(s.id) ? 'trabalhando' : agora
   },
   usuario: (id) => sessaoPorId(id)?.usuario ?? { ultimaTecla: 0, rascunho: 0, ultimoEsc: 0 },
   nome: (id) => {
@@ -430,10 +496,12 @@ export async function porNaCaixa(
   let chegou: FimDoRecado | null = null
   void fim.then((f) => (chegou = f))
   void caixa.rodada()
-  for (const limite = Date.now() + ms; !chegou && Date.now() < limite && !cancelado(); await esperar(150)) {
+  // 2.0: destino preso na troca de conta não é esperado aqui: quem pede pode ser justamente quem a troca espera terminar
+  for (const limite = Date.now() + ms; !chegou && Date.now() < limite && !cancelado() && !seguradoNaConta(alvo); await esperar(150)) {
     // a rodada do relógio é de segundo em segundo; aqui, quem está esperando apressa
     void caixa.rodada()
   }
+  if (!chegou && seguradoNaConta(alvo)) void fim.then(guardarPedidoNaTroca(alvo, texto, eu))
   return { fim: chegou, posicao, id, motivo: chegou ? null : await caixa.motivoAgora(alvo.id) }
 }
 
@@ -441,6 +509,12 @@ export async function porNaCaixa(
 export function textoNaFila(alvo: Sessao, posicao: number, motivo: MotivoDeEspera | null, oQue: 'pedido' | 'entrega'): string {
   const porque = motivo ? TEXTO_DO_MOTIVO[motivo] : 'a vez dele ainda não chegou'
   const artigo = oQue === 'pedido' ? 'O pedido' : 'A entrega'
+  if (seguradoNaConta(alvo)) {
+    return (
+      `${artigo} ficou guardado para "${alvo.espec.nome}": a conta do Claude está sendo trocada. O Orkester digita uma vez quando o cartão ` +
+      `abrir na conta nova${oQue === 'pedido' ? ', e ele responde com `ork entregar`' : ''}. NÃO mande de novo e não espere aqui: termine a sua vez.`
+    )
+  }
   return (
     `${artigo} está na caixa de entrada de "${alvo.espec.nome}" (${posicao}º da fila; agora: ${porque}). ` +
     `O Orkester digita sozinho quando ele ficar livre e o usuário não estiver escrevendo nele. NÃO mande de novo.`
@@ -488,6 +562,7 @@ export function tempoDe(opcoes: Record<string, unknown>): number {
 }
 
 export async function resultado(s: Sessao, segundos: number, cancelado: () => boolean, quemEspera?: Sessao): Promise<string> {
+  if (seguradoNaConta(s)) return `"${s.espec.nome}" espera a troca de conta do Claude: não espere aqui, termine a sua vez. A entrega dele chega sozinha.`
   // quem está esperando o fim vai ver a tela: enquanto isso, a caixa não manda o aviso de "parou"
   const soltar = caixa.vigiar(s.id)
   let terminou: boolean

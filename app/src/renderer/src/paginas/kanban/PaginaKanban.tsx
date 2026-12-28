@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as EventoDePonteiro } from 'react'
-import { Columns3, EyeOff, FolderTree, MoreHorizontal, Pencil, Plus, Rows3, Search, Send, Tag, Tags, Timer, Trash2, Undo2, UserCog, X } from 'lucide-react'
+import { Archive, Columns3, EyeOff, FolderTree, MoreHorizontal, Pencil, Plus, Rows3, Search, Send, Tag, Tags, Timer, Trash2, Undo2, UserCog, X } from 'lucide-react'
 import { mudancasParaDesfazer, type AntesDeOrganizar, type ArquivoDoKanban, type OperacaoDoKanban, type Posicao } from '../../../../shared/kanban'
 import { etiquetasDaColuna, organizacaoInicial, organizarColuna, type PedidoDeOrganizar } from '../../../../shared/kanbanOrganizar'
 import { abrirEspaco, enquadrarNo, usarLoja } from '../../estado/loja'
@@ -15,11 +15,12 @@ import { acoesDoKanban } from './atalhos'
 import { DialogoCoordenador } from './DialogoCoordenador'
 import { Coluna } from './Coluna'
 import { textoDoOrganizado } from './etiquetas'
-import { gravarEstadoDaPagina, lerEstadoDaPagina, painelQueVale } from './estadoDaPagina'
+import { gravarEstadoDaPagina, lerEstadoDaPagina } from './estadoDaPagina'
 import { FILTRO_INICIAL, SEM_PASTA, colunaDoPapel, colunasNaTela, etiquetasEmUso, filtrando as estaFiltrando, funcoesParaCoordenar, posicaoDaSoltura, semCartao as quemSemCartao, soltouNoMesmoLugar, type ColunaNaTela, type FiltroDaPagina } from './filtros'
 import { OcupadosSemTarefa } from './OcupadosSemTarefa'
 import { agruparEmPastas, chaveDaPasta, chaveDoArmazenamento, estaRecolhida, lerRecolhidas, mesmaPasta, ordemNaTela, pastaAtual, pastasEmUso, type Recolhidas } from './pastas'
 import { PainelDaLixeira, PainelDaTarefa } from './PainelDaTarefa'
+import { PainelDaArquivada, PainelDasArquivadas } from './PainelDoArquivo'
 import { LIMITES_DA_COLUNA, densidadeLida, rotuloDoLimite, type Densidade } from './resumo'
 import { TarefaNoKanban } from './TarefaNoKanban'
 import { usarAuto, usarKanban } from './usarKanban'
@@ -70,6 +71,16 @@ function lerDensidade(espacoId: string | undefined): Densidade {
   }
 }
 
+/** O aviso "as concluídas antigas foram para Arquivadas" já foi fechado neste espaço. */
+const chaveDoAvisoDoArquivo = (espacoId: string): string => `orkester.kanban.arquivo-avisado.${espacoId}`
+function lerArquivoAvisado(espacoId: string): boolean {
+  try {
+    return localStorage.getItem(chaveDoAvisoDoArquivo(espacoId)) === '1'
+  } catch {
+    return false
+  }
+}
+
 /** Quanto o ponteiro anda antes de um clique virar arrasto. */
 const LIMIAR_PX = 5
 
@@ -116,7 +127,7 @@ export function Kanban() {
   const [densidade, setDensidade] = useState<Densidade>(() => lerDensidade(espacoId))
   // F1: filtros e painel de cada espaço, guardados na memória da janela (voltar do Quadro ou de outro espaço os traz)
   const [filtro, setFiltro] = useState<FiltroDaPagina>(() => (espacoId ? lerEstadoDaPagina(espacoId).filtro : FILTRO_INICIAL))
-  const [painel, setPainel] = useState<number | 'lixeira' | null>(() => (espacoId ? lerEstadoDaPagina(espacoId).painel : null))
+  const [painel, setPainel] = useState<number | 'lixeira' | 'arquivo' | null>(() => (espacoId ? lerEstadoDaPagina(espacoId).painel : null))
   const [espacoDoEstado, setEspacoDoEstado] = useState(espacoId)
   const [demandaAberta, setDemandaAberta] = useState(false)
   // 1.9.7: pastas recolhidas (guardado nesta máquina) e o aviso "N tarefas organizadas · Desfazer" (o menu ⋯ da
@@ -126,6 +137,18 @@ export function Kanban() {
   // 1.9.8b: o aviso "#N entregue a X · Desfazer" (Desfazer = Retirar) e o diálogo do coordenador
   const [entregue, setEntregue] = useState<{ numero: number; nome: string } | null>(null)
   const [escolhendoCoordenador, setEscolhendoCoordenador] = useState(false)
+  // aviso único por espaço (nesta máquina), na 1ª vez que há concluídas no arquivo morto: elas não sumiram
+  const [arquivoAvisado, setArquivoAvisado] = useState<string | null>(null)
+  const avisarDoArquivo = !!espacoId && !!leitura?.arquivadas && arquivoAvisado !== espacoId && !lerArquivoAvisado(espacoId)
+  const fecharAvisoDoArquivo = (): void => {
+    if (!espacoId) return
+    setArquivoAvisado(espacoId)
+    try {
+      localStorage.setItem(chaveDoAvisoDoArquivo(espacoId), '1')
+    } catch {
+      // sem armazenamento: vale só nesta sessão
+    }
+  }
   const espacoAtual = useRef(espacoId)
   espacoAtual.current = espacoId
   /** Espaços em que esta janela já mandou a organização da 1ª abertura (uma vez; a marca no arquivo vale para as outras). */
@@ -244,12 +267,6 @@ export function Kanban() {
     receberPedido(pegarPedidoDoKanban())
     return aoChegarPedidoDePagina(() => receberPedido(pegarPedidoDoKanban()))
   }, [receberPedido])
-
-  // a tarefa aberta sumiu (apagada por um agente, por exemplo): o painel fecha, calado
-  useEffect(() => {
-    if (typeof painel !== 'number') return
-    if (painelQueVale(painel, arquivo ? arquivo.tarefas.map((t) => t.numero) : null) === null) setPainel(null)
-  }, [arquivo, painel])
 
   const pedir = useCallback(
     async (op: OperacaoDoKanban, titulo = 'Kanban'): Promise<boolean> => {
@@ -446,6 +463,7 @@ export function Kanban() {
       { rotulo: 'Coordenador do espaço…', icone: UserCog, desligado: !podeEditar, acao: () => setEscolhendoCoordenador(true) },
       { separador: true },
       { rotulo: autoEscondida ? 'Mostrar a coluna Auto' : 'Esconder a coluna Auto', icone: EyeOff, desligado: !auto.estado, acao: () => esconderAuto(!autoEscondida) },
+      { rotulo: `Arquivadas (${leitura?.arquivadas ?? 0})`, icone: Archive, acao: () => setPainel('arquivo') },
       { rotulo: `Lixeira (${arquivo.lixeira.length})`, icone: Trash2, acao: () => setPainel('lixeira') }
     ]
     abrirMenu(x, y, itens)
@@ -803,6 +821,27 @@ export function Kanban() {
           </button>
         </p>
       )}
+      {avisarDoArquivo && (
+        <p className="kanban-organizado" role="status" data-aviso-arquivo>
+          <Archive size={14} aria-hidden />
+          <span>As concluídas antigas foram para Arquivadas (menu ⋯). Nada foi apagado.</span>
+          <button
+            type="button"
+            className="kanban-botao"
+            data-acao="ver-arquivadas"
+            onClick={() => {
+              fecharAvisoDoArquivo()
+              setPainel('arquivo')
+            }}
+          >
+            Ver
+          </button>
+          <span className="espaco-flex" />
+          <button type="button" className="kanban-icone" aria-label="Fechar o aviso" title="Fechar" data-acao="fechar-aviso-arquivo" onClick={fecharAvisoDoArquivo}>
+            <X size={14} />
+          </button>
+        </p>
+      )}
       {entregue && (
         <p className="kanban-organizado kanban-entregue" role="status" data-aviso-entregue={entregue.numero}>
           <Send size={14} aria-hidden />
@@ -891,6 +930,11 @@ export function Kanban() {
             aoEntregar={(numero, nome) => setEntregue({ numero, nome })}
           />
         )}
+        {/* a tarefa pedida não está no quadro: pode estar no arquivo morto (link #N); se não está, o painel fecha, calado */}
+        {typeof painel === 'number' && arquivo && !tarefaAberta && (
+          <PainelDaArquivada key={painel} numero={painel} espacoId={espacoId} podeEditar={podeEditar} aplicar={aplicar} fechar={() => setPainel(null)} />
+        )}
+        {painel === 'arquivo' && arquivo && <PainelDasArquivadas espacoId={espacoId} total={leitura?.arquivadas ?? 0} abrir={(n) => setPainel(n)} fechar={() => setPainel(null)} />}
         {painel === 'lixeira' && arquivo && <PainelDaLixeira arquivo={arquivo} podeEditar={podeEditar} aplicar={aplicar} esvaziar={() => void esvaziarLixeira()} fechar={() => setPainel(null)} />}
       </div>
 

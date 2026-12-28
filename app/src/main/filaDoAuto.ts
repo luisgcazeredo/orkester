@@ -30,6 +30,8 @@ import {
 
 /** O que o vigia vê de um cartão que roda um item (de `situacaoNaTela`, do segundo plano e do fechamento de propósito). */
 export interface VistaDoCartao {
+  /** A troca de conta está reabrindo o cartão: nada do que se vê agora diz coisa alguma sobre o item. */
+  reabrindo?: boolean
   /** O cartão ainda existe (com processo)? `false` = foi fechado. */
   existe: boolean
   situacao: Situacao
@@ -103,6 +105,8 @@ export interface DependenciasDoAuto {
   chaveDaPasta?(espacoId: string): string | Promise<string>
   /** A pasta do espaço é um repositório git (para o `andar`)? */
   espacoEhGit(espacoId: string): Promise<boolean>
+  /** Este motor não pode começar item agora (troca de conta): o dele espera na fila, os outros seguem. */
+  motorParado?(agente: ItemDoAuto['agente']): boolean
   /** Abre o cartão pela janela do espaço (sem foco): andar novo, permissão e decisor vão no pedido. */
   abrir(item: ItemDoAuto, pedido: PedidoDeAbrirDoAuto): Promise<RespostaAoAgente>
   /** Espera o agente ficar pronto e digita o pedido. */
@@ -269,7 +273,8 @@ export function criarFilaDoAuto(d: DependenciasDoAuto): FilaDoAuto {
   /** `null` = andar próprio (não disputa pasta) ou chave ainda não sabida (quem está na fila assim não é candidato). */
   const pastaDe = (i: ItemDoAuto): string | null => (i.onde === 'espaco' ? (pastaDoInicio.get(i.id) ?? chaveDoEspaco(i.espacoId) ?? null) : null)
   /** Os itens que a fila pode olhar agora: sem os de pasta do espaço cuja chave ainda não chegou. */
-  const candidatos = (): ItemDoAuto[] => itens.filter((i) => !(i.status === 'fila' && i.onde === 'espaco' && chaveDoEspaco(i.espacoId) === undefined))
+  const candidatos = (): ItemDoAuto[] =>
+    itens.filter((i) => !(i.status === 'fila' && (d.motorParado?.(i.agente) || (i.onde === 'espaco' && chaveDoEspaco(i.espacoId) === undefined))))
 
   const salvar = (): void => {
     itens = podar(itens)
@@ -760,7 +765,7 @@ ${corpo}`)
     const cartao = item.cartao
     if (!cartao) return
     const v = await d.vista(item)
-    if (parada) return
+    if (parada || v.reabrindo) return
     const agora = d.agora()
     const base = pendencias.get(item.id) ?? { de: 'auto', para: cartao, desde: agora, trabalhou: false, paradoDesde: 0 }
     const situacao: Situacao = v.existe ? v.situacao : 'encerrado'

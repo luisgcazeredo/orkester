@@ -15,14 +15,15 @@ import { pastaDoEspacoTocavel } from '../shared/trocarPasta'
 import { andarSemTrabalho, git, programaNoPath } from './andaresGit'
 import { arquivoDoClaude, confiarNaPasta, pastaConfiavel, raizDoRepositorio } from './confiancaClaude'
 import { permissaoSuportada } from '../shared/modelos'
-import { aguardarPronto, caixa, digitarPedido, fecharCartoesDepoisDaResposta, registrar, situacaoNaTela } from './espera'
+import { aguardarPronto, caixa, digitarPedido, fecharCartoesDepoisDaResposta, registrar, seguradoNaConta, situacaoNaTela, reservarParaOPrimeiroPedido, motivoParaOPrimeiroPedido } from './espera'
 import { emSegundoPlano, registroDoEnvio } from './envio'
 import { avisarTodas, exigirDono } from './janelas'
 import { aplicarNoKanban, moverPeloAuto, tarefasDoKanban } from './kanban'
 import { abrirJanelaPronta, esperar, janelaDoEspaco, janelasProntas, pedirAJanela, semRoubarFoco } from './quadroDoAgente'
 import { criarArquivoDoAuto } from './arquivoDoAuto'
 import { chaveDaPastaReal, criarFilaDoAuto, esperarCaixaLivre, type DependenciasDoAuto, type FilaDoAuto } from './filaDoAuto'
-import { esperarSessao, fechadoDeProposito, sessaoPorId, telaDe } from './terminais'
+import { type Sessao, esperarSessao, fechadoDeProposito, sessaoPorId, telaDe } from './terminais'
+import { contaSeguraAbertura } from './trocaDeConta'
 
 /** Quem o kanban registra quando o Auto mexe numa tarefa (tem a autoridade do usuário, que a soltou na coluna). */
 export const QUEM_DO_AUTO: Quem = { nome: 'Auto' }
@@ -77,10 +78,22 @@ async function funcoesDoEspaco(espacoId: string): Promise<string[]> {
 async function digitarNoCartao(f: FilaDoAuto, item: ItemDoAuto, cartao: string, texto: string): Promise<'saiu' | 'ficou' | 'incerto' | 'nao-pronto' | 'sem-sessao'> {
   const s = await esperarSessao(cartao, 10_000)
   if (!s) return 'sem-sessao'
-  const limite = Date.now() + ESPERA_DO_PEDIDO
+  // o pedido do Auto é o primeiro do cartão: nenhum recado passa na frente
+  const soltar = reservarParaOPrimeiroPedido(s)
+  try {
+    return await digitarNaVez(f, item, s, cartao, texto)
+  } finally {
+    soltar()
+  }
+}
+
+async function digitarNaVez(f: FilaDoAuto, item: ItemDoAuto, s: Sessao, cartao: string, texto: string): Promise<'saiu' | 'ficou' | 'incerto' | 'nao-pronto' | 'sem-sessao'> {
+  let limite = Date.now() + ESPERA_DO_PEDIDO
   let perguntou = false
   for (;;) {
-    if (!f.itemDoCartao(cartao) || !s.processo) return 'sem-sessao'
+    // 2.0: o prazo não corre durante a troca de conta, e o cartão sem processo nessa hora não "fechou"
+    if (seguradoNaConta(s)) limite = Date.now() + ESPERA_DO_PEDIDO
+    if (!f.itemDoCartao(cartao) || (!s.processo && !seguradoNaConta(s))) return 'sem-sessao'
     if (Date.now() >= limite) return 'nao-pronto'
     const r = await aguardarPronto(s, 90_000, () => !f.itemDoCartao(cartao))
     if (r === 'pronto') break
@@ -98,8 +111,8 @@ async function digitarNoCartao(f: FilaDoAuto, item: ItemDoAuto, cartao: string, 
   // confere o item a cada volta: se o vigia o encerrou enquanto a caixa estava ocupada, o pedido não é digitado
   const livre = await esperarCaixaLivre({
     itemVale: () => !!f.itemDoCartao(cartao),
-    processoVivo: () => !!s.processo,
-    motivoAgora: () => caixa.motivoAgora(s.id),
+    processoVivo: () => !!s.processo || seguradoNaConta(s),
+    motivoAgora: () => motivoParaOPrimeiroPedido(s),
     agora: () => Date.now(),
     esperar,
     limite
@@ -114,7 +127,10 @@ async function digitarNoCartao(f: FilaDoAuto, item: ItemDoAuto, cartao: string, 
 /** O decisor do item está trabalhando ou com recado na caixa: o agente do Auto pode estar esperando a resposta (`ork pedir`). */
 async function decisorOcupado(item: ItemDoAuto): Promise<boolean> {
   const dec = item.decisor ? sessaoPorId(item.decisor.cartao) : undefined
-  if (!dec || !dec.processo || dec.fim) return false
+  if (!dec || dec.fim) return false
+  // 2.0: esperando a troca de conta ele ainda não tem processo, e a pergunta do agente está guardada para ele
+  if (seguradoNaConta(dec)) return true
+  if (!dec.processo) return false
   if (caixa.naCaixa(dec.id)) return true
   return situacaoNaTela(dec, await telaDe(dec, 80)) === 'trabalhando'
 }
@@ -159,6 +175,8 @@ function dependencias(): DependenciasDoAuto {
       if (!pasta || !pastaDoEspacoTocavel(pasta, pastaDeRedeLiberada)) return false
       return (await git(pasta, ['rev-parse', '--is-inside-work-tree'])).saida === 'true'
     },
+    // 2.0: item do Claude não começa durante a troca de conta (fica na fila; o vigia o começa quando o login terminar)
+    motorParado: (agente) => contaSeguraAbertura(agente),
     abrir: async (item, pedido) => {
       // só abre a janela do espaço se não houver uma pronta: a que já está aberta não vem para a frente
       const aberta = janelaDoEspaco(item.espacoId)
@@ -242,15 +260,21 @@ function dependencias(): DependenciasDoAuto {
     },
     vista: async (item) => {
       const s = item.cartao ? sessaoPorId(item.cartao) : undefined
+      // 2.0: enquanto a troca de conta reabre o cartão (Chat ou Terminal), o vigia não conclui nada do item
+      const reabrindo = (): boolean => !!s && !s.fim && (!!s.abrindoNaConta || !!s.esperandoConta)
+      const emReabertura = { reabrindo: true, existe: true, situacao: 'trabalhando' as const, emSegundoPlano: false, fechadoDeProposito: false }
+      if (reabrindo()) return emReabertura
       const existe = !!s && !!s.processo && !s.fim
       if (!s || !existe) return { existe: false, situacao: 'encerrado', emSegundoPlano: false, fechadoDeProposito: item.cartao ? fechadoDeProposito(item.cartao) : false }
-      return {
+      const vista = {
         existe: true,
         situacao: situacaoNaTela(s, await telaDe(s, 80)),
         emSegundoPlano: s.espec.agente === 'claude' && emSegundoPlano(await telaDe(s, 6)),
         fechadoDeProposito: fechadoDeProposito(s.id),
         esperandoDecisor: await decisorOcupado(item)
       }
+      // a reabertura pode ter começado durante a leitura da tela
+      return reabrindo() ? emReabertura : vista
     },
     fecharCartao: async (_espacoId, cartao) => {
       const s = sessaoPorId(cartao)

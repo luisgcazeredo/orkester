@@ -6,6 +6,7 @@
 import { ipcMain, shell } from 'electron'
 import { readFileSync } from 'node:fs'
 import * as kanbanAuto from './kanbanAuto'
+import { arquivadasDe, gravarComArquivo, lerArquivoMorto, NOME_DO_ARQUIVO_MORTO, tirarDoArquivo, type ArquivoMorto } from './kanbanArquivo'
 import { QUEM_DO_AUTO } from './kanbanAuto'
 import { depoisDeApagar, filaSegura, moverPeloAutoCom, recusaAoApagar, type ResultadoDoMoverPeloAuto } from './kanbanAutoVerbos'
 import { homedir } from 'node:os'
@@ -17,6 +18,9 @@ import { concederArquivo } from './leitor'
 import {
   acaoDoKanban,
   aplicarOperacao,
+  buscarArquivadas,
+  numeroDaTarefa,
+  tarefaArquivada,
   colunaDoPapel,
   colunasComCoordenador,
   COORDENADOR_LEGADO,
@@ -45,6 +49,7 @@ import {
   type Quem,
   type RegrasDoKanban,
   type ResultadoDoKanban,
+  type OperacaoDoKanban,
   type Tarefa,
   type TarefaDoAgente
 } from '../shared/kanban'
@@ -115,7 +120,17 @@ function vazioDo(espacoId: string): ArquivoDoKanban {
   return colunasComCoordenador(kanbanVazio(false), funcao).arquivo
 }
 
+const mortoDe = (espacoId: string): string => join(arquivoDo(espacoId), '..', NOME_DO_ARQUIVO_MORTO)
+const lerMorto = (espacoId: string): ArquivoMorto => lerArquivoMorto(mortoDe(espacoId), tarefaArquivada)
+
+/** O quadro, com o `proximo` nunca abaixo do que já foi arquivado (kanban.json perdido ou voltado de cópia). */
 function ler(espacoId: string): ReturnType<typeof lerArquivoDoKanban> {
+  const lido = lerDoQuadro(espacoId)
+  const { maior } = lerMorto(espacoId)
+  return maior < lido.arquivo.proximo ? lido : { ...lido, arquivo: { ...lido.arquivo, proximo: maior + 1 } }
+}
+
+function lerDoQuadro(espacoId: string): ReturnType<typeof lerArquivoDoKanban> {
   let texto: string
   try {
     texto = readFileSync(arquivoDo(espacoId), 'utf8')
@@ -134,6 +149,28 @@ function ler(espacoId: string): ReturnType<typeof lerArquivoDoKanban> {
 /** Grava num temporário e troca de nome: um desligamento no meio não corrompe o arquivo (`gravarJsonAtomico`). */
 function gravar(espacoId: string, conteudo: ArquivoDoKanban, guardarRuim: boolean): void {
   gravarJsonAtomico(arquivoDo(espacoId), conteudo, guardarRuim)
+}
+
+/**
+ * O que não pode ir para o arquivo morto: recado da tarefa ainda na caixa, e tarefa no Auto (aberta, com erro ainda não
+ * dispensado, ou de um lote que ainda tem uma aberta). `null` = não dá para saber ou não dá para gravar no morto: não se
+ * arquiva nada agora.
+ */
+function presasDo(espacoId: string, morto: ArquivoMorto): Set<number> | null {
+  if (morto.travado) return null
+  const presas = new Set<number>()
+  for (const chave of naFila.keys()) if (chave.startsWith(`${espacoId}#`)) presas.add(Number(chave.slice(espacoId.length + 1)))
+  try {
+    const { itens } = kanbanAuto.estadoDoAuto(espacoId)
+    const abertos = itens.filter((i) => i.status === 'fila' || i.status === 'comecando' || i.status === 'rodando')
+    const lotes = new Set(abertos.map((i) => i.lote?.id).filter(Boolean))
+    // o erro ainda aparece na tarefa (com "dispensar"), e o Auto ainda escreve nela ao devolvê-la
+    for (const i of itens) if (abertos.includes(i) || i.status === 'erro' || (i.lote && lotes.has(i.lote.id))) presas.add(i.numero)
+  } catch (e) {
+    console.warn(`[kanban] sem a fila do Auto, nada vai para o arquivo morto agora: ${e instanceof Error ? e.message : String(e)}`)
+    return null
+  }
+  return presas
 }
 
 // ---------- quem é quem ----------
@@ -248,6 +285,20 @@ export function aplicarNoKanban(
   // Auto (1.9.11, C2): apagar uma tarefa que está rodando sozinha é recusado (a cola; o `aplicarOperacao` puro não muda)
   const recusa = mudanca ? null : recusaAoApagar(filaDoAuto(), espacoId, operacao)
   if (recusa) return { ok: false, erro: recusa }
+  const morto = lerMorto(espacoId)
+  const arquivadas = arquivadasDe(morto, lido.arquivo)
+  // leituras do arquivo morto: respondem sem gravar
+  const pedida = mudanca ? null : (operacao as Partial<Extract<OperacaoDoKanban, { tipo: 'arquivadas' | 'arquivada' }>> | null)
+  if (pedida?.tipo === 'arquivadas') {
+    const { lista, achadas } = buscarArquivadas([...arquivadas.values()], pedida.busca)
+    return { ok: true, arquivo: lido.arquivo, texto: `${achadas} no arquivo morto.`, arquivadas: lista, achadas }
+  }
+  if (pedida?.tipo === 'arquivada') {
+    const n = numeroDaTarefa(pedida.numero)
+    const t = n === null ? undefined : arquivadas.get(n)
+    return t ? { ok: true, arquivo: lido.arquivo, texto: `#${t.numero} no arquivo morto.`, numero: t.numero, arquivada: t } : { ok: false, erro: `a #${n ?? '?'} não está no arquivo morto` }
+  }
+  const presas = presasDo(espacoId, morto)
   // a marca da automação não vai para o arquivo (`criadaPor`/`atualizadaPor`): só decide o evento abaixo
   const { automacao: _marca, ...quem } = por
   const r = mudanca ? mudanca(lido.arquivo) : aplicarOperacao(lido.arquivo, operacao, {
@@ -256,13 +307,23 @@ export function aplicarNoKanban(
     agentes: agentesDo(espacoId),
     maestro: maestroDo(espacoId),
     coordenador: coordenadorDoEspaco(espacoId),
-    regras: PERMISSOES_DO_KANBAN
+    regras: PERMISSOES_DO_KANBAN,
+    presas,
+    morto: (n) => arquivadas.get(n)
   })
   if (!r.ok) return r
+  let gravado: ReturnType<typeof gravarComArquivo>
   try {
-    gravar(espacoId, r.arquivo, !!lido.ruim)
+    gravado = gravarComArquivo(mortoDe(espacoId), r.arquivo, presas, (q) => gravar(espacoId, q, !!lido.ruim), (aviso) => console.warn(`[kanban] ${aviso}`), { quadro: lido.arquivo, morto })
   } catch (e) {
     return { ok: false, erro: `não consegui gravar o kanban: ${e instanceof Error ? e.message : String(e)}` }
+  }
+  if (!mudanca && (operacao as { tipo?: unknown } | null)?.tipo === 'desarquivar' && r.numero !== undefined) {
+    try {
+      tirarDoArquivo(mortoDe(espacoId), r.numero)
+    } catch (e) {
+      console.warn(`[kanban] #${r.numero} voltou, mas o arquivo morto não foi atualizado (o quadro vence): ${e instanceof Error ? e.message : String(e)}`)
+    }
   }
   avisarTodas({ tipo: 'kanban', espacoId }, exceto)
   // Auto: a tarefa apagada que só estava na fila sai da fila junto
@@ -279,10 +340,14 @@ export function aplicarNoKanban(
   if (r.arquivo.tarefas.some((t) => t.comentarios.some((c) => !comentariosAntes.has(`${t.numero}:${c.em}`)))) novoComentarioNoKanban(espacoId)
   const usadas = avisoDeColunasQueSairam(espacoId, lido.arquivo, r.arquivo)
   if (usadas) r.texto = `${r.texto} ${usadas}`
-  if (!r.avisos?.length) return r
+  const { quadro, arquivadas: quantas } = gravado
+  if (quantas) r.texto = `${r.texto} ${quantas === 1 ? '1 concluída antiga foi' : `${quantas} concluídas antigas foram`} para o arquivo morto.`
+  // quem chamou recebe o quadro como ficou gravado; os eventos acima olham a mudança antes da separação
+  const resultado = { ...r, arquivo: quadro }
+  if (!r.avisos?.length) return resultado
   const avisados = r.avisos.map((a) => porNaCaixa(espacoId, a, quem)).filter((n): n is string => !!n)
   void caixa.rodada()
-  return { ...r, avisados }
+  return { ...resultado, avisados }
 }
 
 /** Os Fluxos (main/fluxos/index.ts) dizem o que fazer quando colunas saem do kanban; sem eles, nada. */
@@ -336,6 +401,7 @@ export async function lerKanban(espacoId: string): Promise<LeituraDoKanban> {
     maestro,
     coordenador: coordenadorDoEspaco(espacoId),
     naFila: tarefasNaFila(espacoId),
+    arquivadas: arquivadasDe(lerMorto(espacoId), lido.arquivo).size,
     ...(lido.soLeitura ? { soLeitura: lido.soLeitura } : {})
   }
 }
@@ -350,6 +416,10 @@ export function conferirTarefa(espacoId: string, valor: unknown): Tarefa {
   const lido = ler(espacoId)
   if (lido.soLeitura) throw new Error(lido.soLeitura)
   const t = tarefaParaDelegar(lido.arquivo, valor)
+  const n = numeroDaTarefa(valor)
+  if (typeof t === 'string' && n !== null && arquivadasDe(lerMorto(espacoId), lido.arquivo).has(n)) {
+    throw new Error(`a #${n} está no arquivo morto (concluída; o usuário a traz de volta na página Kanban); nada foi aberto nem pedido`)
+  }
   if (typeof t === 'string') throw new Error(t)
   return t
 }
@@ -490,8 +560,13 @@ export async function rodarKanban(
   if (acao === 'ver') {
     const { arquivo: kanban } = ler(espacoId)
     const agentes = await agentesComSituacao(espacoId)
-    if (resto[0]) return textoDaTarefa(kanban, resto[0], agentes)
-    return textoDoKanban(kanban, agentes, { coluna: opcaoTexto(opcoes.coluna), para: opcaoTexto(opcoes.para), etiqueta: opcaoTexto(opcoes.etiqueta) }, por.id)
+    const arquivadas = arquivadasDe(lerMorto(espacoId), kanban)
+    if (resto[0]) {
+      const n = numeroDaTarefa(resto[0])
+      return textoDaTarefa(kanban, resto[0], agentes, n === null ? undefined : arquivadas.get(n))
+    }
+    const texto = textoDoKanban(kanban, agentes, { coluna: opcaoTexto(opcoes.coluna), para: opcaoTexto(opcoes.para), etiqueta: opcaoTexto(opcoes.etiqueta) }, por.id)
+    return arquivadas.size ? `${texto}\n\nNo arquivo morto (concluídas antigas): ${arquivadas.size}. Uma delas: ork kanban ver <n>.` : texto
   }
   const op = operacaoDoComando(acao, resto, opcoes, texto)
   const r = aplicarNoKanban(espacoId, op, por)
