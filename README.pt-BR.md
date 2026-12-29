@@ -117,7 +117,7 @@ Para desenvolver:
 npm run dev        # app com recarga automática
 ```
 
-As ferramentas de teste do projeto não fazem parte deste repositório.
+As ferramentas de teste do projeto não fazem parte deste repositório; por isso os scripts `provas`, `autoteste`, `autoteste:curto` e `medir` não servem aqui (o `provas` passa com 0 testes).
 
 ## Manual de uso
 
@@ -175,7 +175,7 @@ docs/              o manual de uso, as referências do `ork` e do MCP e os guias
 
 ## Estado
 
-Em uso diário no Windows 11 x64. **Linux está em teste**: sem instalador oficial, só um pacote de teste gerado pela CI. O código não prende a outro sistema de propósito; o Linux só passou nas provas automáticas, e ninguém viu a tela nele.
+Em uso diário no Windows 11 x64. **Linux está em teste**: o AppImage é um pacote de teste, sem instalador oficial. Ninguém usou a tela do app no Linux ainda. O código não prende a outro sistema de propósito; o Linux só passou nas provas automáticas.
 
 ### Instalar no Linux (build de teste)
 

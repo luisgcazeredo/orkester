@@ -17,22 +17,28 @@ vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando
 4. [O Quadro](#o-quadro)
 5. [Cartões de agente](#cartões-de-agente)
 6. [Chat](#chat)
-7. [Os outros cartões](#os-outros-cartões)
-8. [Cordas, bandas e partituras](#cordas-bandas-e-partituras)
-9. [Visor de código e árvores de código](#visor-de-código-e-árvores-de-código)
-10. [Andares](#andares)
-11. [Espaços e janelas](#espaços-e-janelas)
-12. [Página Leitor de Markdown](#página-leitor-de-markdown)
-13. [Página Rotinas](#página-rotinas)
-14. [Página Agentes: funções, presets, modelo e esforço](#página-agentes)
-15. [Página Kanban](#página-kanban)
-16. [Página Fluxos](#página-fluxos)
-17. [Configurações: geral, aparência, conexões e atalhos](#configurações)
-18. [Páginas próprias ("+")](#páginas-próprias-)
-19. [O time e o comando `ork`](#o-time-e-o-comando-ork)
-20. [Ligar o seu Claude de fora (MCP)](#ligar-o-seu-claude-de-fora-mcp)
-21. [Onde ficam os dados](#onde-ficam-os-dados)
-22. [Dicas e problemas comuns](#dicas-e-problemas-comuns)
+7. [Codex em chat](#codex-em-chat-1916)
+8. [Sistemas operacionais](#sistemas-operacionais-1919)
+9. [Velocímetro, agentes trabalhando e ícones](#velocímetro-agentes-trabalhando-e-ícones-1917)
+10. [Uso da conta](#uso-da-conta-1916)
+   - [Trocar de conta do Claude (2.0)](#trocar-de-conta-do-claude-20)
+11. [Os outros cartões](#os-outros-cartões)
+12. [Cordas, bandas e partituras](#cordas-bandas-e-partituras)
+13. [Visor de código e árvores de código](#visor-de-código-e-árvores-de-código)
+14. [Andares](#andares)
+15. [Espaços e janelas](#espaços-e-janelas)
+16. [Página Leitor de Markdown](#página-leitor-de-markdown)
+17. [Página Rotinas](#página-rotinas)
+18. [Página Agentes: funções, presets, modelo e esforço](#página-agentes)
+19. [Página Kanban](#página-kanban)
+   - [Tarefas arquivadas (2.0)](#tarefas-arquivadas-20)
+20. [Página Fluxos](#página-fluxos)
+21. [Configurações: geral, aparência, conexões e atalhos](#configurações)
+22. [Páginas próprias ("+")](#páginas-próprias-)
+23. [O time e o comando `ork`](#o-time-e-o-comando-ork)
+24. [Ligar o seu Claude de fora (MCP)](#ligar-o-seu-claude-de-fora-mcp)
+25. [Onde ficam os dados](#onde-ficam-os-dados)
+26. [Dicas e problemas comuns](#dicas-e-problemas-comuns)
 
 ## O que é
 
@@ -243,6 +249,8 @@ Os menus de agente, banda, código, andar e espaço estão nas seções de cada 
 
 [//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
 
+### Os outros cartões
+
 | Cartão | Como cria | O que faz |
 |---|---|---|
 | **Post-it** | **N** e clique no vazio; menu do fundo; colar texto longo | Markdown simples: títulos `#`, listas `- `, tarefas `- [ ]` com caixa clicável. Clique duplo edita; Esc ou clique fora sai. Cada post-it é um arquivo `.md` em `~/.orkester/espacos/<id>/notas/`, legível fora do app |
@@ -402,14 +410,13 @@ O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia d
 - **Linux**: não há ícone de bandeja, então o app não fica segurando sozinho. Ao fechar a última janela, se há fluxo ligado ou tarefa no Auto, Orkester avisa **"Há fluxos ligados / tarefas no Auto; ao fechar, eles param"** com **Fechar e parar** e **Voltar**.
 - **Aprovação de comandos perigosos no Codex (Linux)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` e `poweroff` pedem a sua aprovação. Isso vale para o Codex; o Claude não tem essa regra nesta versão.
 - **Ícone antigo depois de instalar no Windows**: é cache de ícones do Explorer. Desafixe e fixe o app de novo na barra, ou reinicie o Explorer (Gerenciador de Tarefas › **Windows Explorer** › **Reiniciar**).
-- **Testes**: rodam nos três sistemas no repositório privado (disparo manual).
 
 ## Sistemas operacionais (1.9.19)
 
-O Windows não muda nesta versão. O Linux está **em teste**: há um pacote AppImage gerado pela CI, sem instalador oficial, e ainda não está pronto para uso.
+O Windows não muda nesta versão. O Linux está **em teste**: o AppImage é um pacote de teste, sem instalador oficial. Ninguém usou a tela do app no Linux ainda.
 
 - **Codex**: o Orkester procura o `codex` no PATH e também em pastas comuns do sistema (no Linux, `~/.local/bin`, `~/.npm-global/bin` e `~/.bun/bin`).
-- **Testes**: os testes de processo real rodam no repositório privado de provas, em Windows e Linux, por disparo manual.
+- **Testes**: os testes de processo real rodam em Windows e Linux.
 
 - **Navegador** (fora do Windows): o Orkester não usa mais PowerShell para fechar o navegador de perfil. Fechar o navegador só atinge o perfil do próprio app; o navegador do dia a dia não é fechado.
 - **Pacote em teste**: AppImage para Linux x64, gerado pela CI, **sem instalador oficial**.
@@ -441,16 +448,11 @@ Codex gravar no TEMP do usuário. As flags de permissão do comando do Codex nã
 
 **Modelos.** O menu da pílula e a Nova conversa leem a lista de modelos do próprio Codex, uma vez por janela (um canal interno do app, não um comando do `ork` nem do MCP). Se a leitura falhar, vale a lista de reserva. Um modelo novo que aparece no Codex só entra na lista ao reabrir a janela.
 
-**Não verificado na tela:** o Codex real dentro do app (a prova usa um Codex de mentira; o Codex real foi testado à parte,
-por script). O visual dos botões e do bloqueio.
-
 ### Histórico e código ao vivo (1.9.17)
 
 - **Pede aprovação no Codex**: a chave vale também para o Codex, e a caixa da Nova conversa fica ativa. Enquanto o `ork` espera a sua resposta, ele pode ficar preso até 100 s.
 - **Histórico do terminal**: ao abrir uma conversa do Codex que já tinha conversa no terminal, aparece `── do terminal · carregando… ──` e depois o histórico. Ele é lido sem retomar a conversa e sem gravar nada. Conversa longa: só o fim é carregado, com o aviso **Conversa longa: só o fim do histórico do Codex foi carregado.** Se não der para ler, o aviso diz o motivo e fica à mostra só o que já estava no chat.
 - **Código ao vivo**: quando um comando do Codex grava arquivos, ao fim do comando o chat mostra o diff de cada arquivo que mudou (até 5 arquivos por comando; a pasta é lida até 2.000 arquivos). Troca só de BOM ou de fim de linha (CRLF/LF) não conta. Diff grande: só o começo, com o aviso **arquivo grande: só o começo do diff está à mostra**.
-
-**Não verificado na tela:** o bloco `carregando…` (com o Codex de teste a resposta sai em milissegundos) e os avisos de cortado e de erro.
 
 ### Modo de permissão
 
@@ -734,8 +736,6 @@ No canto inferior direito do quadro, dois botões:
 - **Entrega com foto**: a entrega de um agente com foto de função mostra a foto no cartão; sem foto, fica a cartinha de sempre.
 - **Recados agrupados**: três ou mais recados seguidos do mesmo par de agentes viram uma linha **A → B · N recados ▸**, que abre ao clicar.
 
-**Não verificado na tela:** o botão com número real e o velocímetro com dados de conta reais, os menus e a barra de ferramentas.
-
 ## Uso da conta (1.9.16)
 
 Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação: não bloqueia nada.
@@ -753,7 +753,32 @@ Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação
   **Sessões mais antigas não são lidas.** A leitura acontece ao abrir o app e ao abrir o painel, no máximo uma vez por minuto. Não há processo em
   segundo plano.
 
-**Não verificado na tela:** a aparência do selo e do painel na janela real, e o tempo de leitura em disco com muitas sessões.
+Com muitas sessões, ler o histórico do disco pode levar um instante.
+
+### Trocar de conta do Claude (2.0)
+
+Troca a conta do Claude sem perder as conversas. Vale para o **computador inteiro**: o Claude do VSCode e dos outros terminais muda junto. Não tem `ork` nem ferramenta do MCP para isso: só pela janela do app.
+
+1. No velocímetro (canto inferior direito), abra **Uso da conta** e clique em **Trocar de conta** no bloco do Claude. O painel mostra o e-mail em uso (só neste computador) e a organização, se houver.
+2. Confirme em **Trocar de conta do Claude**. As conversas abertas seguem na conta nova, que passa a receber o histórico delas; quem está respondendo termina antes; o que roda em segundo plano para.
+3. Antes do login, o cartão de andamento espera os agentes do Claude ficarem livres. Quem ainda responde, está numa pergunta, tem texto digitado e não enviado, ou está abrindo aparece na lista, com **Ver** (leva ao cartão). Depois do login, quem ainda não reabriu aparece com **Deixar este para depois**: ele não reabre agora: segue como estava e volta a receber recados. Para ter certeza de que usa a conta nova, reabra o cartão.
+4. Entre na outra conta no terminal do `claude auth login` que aparece no cartão. Quem entra é o Claude Code, pelo navegador; o Orkester não vê nem guarda senha ou token. Se o navegador entrar sozinho na conta antiga, saia dela ou use uma janela anônima. **Shift+Tab** sai do terminal.
+5. Conferida a conta nova, o Orkester reabre cada agente do Claude na mesma conversa e zera o uso do Claude.
+
+**Durante a troca**
+- Um recado para um agente em troca fica guardado e chega uma vez, quando ele estiver livre.
+- Tarefa do Auto com o Claude espera a troca acabar. Tarefa do Auto com o Codex segue normal.
+- Rotina ou fluxo que usaria o Claude espera o cartão ficar livre e roda depois.
+
+**Mesma conta**: se entrou de novo na mesma conta, nada é reaberto e o uso fica como está. Mesmo e-mail em **outra organização** conta como troca: o aviso diz a organização.
+
+**Se o app fechar no meio**: a conta nova fica gravada antes de os cartões reabrirem, então vale na próxima abertura. Quem tinha recado guardado é avisado quando o app abrir de novo.
+
+**Cancelar** vale enquanto a troca espera ou aguarda o login. Depois que a conta já trocou, o botão não volta atrás.
+
+O Orkester nunca roda `claude auth logout` (sair apagaria também os logins de MCP) e não copia credencial. **Trocar a conta por fora** (num terminal, com `claude auth login`) também funciona: o Orkester percebe na próxima conferência e zera o uso, mas não reabre os cartões.
+
+**Codex**: ainda não dá; o botão diz isso.
 
 ## Cordas, bandas e partituras
 
@@ -799,31 +824,6 @@ função). Cartões de código, de pasta e portais não entram.
 - **Renomear e apagar**: página Agentes, aba Partituras. Apagar não mexe nos cartões que já subiram.
 - Valem para todos os espaços. Até 50 partituras, 40 cartões cada. Um agente sobe um time com
   `ork partitura usar "Nome"`.
-
-### Trocar de conta do Claude (2.0)
-
-Troca a conta do Claude sem perder as conversas. Vale para o **computador inteiro**: o Claude do VSCode e dos outros terminais muda junto. Não tem `ork` nem ferramenta do MCP para isso: só pela janela do app.
-
-1. No velocímetro (canto inferior direito), abra **Uso da conta** e clique em **Trocar de conta** no bloco do Claude. O painel mostra o e-mail em uso (só neste computador) e a organização, se houver.
-2. Confirme em **Trocar de conta do Claude**. As conversas abertas seguem na conta nova, que passa a receber o histórico delas; quem está respondendo termina antes; o que roda em segundo plano para.
-3. Antes do login, o cartão de andamento espera os agentes do Claude ficarem livres. Quem ainda responde, está numa pergunta, tem texto digitado e não enviado, ou está abrindo aparece na lista, com **Ver** (leva ao cartão). Depois do login, quem ainda não reabriu aparece com **Deixar este para depois**: ele não reabre agora: segue como estava e volta a receber recados. Para ter certeza de que usa a conta nova, reabra o cartão.
-4. Entre na outra conta no terminal do `claude auth login` que aparece no cartão. Quem entra é o Claude Code, pelo navegador; o Orkester não vê nem guarda senha ou token. Se o navegador entrar sozinho na conta antiga, saia dela ou use uma janela anônima. **Shift+Tab** sai do terminal.
-5. Conferida a conta nova, o Orkester reabre cada agente do Claude na mesma conversa e zera o uso do Claude.
-
-**Durante a troca**
-- Um recado para um agente em troca fica guardado e chega uma vez, quando ele estiver livre.
-- Tarefa do Auto com o Claude espera a troca acabar. Tarefa do Auto com o Codex segue normal.
-- Rotina ou fluxo que usaria o Claude espera o cartão ficar livre e roda depois.
-
-**Mesma conta**: se entrou de novo na mesma conta, nada é reaberto e o uso fica como está. Mesmo e-mail em **outra organização** conta como troca: o aviso diz a organização.
-
-**Se o app fechar no meio**: a conta nova fica gravada antes de os cartões reabrirem, então vale na próxima abertura. Quem tinha recado guardado é avisado quando o app abrir de novo.
-
-**Cancelar** vale enquanto a troca espera ou aguarda o login. Depois que a conta já trocou, o botão não volta atrás.
-
-O Orkester nunca roda `claude auth logout` (sair apagaria também os logins de MCP) e não copia credencial. **Trocar a conta por fora** (num terminal, com `claude auth login`) também funciona: o Orkester percebe na próxima conferência e zera o uso, mas não reabre os cartões.
-
-**Codex**: ainda não dá; o botão diz isso.
 
 ## Visor de código e árvores de código
 
@@ -1028,7 +1028,7 @@ função com `ork abrir claude --funcao "Nome"`. Uma função pode ser escolhida
 **Tirar** volta à sigla. Recusas: arquivo acima de 5 MB, lado maior que 4096 px, formato errado ou arquivo que não abre.
 Sem foto (ou se o arquivo sumiu), o círculo mostra a sigla e a cor da função. A foto aparece no painel do time e nos
 recados e entregas do chat. Na lista larga (1100 px ou mais, ou sem time) ainda não aparece. Funções apagadas e fotos que
-sobram são limpas ao abrir o app. **Não verificado na tela:** o seletor do Windows e o visual da foto.
+sobram são limpas ao abrir o app.
 
 **Presets**: Nome, Motor (Claude Code, Codex, Só o terminal), Comando digitado no terminal, Modelo, Esforço.
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. De 1 a 50 presets; comando de uma linha.
@@ -1086,7 +1086,7 @@ Limites: 500 tarefas, título 120 caracteres, descrição 8 KB, 12 colunas, lixe
 
 ### Ler o cartão (1.9.12)
 
-[//]: # "paginas/kanban/{resumo,TarefaNoKanban,PainelDaTarefa,PaginaKanban,Coluna}.tsx, shared/linksDoTexto.ts, shared/markdown.ts (links: kanban), main/kanban.ts e main/caminhoDoKanban.ts (abrir caminho). Plano: PLANEJAMENTO-1-9-12.md (§0, §2 e §5)"
+[//]: # "paginas/kanban/{resumo,TarefaNoKanban,PainelDaTarefa,PaginaKanban,Coluna}.tsx, shared/linksDoTexto.ts, shared/markdown.ts (links: kanban), main/kanban.ts e main/caminhoDoKanban.ts (abrir caminho)."
 
 **Agora**: o cartão mostra, numa linha, a 1ª frase do **último comentário** (`Agora: …`), para saber em que pé está sem abrir a tarefa. No painel, a caixa **Agora** traz o comentário inteiro, com **ver mais**. Sem comentário, não aparece. Não aparece na coluna final nem no modo compacto.
 
@@ -1151,8 +1151,6 @@ virar uma lista sem fim. Serve para qualquer espaço: as pastas vêm das **etiqu
 - Instalação nova começa como **Meu espaço**, sem coordenador, com quatro colunas e um quadro vazio que mostra o que fazer.
 
 ### A coluna Auto (1.9.11)
-
-[//]: # "shared/kanbanAuto.ts, main/kanbanAuto.ts, main/kanbanAutoVerbos.ts, main/confiancaClaude.ts, main/bandeja.ts, paginas/kanban/{ColunaAuto,DialogoRodarSozinha}.tsx. Plano: PLANEJAMENTO-1-9-11.md (§0, §2, §5, §6 e §7)"
 
 A coluna **Auto** roda tarefas sozinha. Você solta uma tarefa nela, e o app abre um agente (Claude ou Codex) e trabalha
 na tarefa enquanto você faz outra coisa. É o mesmo Kanban de sempre: sem coordenador e sem função obrigatória.

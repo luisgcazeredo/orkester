@@ -6,6 +6,7 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, r
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import * as pty from 'node-pty'
+import { acompanharSaida } from './saidaDosPty'
 import { Terminal as Espelho } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { CANAIS, CANAIS_CHAT, type EspecTerminal, type RetratoTerminal, type SaidaDoTerminal, PASTA_SUMIDA } from '../shared/api'
@@ -242,7 +243,11 @@ function avisarVistas(s: Sessao, canal: string, valor: unknown): void {
   for (const vista of s.vistas) if (!vista.isDestroyed()) vista.send(canal, s.id, valor)
 }
 
+/** Ligado por `encerrarTodos`: na espera dos avisos de saída (2.0 R4) nada novo pode nascer. */
+let saindo = false
+
 function iniciarProcesso(s: Sessao): void {
+  if (saindo) return
   // 2.0: com a conta trocando, processo novo do Claude espera o login terminar (a dormente continua dormente)
   s.esperandoConta = false
   if (contaSeguraAbertura(s.espec.agente)) {
@@ -294,14 +299,14 @@ function iniciarProcesso(s: Sessao): void {
   s.cracha = randomBytes(24).toString('hex')
   s.geracao = ++geracoes
   fechamentos.nasceu(s.id)
-  const processo = pty.spawn(arquivo, argumentos, {
+  const processo = acompanharSaida(pty.spawn(arquivo, argumentos, {
     name: 'xterm-256color',
     cols: s.espelho.cols,
     rows: s.espelho.rows,
     cwd: pastaValida(s.espec.pasta),
     env: ambiente(s),
     ...sistema.ptyOpcoes()
-  })
+  }))
   s.processo = processo
   s.saiu = null
   s.usuario = entradaVazia()
@@ -941,7 +946,7 @@ function registrarTrocaDeConta(): void {
     for (const j of BrowserWindow.getAllWindows()) if (!j.isDestroyed()) j.webContents.send(canal, valor)
   }
   const troca = ligarTrocaDeConta({
-    ...cliDoClaude({ programa: programaDaConta, env, casa: homedir(), pty, ptyOpcoes: () => sistema.ptyOpcoes(), matarArvore: (pid) => matarArvores([pid]) }),
+    ...cliDoClaude({ programa: programaDaConta, env, casa: homedir(), pty: { spawn: (...a: Parameters<typeof pty.spawn>) => acompanharSaida(pty.spawn(...a)) }, ptyOpcoes: () => sistema.ptyOpcoes(), matarArvore: (pid) => matarArvores([pid]) }),
     ...guardaDaConta(pastaDaConta),
     chaveNoAmbiente: () => chaveQueVenceOLogin(ambienteDaMaquina()),
     agentes: agentesDaConta,
@@ -1255,6 +1260,7 @@ function porNaFila(s: Sessao): void {
 
 /** Abriu vaga (alguém fechou): o primeiro da fila começa. */
 function darVagaAosQueEsperam(): void {
+  if (saindo) return
   for (const s of sessoes.values()) {
     if (vagasOcupadas(sessoes.values()) >= MAX_TERMINAIS) return
     if (!s.esperandoVaga) continue
@@ -1793,6 +1799,7 @@ export function encerrarDoEspaco(espacoId: string): void {
 }
 
 export function encerrarTodos(): void {
+  saindo = true
   encerrarTrocaDeConta() // 2.0: o `claude auth login` aberto não sobrevive ao app
   encerrarLeitoresDoCodex() // 1.9.17: o app-server aberto só para ler uma conversa não sobrevive ao app
   // os pids antes de encerrar: depois do `encerrar` a sessão já não tem processo para perguntar
@@ -1816,7 +1823,8 @@ export function encerrarTodos(): void {
  * kill do node-pty basta, por enquanto).
  */
 function matarArvores(pids: number[]): void {
-  sistema.encerrarArvores(pids, 4000)
+  // node-pty 1.2: o `pid` do pty é 0 até o ConPTY conectar, e matar a árvore do 0 alcança o que não é nosso
+  sistema.encerrarArvores(pids.filter((pid) => pid > 0), 4000)
 }
 
 /**

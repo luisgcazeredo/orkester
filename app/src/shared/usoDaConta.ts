@@ -1,5 +1,5 @@
 // Uso da conta (1.9.16, frente B): quanto da cota de 5 h e da semana cada conta já gastou. Puro: sem disco, sem Electron.
-// Fontes MEDIDAS (.contexto/1916-plano-tecnico.md §2, U1 e C6): Claude = `rate_limit_event` do stream das conversas em chat
+// Fontes MEDIDAS (U1 e C6): Claude = `rate_limit_event` do stream das conversas em chat
 // (só `seven_day` hoje; a conta antiga não tem janela de 5 h); Codex = `account/rateLimits/updated` dos cartões em chat e o
 // último `token_count` das sessões em `~/.codex/sessions` (`primary` 300 min = 5 h, `secondary` 10080 min = semana; inteiro 0–100).
 // Este arquivo é o CONTRATO das frentes A (chama `anotarUso`), B (preenche) e da barra de páginas.

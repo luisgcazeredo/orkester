@@ -124,13 +124,23 @@ if (respostaMcp.result.serverInfo.version !== version) {
 console.log(`conferir-pacote: o servidor MCP do pacote carrega e responde ao aperto de mão (versão ${version}).`)
 
 // ---------- o terminal nativo (node-pty) ----------
-// Sem o .node do sistema dentro do pacote o app sobe e todo terminal falha. No Windows e no Mac ele vem em
-// prebuilds/<so>-<arq>; no Linux é compilado na instalação (build/Release). O Mac universal leva as duas arquiteturas.
+// Sem o .node do sistema dentro do pacote o app sobe e todo terminal falha. Vem em prebuilds/<so>-<arq> (no Windows é o
+// conpty.node; o pty.node é dos outros), ou em build/Release quando compilado. O Mac universal leva as duas arquiteturas.
 const pty = join(pacote, 'node_modules', 'node-pty')
 const tem = (...partes) => existsSync(join(pty, ...partes))
+// A versão tem de ser a do package.json: a 1.1.0 também traz conpty.node, e um pacote sem `npm ci` passava com ela.
+// No Windows vão os dois binários: sem o conpty_console_list.node o `kill` cai no plano B, que mata pelo PID antigo.
+const esperada = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).dependencies['node-pty']
+const noPacote = tem('package.json') ? JSON.parse(readFileSync(join(pty, 'package.json'), 'utf8')).version : 'nenhuma'
+if (noPacote !== esperada) {
+  console.error(`conferir-pacote: o node-pty do pacote é ${noPacote}, e o package.json pede ${esperada} (${pty}).`)
+  console.error('Conserto: npm ci em app/ e empacotar de novo.')
+  process.exit(1)
+}
+const doWindows = (...pasta) => tem(...pasta, 'conpty.node') && tem(...pasta, 'conpty_console_list.node')
 const achouPty =
   process.platform === 'win32'
-    ? tem('prebuilds', 'win32-x64', 'pty.node') || tem('build', 'Release', 'pty.node')
+    ? doWindows('prebuilds', 'win32-x64') || doWindows('build', 'Release')
     : process.platform === 'darwin'
       ? tem('prebuilds', 'darwin-x64', 'pty.node') && tem('prebuilds', 'darwin-arm64', 'pty.node')
       : tem('build', 'Release', 'pty.node') || tem('prebuilds', `linux-${process.arch}`, 'pty.node')

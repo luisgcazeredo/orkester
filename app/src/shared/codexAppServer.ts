@@ -1,5 +1,5 @@
 // Codex em chat (1.9.16, frente A): tipos do `codex app-server` (stdio, JSON-RPC uma linha por mensagem) e a tabela de modos.
-// Formato MEDIDO no E0 com codex-cli 0.177.4 (.contexto/1916-plano-tecnico.md §1 C1–C10 e .contexto/1916-E0.md).
+// Formato MEDIDO no E0 com codex-cli 0.177.4 (E0, C1–C10).
 // Aqui só TIPOS e a TABELA DE MODOS (o contrato da A0). O leitor (`LeitorDoCodex`: aviso do app-server → `EventoDoChat`) é da frente A.
 // Tudo tolerante: mensagem que não se entende vira nada, nunca erro (o protocolo é experimental: 0.172 → 0.177 em 6 dias).
 import type { EventoDoChat, ModoDePermissao, ResultadoDaRodada } from './chat'

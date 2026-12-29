@@ -1,5 +1,5 @@
 // Chat (1.9.13): o modo sem tela do Claude (`claude -p` com eventos JSON). Puro: sem disco, sem Electron.
-// Formato MEDIDO no E0 (claude 2.1.337, 07/12/2026; .contexto/1913-E0.md). Tudo aqui é tolerante: linha que não
+// Formato MEDIDO no E0 (claude 2.1.337, 07/12/2026). Tudo aqui é tolerante: linha que não
 // se entende vira nada, nunca erro. Este arquivo é o CONTRATO das frentes B, C, D e E (tipos primeiro, corpos no fim).
 import type { EspecTerminal } from './api'
 import type { SituacaoDoAgente } from './automacoes'

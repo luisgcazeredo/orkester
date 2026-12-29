@@ -17,22 +17,28 @@ and the guide to building your own pages in [`paginas.md`](paginas.md).
 4. [The canvas](#the-canvas)
 5. [Agent cards](#agent-cards)
 6. [Chat](#chat)
-7. [The other cards](#the-other-cards)
-8. [Links, bands and scores](#links-bands-and-scores)
-9. [Code viewer and code trees](#code-viewer-and-code-trees)
-10. [Floors](#floors)
-11. [Spaces and windows](#spaces-and-windows)
-12. [The Leitor de Markdown page](#the-leitor-de-markdown-page)
-13. [The Rotinas page](#the-rotinas-page)
-14. [The Agentes page: roles, presets, model and effort](#the-agentes-page)
-15. [The Kanban page](#the-kanban-page)
-16. [The Fluxos page](#the-fluxos-page)
-17. [Configurações: general, appearance, connections and shortcuts](#configurações)
-18. [Own pages ("+")](#own-pages-)
-19. [The team and the `ork` command](#the-team-and-the-ork-command)
-20. [Connecting your own Claude from outside (MCP)](#connecting-your-own-claude-from-outside-mcp)
-21. [Where the data lives](#where-the-data-lives)
-22. [Tips and common problems](#tips-and-common-problems)
+7. [Codex in chat](#codex-in-chat-1916)
+8. [Operating systems](#operating-systems-1919)
+9. [Speedometer, agents working and icons](#speedometer-agents-working-and-icons-1917)
+10. [Account usage](#account-usage-1916)
+   - [Switching the Claude account (2.0)](#switching-the-claude-account-20)
+11. [The other cards](#the-other-cards)
+12. [Links, bands and scores](#links-bands-and-scores)
+13. [Code viewer and code trees](#code-viewer-and-code-trees)
+14. [Floors](#floors)
+15. [Spaces and windows](#spaces-and-windows)
+16. [The Leitor de Markdown page](#the-leitor-de-markdown-page)
+17. [The Rotinas page](#the-rotinas-page)
+18. [The Agentes page: roles, presets, model and effort](#the-agentes-page)
+19. [The Kanban page](#the-kanban-page)
+   - [Archived tasks (2.0)](#archived-tasks-20)
+20. [The Fluxos page](#the-fluxos-page)
+21. [Configurações: general, appearance, connections and shortcuts](#configurações)
+22. [Own pages ("+")](#own-pages-)
+23. [The team and the `ork` command](#the-team-and-the-ork-command)
+24. [Connecting your own Claude from outside (MCP)](#connecting-your-own-claude-from-outside-mcp)
+25. [Where the data lives](#where-the-data-lives)
+26. [Tips and common problems](#tips-and-common-problems)
 
 ## What it is
 
@@ -251,6 +257,8 @@ The menus for agent, band, code, floor and space are in the section for each one
 
 [//]: # "nos/PostIt.tsx, nos/Texto.tsx, nos/Arquivo.tsx, nos/Imagem.tsx, nos/ArvorePasta.tsx, nos/Portal.tsx, nos/PortalChrome.tsx, ui/menus.ts:559-591, main/dados.ts:97-270"
 
+### The other cards
+
 | Card | How to create | What it does |
 |---|---|---|
 | **Post-it** | **N** and click on empty space; background menu; paste long text | Simple Markdown: `#` headings, `- ` lists, `- [ ]` tasks with a clickable box. Double click edits; Esc or a click outside leaves. Each sticky note is a `.md` file in `~/.orkester/espacos/<id>/notas/`, readable outside the app |
@@ -389,9 +397,9 @@ column also opens in terminal, for now.
 ### What it needs
 
 - Claude Code installed as a **program** (`claude.exe`). If `claude` on your PC is a `.cmd` or `.bat` file (an npm
-  install), the chat does not open: the card says so and offers **Open in terminal**.
+  install), the chat does not open: the card says so and offers **Abrir em terminal** (Open in terminal).
 - A Claude version that speaks chat mode. If the installed one does not, the card says `This Claude (2.1.x) does not
-  speak chat mode.` and offers **Open in terminal**.
+  speak chat mode.` and offers **Abrir em terminal** (Open in terminal).
 - The card's folder **trusted by Claude** (see [Folder Claude does not trust yet](#folder-claude-does-not-trust-yet)).
 
 ### Switching Chat│Terminal
@@ -400,13 +408,13 @@ In the card header, on the right, is the **Chat│Terminal** switch (the active 
 
 - **Agent idle:** the switch happens at once. The card reopens the other way with the same conversation.
 - **Agent working:** the click opens a menu:
-  - **● Switch when done** (the default): the switch shows `→ Terminal when done ×`, and the switch happens when the agent
+  - **● Trocar quando terminar** (Switch when done; the default): the switch shows `→ Terminal ao terminar ×` (→ Terminal when done ×), and the switch happens when the agent
     is idle. The **×** disarms it.
-  - **Interrupt and switch now**: stops the turn and switches straight away.
+  - **Interromper e trocar agora** (Interrupt and switch now): stops the turn and switches straight away.
   - If a permission request is open, the menu warns that it **will be denied**.
 - A switch loses: the open permission (it becomes denied), commands Claude left running in the background (they die with
   the process) and whatever was typed in the terminal's input field. What was already written to a file stays.
-- The interrupted turn **stays in the conversation**, marked `Stopped here (you interrupted)`.
+- The interrupted turn **stays in the conversation**, marked `Parou aqui (você interrompeu)` (Stopped here (you interrupted)).
 
 `ork` and MCP switch the engine under the same rules: see `ork motor` in the [`ork` guide](ork.md) and `trocar_motor`
 in the [MCP guide](mcp.md).
@@ -417,14 +425,13 @@ in the [MCP guide](mcp.md).
 - **Linux**: there is no tray icon, so the app does not keep itself running in the background. When you close the last window and a flow is on or an Auto task is running, Orkester warns **"Há fluxos ligados / tarefas no Auto; ao fechar, eles param"** (Flows are on / Auto tasks are running; when you close, they stop) with **Fechar e parar** (Close and stop) and **Voltar** (Back).
 - **Approval of dangerous commands in Codex (Linux)**: `rm -rf`, `sudo`, `doas`, `su`, `chmod -R`, `chown -R`, `dd`, `mkfs`, `shutdown`, `reboot`, `halt` and `poweroff` ask for your approval. This applies to Codex; Claude has no such rule in this version.
 - **Old icon after installing on Windows**: it is the Explorer's icon cache. Unpin and pin the app again on the taskbar, or restart the Explorer (Task Manager › **Windows Explorer** › **Restart**).
-- **Tests**: they run on the three systems in the private repository (manual dispatch).
 
 ## Operating systems (1.9.19)
 
-Windows does not change in this version. Linux is **under test**: there is an AppImage package built by CI, with no official installer, and it is not ready for use yet.
+Windows does not change in this version. Linux is **under test**: the AppImage is a test package, with no official installer. Nobody has used the app's screen on Linux yet.
 
 - **Codex**: Orkester looks for `codex` on the PATH and also in the usual folders of each system (on Linux, `~/.local/bin`, `~/.npm-global/bin` and `~/.bun/bin`).
-- **Tests**: the real-process tests run in the private test repository, on Windows and Linux, by manual dispatch.
+- **Tests**: the real-process tests run on Windows and Linux.
 
 - **Browser** (outside Windows): Orkester no longer uses PowerShell to close the profile browser. Closing it only reaches the app's own profile; your everyday browser is not closed.
 - **Package in test**: an AppImage for Linux x64, built by CI, with **no official installer**.
@@ -456,16 +463,11 @@ write to the user's TEMP folder. The permission flags of a Codex command do not 
 
 **Models.** The pill's menu and New conversation read the model list of Codex itself, once per window (an internal app channel, not an `ork` or MCP command). If the read fails, the fallback list applies. A new model that appears in Codex only shows in the list when the window is reopened.
 
-**Not verified on screen:** the real Codex inside the app (the test uses a fake Codex; the real one was tested separately, by
-script). The look of the buttons and of the block.
-
 ### History and live code (1.9.17)
 
 - **Ask for approval with Codex**: the key works for Codex too, and the Nova conversa box is active. While `ork` waits for your answer, it can stay blocked for up to 100 s.
 - **Terminal history**: when you open a Codex conversation that already had a conversation in the terminal, the block `── do terminal · carregando… ──` (from the terminal · loading…) appears, then the history. It is read without resuming the conversation and without writing anything. A long conversation: only the end is loaded, with the notice **Conversa longa: só o fim do histórico do Codex foi carregado.** (Long conversation: only the end of the Codex history was loaded.) If it cannot be read, the notice gives the reason and only what was already in the chat stays visible.
 - **Live code**: when a Codex command writes files, at the end of the command the chat shows the diff of each file that changed (up to 5 files per command; the folder is read up to 2,000 files). A change only of BOM or of line ending (CRLF/LF) does not count. A big diff: only the start, with the notice **arquivo grande: só o começo do diff está à mostra** (big file: only the start of the diff is shown).
-
-**Not verified on screen:** the `carregando…` block (with the test Codex the answer comes in milliseconds) and the cut-off and error notices.
 
 ### Permission mode
 
@@ -534,7 +536,7 @@ folder is not trusted yet, the card body shows `Claude does not trust this folde
 
 - **Trust the repository (<root>)**, when the folder is inside a git repository: the repository root becomes trusted, with
   everything inside it. Otherwise, **Trust this folder (<folder>)**.
-- **Open in terminal**.
+- **Abrir em terminal** (Open in terminal).
 
 Trusting writes the trust to Claude's configuration file (`~/.claude.json`), and only your click does that. After you
 trust it, the card reopens in chat.
@@ -596,7 +598,7 @@ A conversation created as **Only in chat** has no card and takes no room on the 
   `Stopped here (the app closed)`.
 - **Close the agent** (the **⋯** menu): stops Claude and moves the conversation to **Closed**. **Reopen** continues from
   where it stopped. A Maestro asks first: "Close the 3 of the team too?", with **Close all** and **Only the Maestro**.
-- **Open in terminal** (the **⋯** menu) is offered while the conversation is open, and shows it in a terminal.
+- **Abrir em terminal** (Open in terminal, in the **⋯** menu) is offered while the conversation is open, and shows it in a terminal.
 - **Rename** (the pencil, or **⋯** › Rename).
 - **Delete conversation…** asks for confirmation. If it has a team, the dialog lists who goes too ("They go too: …").
   A conversation that was on the Canvas comes back with Ctrl+Z; one that was only in chat does not. The history stays with Claude.
@@ -742,7 +744,7 @@ that deliberately goes after the user's key (`ORK_CHAVE`).
 
 When you reopen Orkester, the conversation is as you left it. Turns done in the **terminal** appear in a block
 `── from the terminal · 12 messages ──`, with only the messages and the tool names. If the terminal history cannot be read,
-`12 messages in the terminal — open in terminal to see them` appears, with an **Open in terminal** button.
+`12 messages in the terminal — open in terminal to see them` appears, with an **Abrir em terminal** (Open in terminal) button.
 
 Deleting the card, or the conversation, also deletes the copy Orkester keeps. The conversation itself stays with Claude, as before.
 
@@ -757,8 +759,6 @@ In the bottom right corner of the canvas, two buttons:
 - **Paths and links**: a file path becomes a clickable link with emphasis. **Copiar** (Copy) warns when it cannot copy.
 - **Delivery with photo**: a delivery from an agent with a function photo shows the photo on the card; without one, the usual small card.
 - **Grouped messages**: three or more messages in a row between the same pair of agents become one line **A → B · N recados ▸** (N messages), which opens on click.
-
-**Not verified on screen:** the button with a real number and the speedometer with real account data, the menus and the toolbar.
 
 ## Account usage (1.9.16)
 
@@ -776,7 +776,32 @@ Shows how much of the Claude and Codex account has been used. It is information 
   (only the last 512 KB of up to 6 newest files from the last 7 days, at most 300 files, never the conversation text). **Older sessions are not read.** It is read when
   the app opens and when the panel opens, at most once a minute. There is no background process.
 
-**Not verified on screen:** how the badge and the panel look in the real window, and the reading time on disk with many sessions.
+With many sessions, reading the history from disk can take a moment.
+
+### Switching the Claude account (2.0)
+
+Switch the Claude account without losing the conversations. It applies to the **whole computer**: Claude in VSCode and in the other terminals changes too. There is no `ork` command and no MCP tool for it: only the app window.
+
+1. On the speedometer (bottom right), open **Uso da conta** (Account usage) and click **Trocar de conta** in the Claude block. The panel shows the e-mail in use (on this computer only) and the organization, if there is one.
+2. Confirm in **Trocar de conta do Claude**. The open conversations continue in the new account, which receives their history; whoever is answering finishes first; what runs in the background stops.
+3. Before the login, the progress card waits for the Claude agents to be free. Each one still answering, asking a question, holding unsent text, or still opening is listed, with **Ver** (see), which opens the card. After the login, whoever has not reopened yet is listed with **Deixar este para depois** (leave this one for later): it does not reopen now: it stays as it was and receives messages again. To be sure it uses the new account, reopen the card.
+4. Sign in to the other account in the `claude auth login` terminal that appears on the card. Claude Code itself signs in, in the browser; Orkester does not see or keep the password or token. If the browser signs in to the old account by itself, sign out there or use a private window. **Shift+Tab** leaves the terminal.
+5. Once the new account is checked, Orkester reopens each Claude agent in the same conversation and resets the Claude usage.
+
+**During the switch**
+- A message for an agent that is switching is kept and arrives once, when that agent is free.
+- An Auto task with Claude waits until the switch ends. An Auto task with Codex keeps running.
+- A routine or flow that would use Claude waits until its card is free, and runs afterwards.
+
+**Same account**: if you sign in to the same account again, nothing is reopened and the usage stays. The same e-mail in **another organization** still counts as a switch: the notice names the organization.
+
+**If the app closes in the middle**: the new account is saved before the cards reopen, so it stays in force at the next start. Whoever had a message waiting is told when the app opens again.
+
+**Cancel** works while the switch waits or waits for the login. Once the account has switched, the button does not go back.
+
+Orkester never runs `claude auth logout` (signing out would also erase the MCP logins) and does not copy credentials. **Switching outside the app** (in a terminal, with `claude auth login`) also works: Orkester notices at the next check and resets the usage, but does not reopen the cards.
+
+**Codex**: not yet possible; the button says so.
 
 ## Links, bands and scores
 
@@ -825,31 +850,6 @@ team is raised (or the role's folder). Code cards, folder cards and portals are 
 - **Renaming and deleting**: Agentes page, Partituras tab. Deleting does not touch the cards already raised.
 - They work for every space. Up to 50 scores, 40 cards each. An agent raises a team with
   `ork partitura usar "Nome"`.
-
-### Switching the Claude account (2.0)
-
-Switch the Claude account without losing the conversations. It applies to the **whole computer**: Claude in VSCode and in the other terminals changes too. There is no `ork` command and no MCP tool for it: only the app window.
-
-1. On the speedometer (bottom right), open **Uso da conta** (Account usage) and click **Trocar de conta** in the Claude block. The panel shows the e-mail in use (on this computer only) and the organization, if there is one.
-2. Confirm in **Trocar de conta do Claude**. The open conversations continue in the new account, which receives their history; whoever is answering finishes first; what runs in the background stops.
-3. Before the login, the progress card waits for the Claude agents to be free. Each one still answering, asking a question, holding unsent text, or still opening is listed, with **Ver** (see), which opens the card. After the login, whoever has not reopened yet is listed with **Deixar este para depois** (leave this one for later): it does not reopen now: it stays as it was and receives messages again. To be sure it uses the new account, reopen the card.
-4. Sign in to the other account in the `claude auth login` terminal that appears on the card. Claude Code itself signs in, in the browser; Orkester does not see or keep the password or token. If the browser signs in to the old account by itself, sign out there or use a private window. **Shift+Tab** leaves the terminal.
-5. Once the new account is checked, Orkester reopens each Claude agent in the same conversation and resets the Claude usage.
-
-**During the switch**
-- A message for an agent that is switching is kept and arrives once, when that agent is free.
-- An Auto task with Claude waits until the switch ends. An Auto task with Codex keeps running.
-- A routine or flow that would use Claude waits until its card is free, and runs afterwards.
-
-**Same account**: if you sign in to the same account again, nothing is reopened and the usage stays. The same e-mail in **another organization** still counts as a switch: the notice names the organization.
-
-**If the app closes in the middle**: the new account is saved before the cards reopen, so it stays in force at the next start. Whoever had a message waiting is told when the app opens again.
-
-**Cancel** works while the switch waits or waits for the login. Once the account has switched, the button does not go back.
-
-Orkester never runs `claude auth logout` (signing out would also erase the MCP logins) and does not copy credentials. **Switching outside the app** (in a terminal, with `claude auth login`) also works: Orkester notices at the next check and resets the usage, but does not reopen the cards.
-
-**Codex**: not yet possible; the button says so.
 
 ## Code viewer and code trees
 
@@ -1065,8 +1065,7 @@ opens a role with `ork abrir claude --funcao "Nome"`. A role can be chosen as th
 saved at 128 × 128. **Tirar** (remove) returns to the initials. Refused: a file over 5 MB, a side over 4096 px, the wrong format,
 or a file that does not open. Without a photo (or if the file is gone), the circle shows the function's initials and colour.
 The photo shows in the team panel and in the chat's messages and deliveries. In the wide list (1100 px or more, or with no
-team) it does not show yet. Deleted functions and leftover photos are cleaned when the app opens. **Not verified on screen:**
-the Windows picker and how the photo looks.
+team) it does not show yet. Deleted functions and leftover photos are cleaned when the app opens.
 
 
 **Novo preset**, **Restaurar padrão**, **Desfazer alterações**, **Salvar**. From 1 to 50 presets; one-line command.
@@ -1126,7 +1125,7 @@ Limits: 500 tasks, title 120 characters, description 8 KB, 12 columns, bin of 50
 
 ### Reading the card (1.9.12)
 
-[//]: # "paginas/kanban/{resumo,TarefaNoKanban,PainelDaTarefa,PaginaKanban,Coluna}.tsx, shared/linksDoTexto.ts, shared/markdown.ts (links: kanban), main/kanban.ts and main/caminhoDoKanban.ts (open a path). Plan: PLANEJAMENTO-1-9-12.md (§0, §2 and §5)"
+[//]: # "paginas/kanban/{resumo,TarefaNoKanban,PainelDaTarefa,PaginaKanban,Coluna}.tsx, shared/linksDoTexto.ts, shared/markdown.ts (links: kanban), main/kanban.ts and main/caminhoDoKanban.ts (open a path)."
 
 **Agora** (now): the card shows, in one line, the first sentence of the **last comment** (`Agora: …`), so you can see where the task stands without opening it. In the panel, the **Agora** box has the whole comment, with **ver mais** (show more). No comment, nothing shows. It is not shown in the final column or in compact mode.
 
@@ -1194,8 +1193,6 @@ Feito does not become an endless list. It works for any space: folders come from
 - A new install starts as **Meu espaço** (my space), with no coordinator, four columns and an empty board that shows what to do.
 
 ### The Auto column (1.9.11)
-
-[//]: # "shared/kanbanAuto.ts, main/kanbanAuto.ts, main/kanbanAutoVerbos.ts, main/confiancaClaude.ts, main/bandeja.ts, paginas/kanban/{ColunaAuto,DialogoRodarSozinha}.tsx. Plano: PLANEJAMENTO-1-9-11.md (§0, §2, §5, §6 e §7)"
 
 The **Auto** column runs tasks by itself. You drop a task on it, and the app opens an agent (Claude or Codex) and works
 the task while you do something else. It is the same kanban as always: no coordinator, no required role.

@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ Chat (1.9.13, frente D)
- * Só tokens (R7). Importado por chat/Conversa.tsx. Desenho: .contexto/1913-chat-design.md.
+ * Só tokens (R7). Importado por chat/Conversa.tsx.
  * Regra de contraste: --atencao e --perigo NUNCA são cor de texto pequeno (no Claro dão 2,1:1 e 3,4:1): vão em borda,
  * ícone e fio; o texto fica em --texto.
  */
@@ -1325,7 +1325,7 @@
 }
 
 /* ------------------------------------------------------------------ 1.9.14 · polimento da conversa (crítica do Designer)
- * Só tokens. Desenho: .contexto/tela/1914-desenho/a-conversa.html (tela A) e e-quadro-placa.html (tela E).
+ * Só tokens.
  * Fica no fim do arquivo: vence os blocos de cima de mesma força sem mexer neles.
  */
 
@@ -2021,7 +2021,7 @@
 }
 
 /* ------------------------------------------------------------------ 1.9.15 · linha do tempo do time na conversa (F1)
- * Só tokens. Desenho: .contexto/tela/1914-desenho/c-maestro-time.html (.fala, .balao.recado/.entrega, .evento, .filtro-tl).
+ * Só tokens.
  * Só existe na conversa de quem coordena, na página Chat; sem time nada disto aparece.
  */
 

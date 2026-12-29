@@ -1,6 +1,6 @@
 // 1.9.15 (frente E-back): o motor de "Pedir minha aprovação antes", SEM Electron (dependências injetadas, relógio
 // incluído), para a prova rodar no Node com relógio falso. A cola com as sessões, a caixa, o registro e o IPC está em
-// `main/aprovacao.ts`; as regras de fundo, em .contexto/1915-A0.md §2 e §6.
+// `main/aprovacao.ts`.
 //
 // O que este arquivo garante (as corridas):
 // - um pedido decidido sai do mapa ANTES de qualquer efeito: a 2ª decisão do mesmo id não acha nada ("não há pedido");

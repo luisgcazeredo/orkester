@@ -1,6 +1,6 @@
 // A conversa do chat (1.9.13, frente D): puro, sem React e sem Electron. Junta os eventos normalizados que o
 // processo principal manda (`EventoDoChat`) num modelo que a tela desenha, e tem as contas de texto da tela
-// (verbos das ações, resumo do grupo, linhas do diff). Desenho: `.contexto/1913-chat-design.md`.
+// (verbos das ações, resumo do grupo, linhas do diff).
 import type { EventoDoChat, ItemDoRetrato, ModoDePermissao, PedidoDePermissao, ResultadoDaRodada } from '../../../shared/chat'
 import type { ItemDoTime } from '../../../shared/linhaDoTime'
 // @ts-expect-error TS ainda exige allowImportingTsExtensions para esse modo de execução do Node.
@@ -795,7 +795,7 @@ export const passosDoPlano = (plano: string): number => (plano.match(/^\s*(?:\d+
 export const horaCurta = (ms: number): string => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 // ---------- 1.9.15 (F1): a linha do tempo do time na conversa de quem coordena ----------
-// Desenho: .contexto/1914-chat-critica.md §2.4. Os itens vêm de `time.linha` (shared/linhaDoTime.ts); aqui só a conta da tela.
+// Os itens vêm de `time.linha` (shared/linhaDoTime.ts); aqui só a conta da tela.
 
 /** "Falas" esconde o trabalho (ler, buscar, rodar, editar); "Falas e ações" é a conversa de sempre (1.9.14). */
 export type FiltroDaConversa = 'falas' | 'falas-e-acoes'

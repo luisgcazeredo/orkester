@@ -1,5 +1,5 @@
 /**
- * Páginas "+" (1.9.5) — o núcleo no processo principal. O desenho está em `.contexto/195-S1-desenho.md`; as regras
+ * Páginas "+" (1.9.5) — o núcleo no processo principal. As regras
  * puras (manifesto, árvore, CSP, endereços, cota, taxa) em `shared/paginas.ts`.
  *
  * Em uma frase: a página é uma pasta copiada para `~/.orkester/paginas/<id>/`, servida por `ork-pagina://<id>/` de um
@@ -1291,6 +1291,11 @@ function pastaDoExemplo(nome: unknown): string | null {
   return join(base, nome)
 }
 
+/** Dados de página ainda na fila vão ao disco já (síncrono; a 2ª chamada não faz nada). Sair: `before-quit` e o prazo duro. */
+export function gravarDadosDasPaginasJa(): void {
+  descarga.encerrar(escreverDadosAgora)
+}
+
 export function registrarPaginas(): void {
   ipcMain.handle(CANAIS_PAGINAS.listar, () => ({
     ligadas: reg().ligadas,
@@ -1409,7 +1414,7 @@ export function registrarPaginas(): void {
   )
 
   // sair do app: o que a descarga ainda não pôs no disco vai agora, síncrono (o `app.exit` do prazo duro não passa aqui)
-  app.on('before-quit', () => descarga.encerrar(escreverDadosAgora))
+  app.on('before-quit', gravarDadosDasPaginasJa)
 
   ipcMain.on(CANAIS_PAGINAS.tema, (evento, bruto: unknown) => {
     const tokens = lerTokens(bruto)

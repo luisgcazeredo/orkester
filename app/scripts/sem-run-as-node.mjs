@@ -13,4 +13,8 @@ delete env.ELECTRON_RUN_AS_NODE
 
 const filho = spawn(comando, { shell: true, stdio: 'inherit', env })
 for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => filho.kill(sinal))
-filho.on('exit', (codigo, sinal) => process.exit(codigo ?? (sinal ? 1 : 0)))
+filho.on('exit', (codigo, sinal) => {
+  // em hexa porque é assim que a queda nativa se reconhece (0xc0000005, 0xc0000409); no Git Bash os dois viram outra coisa
+  if (codigo || sinal) console.error(`sem-run-as-node: saiu com ${sinal ?? `${codigo} (0x${(codigo >>> 0).toString(16)})`}`)
+  process.exit(codigo ?? (sinal ? 1 : 0))
+})

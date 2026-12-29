@@ -1,6 +1,6 @@
 /**
  * Páginas "+" (1.9.7): as APIs e os MCPs que a página enxerga. Regras puras (sem Node nem Electron) para o main, a
- * prova e a tela. Plano: `.contexto/plano-197-apis-mcp-por-pagina.md`, seções 1, 2, 3 e 5.
+ * prova e a tela.
  *
  * Em uma frase: a permissão mora no registro da página (`PaginaRegistrada.acessos`, por id da API ou do servidor), só
  * o Luís concede (aceite e cartão), o manifesto só sugere (pré-marca e preenche `atende`), e a página chama pelo nome

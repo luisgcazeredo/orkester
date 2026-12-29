@@ -1,4 +1,4 @@
-// 1.9.15 (A0): a linha do tempo do time na conversa de quem coordena (desenho: .contexto/1914-chat-critica.md §2.4).
+// 1.9.15 (A0): a linha do tempo do time na conversa de quem coordena.
 // Puro (sem Electron, sem fs). Quem lê o disco e junta: main/linhaDoTime.ts. Quem mistura com a conversa: a janela.
 
 import type { ArquivoDoKanban } from './kanban'

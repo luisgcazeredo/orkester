@@ -17,7 +17,7 @@ import {
 
 // O motor do chat (1.9.13): um `claude -p` por cartão, aberto com `spawn` SEM shell e SEM pty (lista de argumentos),
 // que fala JSON linha a linha. Um processo vivo por cartão, várias rodadas pela entrada. Sem Electron aqui: a prova
-// roda com o claude de mentira (`fixtures/claude-falso.mjs`). Protocolo medido no E0 (`.contexto/1913-E0.md`).
+// roda com o claude de mentira (`fixtures/claude-falso.mjs`). Protocolo medido no E0.
 //
 // Quem decide o que fazer com o processo (abrir, trocar de motor, teto, caixa) é `terminais.ts`; aqui só vive o
 // processo, o fio de entrada, o protocolo de controle (permissão, modo, interrupt) e o estado da rodada.

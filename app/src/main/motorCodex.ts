@@ -48,7 +48,7 @@ import { varrerPasta } from './retratoDaPasta.ts'
 // O motor do Codex em chat (1.9.16, frente A): UM `codex app-server` por cartão, aberto com `spawn` SEM shell e SEM pty,
 // falando JSON-RPC uma linha por mensagem (stdio). Imita a superfície do `MotorDoChat` (`MotorDeConversa`), então a Sessao,
 // a caixa, o `ork` e a fila de permissões não mudam. Sem Electron aqui: a prova roda com o codex de mentira
-// (`fixtures/codex-falso.mjs`, gravado do log do E0). Protocolo MEDIDO no E0 com codex-cli 0.177.4 (`.contexto/1916-E0.md`).
+// (`fixtures/codex-falso.mjs`, gravado do log do E0). Protocolo MEDIDO no E0 com codex-cli 0.177.4.
 //
 // O que muda do Claude: (1) um processo, várias conversas possíveis: aqui um cartão = uma thread (`thread/start` ou
 // `thread/resume`); (2) a rodada é um TURNO: `turn/start`, e com o turno aberto a mensagem vira `turn/steer` (E0.6), sem fila

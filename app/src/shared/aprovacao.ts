@@ -1,7 +1,7 @@
 // 1.9.15 (A0): "Pedir minha aprovação antes". Decisão do Luís (09/12/2026): a chave segura o que gasta ou muda —
 // abrir agente, fechar agente, criar e mover tarefa no kanban. Recados e entregas passam sem pedir.
 //
-// Onde segura (E0, .contexto/1915-E0.md): NO PROCESSO PRINCIPAL, em `executar()` de main/cano.ts, pelo crachá de
+// Onde segura (medido no E0): NO PROCESSO PRINCIPAL, em `executar()` de main/cano.ts, pelo crachá de
 // quem chama. Todo `ork` e todo MCP do Orkester rodando no terminal de um agente passam ali, não importa como o
 // comando foi escrito (`powershell -c`, `cmd /c`, variável…). A regra `ask` do Claude por `--settings` fura com
 // esses três (medido) e só vale para Claude; por isso NÃO é usada.

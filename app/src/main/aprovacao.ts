@@ -22,8 +22,7 @@ import { criarPortao, type CartaoDoPortao, type DecisaoNoRegistro, type FluxoDoP
 // 1.9.15 (frente E-back): o portão de "Pedir minha aprovação antes", no processo principal. A LÓGICA (espera, fila,
 // prazo, corridas) está em `portaoDaAprovacao.ts`, sem Electron, com prova (aprovacao.prova.mts); aqui só a cola.
 // Chamado por `executar()` (main/cano.ts) ANTES do handler do verbo, para todo pedido com crachá (o `ork` e o MCP do
-// Orkester no terminal de um agente), e por `executarComoUsuario` (MCP com chave + `origem`). Regras (detalhe em
-// .contexto/1915-A0.md §2 e §6):
+// Orkester no terminal de um agente), e por `executarComoUsuario` (MCP com chave + `origem`). Regras:
 // - pede se `verboQuePede(verbo, pos)` e o cartão OU um ancestral (por `criadoPor`) tem `espec.aprovacao === 'pede'`;
 //   a raiz do pedido é o ancestral MAIS ALTO com a chave ligada (é a conversa em que ele aparece). Corda não conta;
 // - espera a decisão até `esperaDaVia(via)` (ork 100 s, MCP 25 s); aprovado → `seguir`; recusado → `recusar` com a nota;

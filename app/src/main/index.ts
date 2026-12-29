@@ -18,7 +18,8 @@ import { esquecerAprovacoesDoEspaco, registrarAprovacao } from './aprovacao'
 import { registrarArea, registrarEsquemas, servirImagens } from './area'
 import { registrarFotosDasFuncoes } from './fotosDasFuncoes'
 import { instalarIpcSeguro } from './ipcSeguro'
-import { anexarPagina, ehParticaoDePagina, guardarPagina, paginaAnexada, paginasQueUsamCredencial, registrarPaginas } from './paginas'
+import { anexarPagina, ehParticaoDePagina, guardarPagina, paginaAnexada, paginasQueUsamCredencial, registrarPaginas, gravarDadosDasPaginasJa } from './paginas'
+import { gravarAcoesJa } from './ultimaAcao'
 import { registrarChaves } from './chaves'
 import { registrarPortais } from './portais'
 import { registrarTemas } from './temas'
@@ -34,6 +35,8 @@ import { encerrarNavegador, registrarNavegador, soltarAbasDaJanela } from './nav
 import { acompanharJanela, configurarJanelas, gravarSessaoAgora, lembrarInicial, reabrirJanelas, registrarJanelas, soltarJanela } from './janelas'
 import { janelasParaAbrir } from '../shared/janelas'
 import { encerrarDoEspaco, encerrarTodos, registrarTerminais } from './terminais'
+import { esperarSaidas, saidasPendentes } from './saidaDosPty'
+import { prepararSaida } from './prepararSaida'
 import { rodarAutoteste, rodarMedicao } from './ferramentas-dev'
 import { contarAutoCom, iniciarBandeja, oQueParaAoFechar } from './bandeja'
 import type { Bandeja } from './regrasDaBandeja'
@@ -514,9 +517,22 @@ function sairDoApp(): void {
   // isto a pasta com os recados dos agentes ficaria em `%TEMP%` exatamente no caso em que prometemos que
   // ela não fica.
   const forca = setTimeout(() => {
+    if (saidasPendentes() > 0) console.warn(`[saída] prazo de 5 s estourado com ${saidasPendentes()} terminal(is) sem avisar a saída`)
     fecharCorreio(); fecharCano()
     registroMcpFora.encerrarTudoJa()
-    app.exit(0)
+    // 2.0 R4: o `app.exit` também desmonta o Node. Matar muitos terminais numa máquina carregada passa dos 5 s, e o
+    // temporizador dispara antes de o laço entregar os avisos: mais até 1 s para eles (sem terminal, sai na hora)
+    void esperarSaidas(1000).finally(() => {
+      // o `app.exit` pula o `before-quit`: o que ele gravaria (dados das páginas "+", última ação) vai aqui
+      for (const gravar of [gravarDadosDasPaginasJa, gravarAcoesJa]) {
+        try {
+          gravar()
+        } catch (e) {
+          console.warn('[saída] não gravou antes de sair à força:', e)
+        }
+      }
+      app.exit(0)
+    })
   }, 5000)
   forca.unref()
   pararRotinas()
@@ -529,9 +545,22 @@ function sairDoApp(): void {
   // mas a chamada trava o processo e o timer de cima só dispara depois dela: no caminho anormal a janela congela até
   // 4,5 s e o `encerrarNavegador` abaixo fica só com o que sobrar dos 5 s
   registroMcpFora.encerrarTudoJa()
-  // o Chrome do app fecha direito antes (sem o aviso de "não foi fechado corretamente" na próxima vez)
-  void encerrarNavegador().finally(() => app.quit())
+  // o Chrome do app fecha direito antes (sem o aviso de "não foi fechado corretamente" na próxima vez). Junto, sem
+  // somar tempo: os avisos de saída dos terminais e a descarga do armazenamento (2.0 R4)
+  void Promise.allSettled([encerrarNavegador(), prepararSaida()]).finally(() => {
+    saidaPreparada = true
+    app.quit()
+  })
 }
+
+// `app.quit` que não veio do `sairDoApp` (Dock do Mac, por exemplo): com terminal devendo o aviso, sai pelo caminho dele
+let saidaPreparada = false
+app.on('will-quit', (evento) => {
+  if (saidaPreparada || saidasPendentes() === 0) return
+  evento.preventDefault()
+  // já em andamento: quem vai chamar o `quit` é o próprio `sairDoApp`
+  sairDoApp()
+})
 
 /**
  * A última janela do app fechou. Com fluxo ligado o app fica na bandeja: nada de `encerrarTodos`, os agentes e os

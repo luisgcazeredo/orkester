@@ -1,8 +1,7 @@
 /**
  * Páginas "+" (1.9.5): páginas de fora que rodam dentro do Orkester, isoladas do PC. Aqui só as regras puras —
  * manifesto, árvore da pasta, caminho servível, CSP, endereços permitidos, permissões, limpeza do recado, baldes
- * de taxa e cota de dados — para o main usar e as provas conferirem sem Electron. O porquê de cada limite está no
- * desenho (.contexto/195-S1-desenho.md); o main (main/paginas.ts) é quem aplica.
+ * de taxa e cota de dados — para o main usar e as provas conferirem sem Electron. O main (main/paginas.ts) é quem aplica.
  *
  * **Permissão como texto** ("ficha"): `quadro`, `recado`, `rede:<host>` e `local:<porta><caminho>`. Cada host e cada
  * caminho é uma ficha: dá para revogar um só, e um host novo no manifesto é uma permissão nova (não carrega sem aceite).

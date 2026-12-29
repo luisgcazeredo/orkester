@@ -4,7 +4,7 @@
 // está gravado (`TOM_DO_POSTIT`). O valor guardado é o hex literal, igual nos dois temas, e planos salvos
 // antes da R7 têm esse mesmo texto. Trocar por `var(--x)` mudaria o que vai para o disco e quebraria a
 // comparação. Por isso ficam literais, e só aqui: quem usa importa deste arquivo. A varredura de cor da
-// R7 (`.contexto/R7-varredura.mjs`) aceita este arquivo como exceção e mais nenhum além de `estilos/tokens.css`
+// R7 aceita este arquivo como exceção e mais nenhum além de `estilos/tokens.css`
 // e `terminal/temaXterm.ts`.
 import type { CorPostIt } from '../../../shared/modelo'
 

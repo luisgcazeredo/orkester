@@ -84,7 +84,7 @@ Three ideas hold the rest together:
 
 **[Download the installer →](https://github.com/luisgcazeredo/orkester/releases/latest)**
 
-**Windows 11 x64** (the stable one): One file, `Orkester-Instalador-<version>.exe` (about 120 MB). Run it and the app installs for your user only — no admin
+**Windows 11 x64**: one file, `Orkester-Instalador-<version>.exe` (about 120 MB). Run it and the app installs for your user only — no admin
 rights — and puts an **Orkester** shortcut on the desktop and in the Start menu. Requires **Windows 11
 x64**; nothing else needs to be installed.
 
@@ -118,12 +118,12 @@ For development:
 npm run dev        # app with hot reload
 ```
 
-The project's test tools are not part of this repository.
+The project's test tools are not part of this repository, so the `provas`, `autoteste`, `autoteste:curto` and `medir` scripts do nothing useful here (`provas` passes with 0 tests).
 
 ## User manual
 
 New to Orkester? **[`docs/manual.md`](docs/manual.md)** walks through every page, button, menu and shortcut: the
-canvas, agent cards, links, bands, scores, floors, the Reader, Routines, Agents, Kanban, Flows,
+canvas, agent cards, Chat, links, bands, scores, floors, the Reader, Routines, Agents, Kanban, Flows,
 Settings (appearance, connections, credentials, shortcuts) and own pages, plus where your data lives and common problems.
 
 ## The `ork` command
@@ -174,7 +174,7 @@ docs/              the user manual, the `ork` and MCP references and the flows a
 
 ## Status
 
-In daily use on Windows 11 x64. **Linux is under test**: there is no installer for it yet, only a test package built by CI.
+In daily use on Windows 11 x64. **Linux is under test**: the AppImage is a test package, with no official installer. Nobody has used the app's screen on Linux yet.
 
 ### Install on Linux (test build)
 

@@ -6,6 +6,7 @@ import { CANAIS } from '../shared/api'
 import type { ResultadoDaRotina } from '../shared/modelo'
 import { PASTA_DADOS, resumosDosEspacos } from './dados'
 import { donoDe } from './janelas'
+import { jaSaiu } from './saidaDosPty'
 import { extrairLeituraDeContexto, extrairLeituraDoRodape } from './contexto'
 import { agenteSaiuParaOShell, bytesDaColagem, campoNaTela, confirmarEnvio, DIALOGO, emSegundoPlano, interrompidoNaTela, OCUPADO, EnvioCancelado, LINHAS_DO_CAMPO, lerProntidao, marcaNoCampo, retomarEnvio, registroDoEnvio, resultadoDaRotina, type ResultadoDoEnvio } from './envio'
 import { campoParaRetomada, criarCaixa, janelaDeDialogo, motivoDeEspera, tirarCitacoes, TEXTO_DO_MOTIVO, type FimDoRecado, type MotivoDeEspera, type TipoDeRecado } from './caixa'
@@ -48,7 +49,8 @@ function saiuParaOShell(s: Sessao, tela: string): boolean {
 export function situacaoNaTela(s: Sessao, tela: string): Situacao {
   // 1.9.14: conversa só no Chat guardada: sem processo, mas recebe recado (a caixa a acorda ao entregar); conta como livre
   if (!s.processo && s.dormente && !s.pastaSumida) return 'livre'
-  if (!s.processo || s.pastaSumida) return 'encerrado'
+  // o `jaSaiu` cobre o ~1 s entre o processo sair e o `onExit`, em que o que se digita é calado
+  if (!s.processo || jaSaiu(s.processo) || s.pastaSumida) return 'encerrado'
   // chat (1.9.13): a situação sai do estado da conversa, não da tela (a tela é só a transcrição em texto)
   if (emModoChat(s.espec)) return situacaoDoCartaoEmChat(true, chatDe(s.id))
   // a pergunta vem antes de "teve saída agora": uma pergunta que acabou de aparecer não pode receber texto

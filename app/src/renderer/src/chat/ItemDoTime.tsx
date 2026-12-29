@@ -10,7 +10,7 @@ import { siglaDoAgente } from './siglaDoAgente'
 import { fotoDoAgente, mapaDeFotos, type MapaDeFotos } from './dadosDoTime'
 import { agruparRecados, horaCurta, LINHAS_DO_RECADO_DOBRADO, recadoEmUmaLinha, type FiltroDaConversa, type GrupoDeRecados, type LinhaDeAcoes, type PedacoDoTime } from './linhaDoTempo'
 
-// 1.9.15 (F1): o que o time faz, desenhado na conversa de quem coordena. Desenho: tela C (.contexto/1914-desenho/c-maestro-time.html).
+// 1.9.15 (F1): o que o time faz, desenhado na conversa de quem coordena.
 // Só falas (recado, entrega, comentário) e linhas curtas de ação; nada que já esteja na conversa como mensagem (isso o filtra `pedacosDoTime`).
 
 const LINHAS_DA_ENTREGA = 6
