@@ -89,7 +89,7 @@ Opções do `ork abrir`:
 
 **Uma conversa fora do quadro (1.9.14).** `ork abrir --fora` abre uma conversa de Claude sem cartão e sem lugar no quadro: ela vive só na página Chat, e só o Claude tem chat. Quem está numa delas abre os filhos também fora, ligados a ela e em terminal. `ork quem` marca `· fora do quadro`, `ork quadro` lista em **Fora do quadro**, e os verbos de quadro (mover, arrumar, apagar, nome, ligar, anotar, banda, partitura, árvore) recusam e dizem isso. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` e `ork passar` funcionam como sempre.
 
-**Codex em chat (1.9.16).** `ork motor` aceita o Codex em chat (provado só em teste de unidade; o `ork pedir` chega a um Codex em chat). Um cartão de Codex em chat pede a mesma
+**Codex em chat (1.9.16).** `ork motor` aceita o Codex em chat (o `ork pedir` chega a um Codex em chat). Um cartão de Codex em chat pede a mesma
 aprovação do Claude, com Aceitar e Recusar. Trocar modelo ou esforço (`ork modelo`) de um Codex em chat não reabre o
 processo: vale a partir da próxima mensagem. Pasta fora da lista de confiáveis do Codex: não bloqueia; o Codex roda ali e a nota aparece uma vez. Confiar vale só para o Claude.
 

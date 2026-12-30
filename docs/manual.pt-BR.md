@@ -51,7 +51,7 @@ verdade dentro dos cartões, ao lado de post-its, arquivos, navegador e desenhos
 - **O agente tem mão.** Dentro de qualquer terminal do quadro existe o comando `ork`: com ele o agente abre outros
   agentes, delega, lê a tela de quem está ligado a ele e organiza o quadro.
 
-Precisa de Windows 11 x64 (Linux está em teste: ver Sistemas operacionais). Testado com Claude Code 2.1.357 e Codex 0.177.4. O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
+Precisa de Windows 11 x64 (Linux está em beta: ver Sistemas operacionais). Testado com Claude Code 2.1.357 e Codex 0.177.4. O Orkester não traz o Claude Code nem o Codex: instale-os à parte, com as suas contas.
 Sem eles, os cartões de terminal funcionam igual.
 
 ## Primeiros passos
@@ -413,13 +413,12 @@ O `ork` e o MCP trocam o motor com as mesmas regras: veja `ork motor` no [guia d
 
 ## Sistemas operacionais (1.9.19)
 
-O Windows não muda nesta versão. O Linux está **em teste**: o AppImage é um pacote de teste, sem instalador oficial. Ninguém usou a tela do app no Linux ainda.
+O Linux está **em beta**, como AppImage.
 
 - **Codex**: o Orkester procura o `codex` no PATH e também em pastas comuns do sistema (no Linux, `~/.local/bin`, `~/.npm-global/bin` e `~/.bun/bin`).
-- **Testes**: os testes de processo real rodam em Windows e Linux.
 
 - **Navegador** (fora do Windows): o Orkester não usa mais PowerShell para fechar o navegador de perfil. Fechar o navegador só atinge o perfil do próprio app; o navegador do dia a dia não é fechado.
-- **Pacote em teste**: AppImage para Linux x64, gerado pela CI, **sem instalador oficial**.
+- **Pacote**: AppImage para Linux x64 (beta).
 ## Codex em chat (1.9.16)
 
 O Codex também tem chat, como o Claude. Um cartão de Codex **nasce em chat** (um processo `codex app-server` por cartão), e
@@ -731,7 +730,7 @@ No canto inferior direito do quadro, dois botões:
 - **Velocímetro** (embaixo à direita): abre o uso de cada conta, o mesmo painel de **Uso da conta**. O selo da barra de páginas saiu.
 - **Agentes trabalhando agora**: mostra quantos agentes trabalham agora, em todos os espaços (sem número, ninguém trabalha). Clicar abre a lista, com nome, ícone, situação e há quanto tempo; clicar num agente troca de espaço se for preciso, vai ao cartão e o enquadra. Com ninguém trabalhando, a lista diz **Ninguém trabalhando agora.** Ele ocupou o lugar da antiga "memória usada por agente", que saiu.
 - **Ícones**: o Claude tem o mascote em pixel art e o Codex, o prompt `>_`, na cor do tema.
-- **Bandeja**: o ícone da bandeja saiu da placa branca. A prova foi uma simulação em fundo escuro; a bandeja real ainda não foi vista.
+- **Bandeja**: o ícone da bandeja saiu da placa branca.
 - **Caminhos e links**: caminho de arquivo vira link clicável com ênfase. **Copiar** avisa quando não consegue copiar.
 - **Entrega com foto**: a entrega de um agente com foto de função mostra a foto no cartão; sem foto, fica a cartinha de sempre.
 - **Recados agrupados**: três ou mais recados seguidos do mesmo par de agentes viram uma linha **A → B · N recados ▸**, que abre ao clicar.

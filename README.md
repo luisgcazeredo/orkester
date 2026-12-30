@@ -103,7 +103,7 @@ What changed in each version: [Releases](https://github.com/luisgcazeredo/orkest
 
 ## Build from source
 
-Requires **Node 24** and **Windows 11 x64** (Linux: in test). Tested with Claude Code 2.1.357 and Codex 0.177.4.
+Requires **Node 24** and **Windows 11 x64** (Linux: beta). Tested with Claude Code 2.1.357 and Codex 0.177.4.
 
 ```powershell
 git clone https://github.com/luisgcazeredo/orkester.git
@@ -174,7 +174,7 @@ docs/              the user manual, the `ork` and MCP references and the flows a
 
 ## Status
 
-In daily use on Windows 11 x64. **Linux is under test**: the AppImage is a test package, with no official installer. Nobody has used the app's screen on Linux yet.
+Windows 11 x64. **Linux is in beta**, as an AppImage: feedback is welcome in [Issues](https://github.com/luisgcazeredo/orkester/issues).
 
 ### Install on Linux (test build)
 

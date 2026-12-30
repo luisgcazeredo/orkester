@@ -102,7 +102,7 @@ O que mudou em cada versão: [Releases](https://github.com/luisgcazeredo/orkeste
 
 ## Compilar do código
 
-Precisa de **Node 24** e **Windows 11 x64** (Linux: em teste). Testado com Claude Code 2.1.357 e Codex 0.177.4.
+Precisa de **Node 24** e **Windows 11 x64** (Linux: beta). Testado com Claude Code 2.1.357 e Codex 0.177.4.
 
 ```powershell
 git clone https://github.com/luisgcazeredo/orkester.git
@@ -175,7 +175,7 @@ docs/              o manual de uso, as referências do `ork` e do MCP e os guias
 
 ## Estado
 
-Em uso diário no Windows 11 x64. **Linux está em teste**: o AppImage é um pacote de teste, sem instalador oficial. Ninguém usou a tela do app no Linux ainda. O código não prende a outro sistema de propósito; o Linux só passou nas provas automáticas.
+Windows 11 x64. **Linux está em beta**, como AppImage: conte como foi em [Issues](https://github.com/luisgcazeredo/orkester/issues).
 
 ### Instalar no Linux (build de teste)
 

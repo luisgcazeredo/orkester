@@ -91,7 +91,7 @@ Options for `ork abrir`:
 
 **A conversation outside the canvas (1.9.14).** `ork abrir --fora` opens a Claude conversation with no card and no place on the canvas: it lives only on the Chat page, and only Claude has chat. Whoever is in one of them opens its children outside too, linked to it and in terminal. `ork quem` marks them `· fora do quadro`, `ork quadro` lists them under **Fora do quadro**, and the canvas verbs (move, arrange, delete, name, link, annotate, band, score, tree) refuse them and say so. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` and `ork passar` work as usual.
 
-**Codex in chat (1.9.16).** `ork motor` accepts Codex in chat (proven only by unit tests; `ork pedir` reaches a Codex in chat). A Codex card in chat asks for the same
+**Codex in chat (1.9.16).** `ork motor` accepts Codex in chat (`ork pedir` reaches a Codex in chat). A Codex card in chat asks for the same
 approval as Claude, with Accept and Refuse. Changing the model or effort (`ork modelo`) of a Codex card in chat does not reopen
 the process: it applies from the next message. A Codex folder not on its trusted list does not block: Codex runs there, and the card shows the note once. Trust applies to Claude only.
 

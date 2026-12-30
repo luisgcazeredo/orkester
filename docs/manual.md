@@ -52,7 +52,7 @@ inside the cards, next to sticky notes, files, a browser and drawings. Three ide
 - **The agent has hands.** Inside any terminal on the canvas there is the `ork` command: with it the agent opens
   other agents, delegates, reads the screen of whoever is linked to it and arranges the canvas.
 
-It needs Windows 11 x64 (Linux is under test: see Operating systems). Tested with Claude Code 2.1.357 and Codex 0.177.4. Orkester does not ship Claude Code or Codex: install them separately, with your own
+It needs Windows 11 x64 (Linux is in beta: see Operating systems). Tested with Claude Code 2.1.357 and Codex 0.177.4. Orkester does not ship Claude Code or Codex: install them separately, with your own
 accounts. Without them, terminal cards work just the same.
 
 ## First steps
@@ -428,13 +428,12 @@ in the [MCP guide](mcp.md).
 
 ## Operating systems (1.9.19)
 
-Windows does not change in this version. Linux is **under test**: the AppImage is a test package, with no official installer. Nobody has used the app's screen on Linux yet.
+Linux is **in beta**, as an AppImage.
 
 - **Codex**: Orkester looks for `codex` on the PATH and also in the usual folders of each system (on Linux, `~/.local/bin`, `~/.npm-global/bin` and `~/.bun/bin`).
-- **Tests**: the real-process tests run on Windows and Linux.
 
 - **Browser** (outside Windows): Orkester no longer uses PowerShell to close the profile browser. Closing it only reaches the app's own profile; your everyday browser is not closed.
-- **Package in test**: an AppImage for Linux x64, built by CI, with **no official installer**.
+- **Package**: an AppImage for Linux x64 (beta).
 ## Codex in chat (1.9.16)
 
 Codex has a chat too, like Claude. A Codex card **starts in chat** (one `codex app-server` process per card), and the
@@ -755,7 +754,7 @@ In the bottom right corner of the canvas, two buttons:
 - **Speedometer** (bottom right): opens the usage of each account, the same **Account usage** panel. The badge in the page bar is gone.
 - **Agents working now**: shows how many agents are working now, in all spaces (no number, nobody is working). Clicking opens the list, with name, icon, state and how long ago; clicking an agent switches space if needed, goes to its card and frames it. With nobody working, the list says **Ninguém trabalhando agora.** (Nobody working now.) It took the place of the old "memória usada por agente" (memory used per agent), which is gone.
 - **Icons**: Claude has the pixel-art mascot and Codex the `>_` prompt, in the theme colour.
-- **Tray**: the tray icon no longer has a white plate. The proof was a simulation on a dark background; the real tray has not been seen yet.
+- **Tray**: the tray icon no longer has a white plate.
 - **Paths and links**: a file path becomes a clickable link with emphasis. **Copiar** (Copy) warns when it cannot copy.
 - **Delivery with photo**: a delivery from an agent with a function photo shows the photo on the card; without one, the usual small card.
 - **Grouped messages**: three or more messages in a row between the same pair of agents become one line **A → B · N recados ▸** (N messages), which opens on click.
