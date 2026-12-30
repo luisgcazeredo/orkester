@@ -49,7 +49,7 @@ Para mexer no quadro **de fora** do app — o seu Claude, o Codex, qualquer clie
 
 ## Trabalhar com outros agentes
 
-**Cartão em chat (1.9.13).** Um cartão de Claude em modo chat responde a `ork pedir`, `ork ver`, `ork esperar` e `ork entregar` como o de terminal. `ork quem` e `ork ver` marcam `· chat` na linha dele, e o `ork ver` mostra a conversa em texto. Não há tela para teclas: `ork teclas` só aceita `esc` e `enter` (veja a tabela). Pedido de permissão para editar ou rodar comando é só do usuário, na janela; nenhum `ork` responde. Veja [Chat](manual.pt-BR.md#chat).
+**Cartão em chat.** Um cartão de Claude em modo chat responde a `ork pedir`, `ork ver`, `ork esperar` e `ork entregar` como o de terminal. `ork quem` e `ork ver` marcam `· chat` na linha dele, e o `ork ver` mostra a conversa em texto. Não há tela para teclas: `ork teclas` só aceita `esc` e `enter` (veja a tabela). Pedido de permissão para editar ou rodar comando é só do usuário, na janela; nenhum `ork` responde. Veja [Chat](manual.pt-BR.md#chat).
 
 | Comando | O que faz |
 |---|---|
@@ -87,18 +87,18 @@ Opções do `ork abrir`:
 
 `ork pedir` aceita `--arquivo`, `--tarefa`, `--sem-esperar` e `--tempo`. `ork entregar` aceita `--arquivo` e `--para "Nome"`. Um agente que roda na coluna Auto (veja a seção do Kanban) também aceita `ork entregar --duvida "pergunta"`, que leva a pergunta a você e deixa a tarefa onde está; fora do Auto é recusado.
 
-**Uma conversa fora do quadro (1.9.14).** `ork abrir --fora` abre uma conversa de Claude sem cartão e sem lugar no quadro: ela vive só na página Chat, e só o Claude tem chat. Quem está numa delas abre os filhos também fora, ligados a ela e em terminal. `ork quem` marca `· fora do quadro`, `ork quadro` lista em **Fora do quadro**, e os verbos de quadro (mover, arrumar, apagar, nome, ligar, anotar, banda, partitura, árvore) recusam e dizem isso. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` e `ork passar` funcionam como sempre.
+**Uma conversa fora do quadro.** `ork abrir --fora` abre uma conversa de Claude sem cartão e sem lugar no quadro: ela vive só na página Chat, e só o Claude tem chat. Quem está numa delas abre os filhos também fora, ligados a ela e em terminal. `ork quem` marca `· fora do quadro`, `ork quadro` lista em **Fora do quadro**, e os verbos de quadro (mover, arrumar, apagar, nome, ligar, anotar, banda, partitura, árvore) recusam e dizem isso. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` e `ork passar` funcionam como sempre.
 
-**Codex em chat (1.9.16).** `ork motor` aceita o Codex em chat (o `ork pedir` chega a um Codex em chat). Um cartão de Codex em chat pede a mesma
+**Codex em chat.** `ork motor` aceita o Codex em chat (o `ork pedir` chega a um Codex em chat). Um cartão de Codex em chat pede a mesma
 aprovação do Claude, com Aceitar e Recusar. Trocar modelo ou esforço (`ork modelo`) de um Codex em chat não reabre o
 processo: vale a partir da próxima mensagem. Pasta fora da lista de confiáveis do Codex: não bloqueia; o Codex roda ali e a nota aparece uma vez. Confiar vale só para o Claude.
 
-**Filho na pasta de quem o abriu (1.9.16).** Um agente aberto por outro cartão herda a pasta de quem o abriu. Se você passa
+**Filho na pasta de quem o abriu.** Um agente aberto por outro cartão herda a pasta de quem o abriu. Se você passa
 `--pasta`, ou a função tem pasta, essas valem mais. Quem não tem pasta não passa herança.
 
-**Codex no chat, parte 2 (1.9.17).** A chave Pede aprovação vale também para o Codex: `ork abrir` com a chave liga o portão, e o `ork` pode ficar até 100 s esperando você. Conversa do terminal chega ao chat com `carregando…`, sem retomar a conversa. Código ao vivo: ao fim de cada comando que grava arquivo, até 5 arquivos. `ork motor` segue valendo para o Codex em qualquer pasta.
+**Codex no chat, parte 2.** A chave Pede aprovação vale também para o Codex: `ork abrir` com a chave liga o portão, e o `ork` pode ficar até 100 s esperando você. Conversa do terminal chega ao chat com `carregando…`, sem retomar a conversa. Código ao vivo: ao fim de cada comando que grava arquivo, até 5 arquivos. `ork motor` segue valendo para o Codex em qualquer pasta.
 
-**Pedir aprovação antes (1.9.15).** Se a conversa que aprova (a raiz) tem a chave **Pede aprovação** ligada, estes verbos
+**Pedir aprovação antes.** Se a conversa que aprova (a raiz) tem a chave **Pede aprovação** ligada, estes verbos
 esperam a decisão do usuário: `ork abrir` (e `ork trocar`, `ork partitura usar`); `ork fechar` (e `ork sair
 --com-as-minhas` com abertos vivos, que vira fechar); `ork kanban criar` e `ork kanban mover`; `ork fluxo ligar` e
 `ork fluxo rodar` (uma vez por versão do fluxo de agente). **Não pedem:** `ork pedir`, `ork entregar`, `ork modelo`,
@@ -122,7 +122,7 @@ entrada sem o Enter (um aviso na tela, por exemplo). Aí o `ork abrir` não cola
 escrito no campo e entrou na caixa de entrada do cartão novo, que o app manda sozinho quando for seguro (aperta só o
 Enter, sem colar outra vez) e que você não deve repetir. Use `ork ver "Nome"` se quiser olhar. Um pedido longo que não
 cabe no campo (o Claude mostra "↑ N more") é achado e enviado sozinho, sem precisar de `ork teclas "Nome" enter`. O contrário
-vale desde a 1.9.9: se o campo está **rolado sem o fim do pedido à vista** (o Claude mostra "↓ N more" na régua de
+vale: se o campo está **rolado sem o fim do pedido à vista** (o Claude mostra "↓ N more" na régua de
 baixo), o app não sabe o que tem ali: não cola o próximo recado por cima nem aperta Enter a mais, e o recado espera
 (passados 3 min com o campo ainda assim, quem mandou recebe o aviso de que o recado NÃO foi enviado). Olhe a tela com `ork ver "Nome"`.
 
@@ -188,7 +188,7 @@ ork git blame src/api.ts
 - **Também recusados**, antes de o git rodar: `--output`, `--ext-diff`, `--textconv`, `--no-index`, `--contents`, `-c`,
   `-C`, `-O`, `--git-dir`, `--work-tree` e `--exec` (também abreviados, com `=` ou colados), e caminho fora da pasta do
   cartão (`..`, absoluto, `:/`, `:(top)`).
-- **Submódulo (1.9.9).** Entrar num submódulo rodaria o git dentro dele, com a configuração dele: por isso
+- **Submódulo.** Entrar num submódulo rodaria o git dentro dele, com a configuração dele: por isso
   `--recurse-submodules` é recusado, e `--submodule` só vale como `--submodule=short` (`--submodule`, `=log` e `=diff` são
   recusados). O app já roda o git com `diff.submodule=short` e `status.submoduleSummary=false`: um submódulo aparece só
   pelo hash do commit, e o `status` não resume o que mudou dentro dele. Opções que só começam com o nome de uma recusada
@@ -297,15 +297,15 @@ no histórico de cada tarefa.
 
 `ork abrir --tarefa N` e `ork pedir --tarefa N` põem o agente trabalhando na tarefa #N e citam a tarefa no pedido. `ork abrir shell --tarefa N` é recusado (shell não entra em tarefa) e nada abre.
 
-**Pastas (1.9.7).** Cada coluna pode agrupar as tarefas em pastas recolhíveis (uma por versão, por exemplo). O agente
+**Pastas.** Cada coluna pode agrupar as tarefas em pastas recolhíveis (uma por versão, por exemplo). O agente
 põe uma tarefa numa pasta com `ork kanban pasta` ou `--pasta`. Uma tarefa sem pasta que chega na coluna final com uma
 etiqueta de versão (`1.9.7`, `v2.0`) entra sozinha na pasta da versão; o usuário desliga isso na página. Organizar
 muitas tarefas de uma vez (por versão ou por etiqueta) é só do usuário, pelo menu ⋯ da coluna na página Kanban: não há
 verbo `ork` nem ferramenta MCP para isso.
 
-**Aviso ao criar e editar (1.9.12).** Não bloqueia: a tarefa é criada (ou editada) mesmo assim. Se a descrição vier vazia ou for só um caminho, ou se o título passar de 80 letras, a resposta traz linhas `Aviso: …` depois da 1ª linha (`#7 criada em "Fazendo".`), que não muda. Ajuste com `ork kanban editar`. Editar só a etiqueta não avisa.
+**Aviso ao criar e editar.** Não bloqueia: a tarefa é criada (ou editada) mesmo assim. Se a descrição vier vazia ou for só um caminho, ou se o título passar de 80 letras, a resposta traz linhas `Aviso: …` depois da 1ª linha (`#7 criada em "Fazendo".`), que não muda. Ajuste com `ork kanban editar`. Editar só a etiqueta não avisa.
 
-**Limite de tempo da coluna (1.9.12).** Quanto tempo uma tarefa pode ficar numa coluna antes de aparecer em âmbar é escolhido só pelo usuário, no ⋯ da coluna na página Kanban: não há verbo `ork` nem ferramenta MCP para isso.
+**Limite de tempo da coluna.** Quanto tempo uma tarefa pode ficar numa coluna antes de aparecer em âmbar é escolhido só pelo usuário, no ⋯ da coluna na página Kanban: não há verbo `ork` nem ferramenta MCP para isso.
 
 O `--arquivo` pode vir com BOM do UTF-8 (o `Set-Content -Encoding utf8` do Windows PowerShell grava um): o `ork` tira ao ler, em todos os comandos.
 
@@ -331,7 +331,7 @@ Regras para o agente:
 - **Código, HTTP, Ferramenta MCP ou Comando no shell:** o fluxo nasce (ou fica, ao editar) desligado, e `ligar` é recusado. Só o
   usuário liga, pela página, vendo esses nós. O `rodar` também recusa enquanto esses nós não foram aprovados por ele.
 - **Quem recebe:** onde um nó fala com um agente (recado `para` e `entregaPara`, Consultar `agente` e `responsavel`), o JSON
-  aceita o id do cartão, `{ "id": "maestro", "nome": "…" }` (o coordenador do espaço, se houver) ou, desde a 1.9.9,
+  aceita o id do cartão, `{ "id": "maestro", "nome": "…" }` (o coordenador do espaço, se houver) ou
   `{ "id": "funcao", "nome": "Revisor" }`: o agente (Claude ou Codex, vivo) com essa função **na hora do disparo**. Sem
   ninguém aberto, o recado dá `sem-destino` e o fluxo segue ligado. Detalhes em
   [`fluxos.pt-BR.md`](fluxos.pt-BR.md#quem-recebe-um-agente-ou-uma-função).

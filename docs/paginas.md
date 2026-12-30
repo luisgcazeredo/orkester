@@ -2,8 +2,6 @@
 
 English · [Português](paginas.pt-BR.md)
 
-[//]: # (Sources: app/src/shared/paginas.ts, app/src/shared/paginasApi.ts, app/src/main/paginasApi.ts, app/src/main/paginas.ts, app/src/preload/pagina.ts, app/src/preload/conferirDaPagina.ts, app/src/renderer/src/paginas/extra/*, app/exemplos/paginas/resumo-do-espaco/. This file shows up inside the app at "+" → "Guia completo", through the Reader's Markdown, which shows raw HTML as text: no HTML comments here, use this form.)
-
 An **own page** is a folder with a web screen (HTML, CSS and JavaScript) that enters Orkester's page bar on the left
 through the **+** button and opens right there, next to the app's pages. It can show the space's agents live, send
 notes to agents you linked to it, keep data of its own, talk to sites it declares, read a service on your own PC,
@@ -270,7 +268,7 @@ everything below it). Point it only at routes that **change nothing**.
 **`local` and `rede` do not go together.** A page that reads something from your PC must have no way to send it to
 the internet. A manifest with both is refused.
 
-**`api` and `mcp` in the manifest are suggestions (1.9.7).** They ask for no permission, do not show in the
+**`api` and `mcp` in the manifest are suggestions.** They ask for no permission, do not show in the
 permissions list and never grant anything. They let the acceptance pre-tick the right API or server and keep the name
 the page uses. A page with no `api` or `mcp` can still see APIs and MCPs: you just tick them.
 

@@ -2,9 +2,7 @@
 
 [English](manual.md) · Português
 
-[//]: # "Manual conferido no código da 1.9.6 (base 0278334 + A2 Configurações + Fluxos), em 23/11/2026, e atualizado com as entregas da 1.9.7 (API e MCP nas páginas, servidores MCP de fora, Kanban em pastas, D1 a D6) em 24/11/2026, e com a 1.9.9 (Trocar a pasta do espaço e a pergunta da 1ª abertura, fluxos por função, Conexões em dois grupos, as sobras da 1.9.8) em 01/12/2026, e com a 1.9.15 (linha do tempo do time, "Pede aprovação", menu de modelo, selo coordena) em 10/12/2026, e com a 1.9.16 (Codex em chat, uso da conta, foto da função, time espera você e painel em árvore) em 14/12/2026, conferido contra o código por busca. Cada seção cita de onde saiu, num comentário como este, invisível no GitHub e no Leitor do app. Comentário HTML apareceria como texto no Leitor, por isso esta forma. Caminhos relativos a app/src/."
-
-Este manual é para quem nunca viu o Orkester. Ele explica cada página, botão, menu e atalho, na ordem em que você
+O Orkester é um app que põe os seus agentes de código (Claude Code e Codex) lado a lado num quadro. Este manual é para quem nunca o usou. Ele explica cada página, botão, menu e atalho, na ordem em que você
 vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando dos agentes em
 [`ork.pt-BR.md`](ork.pt-BR.md), o servidor MCP em [`mcp.pt-BR.md`](mcp.pt-BR.md), o guia para montar fluxos em
 [`fluxos.pt-BR.md`](fluxos.pt-BR.md) e o guia para construir páginas próprias em [`paginas.pt-BR.md`](paginas.pt-BR.md).
@@ -21,7 +19,7 @@ vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando
 8. [Sistemas operacionais](#sistemas-operacionais-1919)
 9. [Velocímetro, agentes trabalhando e ícones](#velocímetro-agentes-trabalhando-e-ícones-1917)
 10. [Uso da conta](#uso-da-conta-1916)
-   - [Trocar de conta do Claude (2.0)](#trocar-de-conta-do-claude-20)
+   - [Trocar de conta do Claude](#trocar-de-conta-do-claude-20)
 11. [Os outros cartões](#os-outros-cartões)
 12. [Cordas, bandas e partituras](#cordas-bandas-e-partituras)
 13. [Visor de código e árvores de código](#visor-de-código-e-árvores-de-código)
@@ -31,7 +29,7 @@ vai encontrá-los. As referências técnicas ficam em outros arquivos: o comando
 17. [Página Rotinas](#página-rotinas)
 18. [Página Agentes: funções, presets, modelo e esforço](#página-agentes)
 19. [Página Kanban](#página-kanban)
-   - [Tarefas arquivadas (2.0)](#tarefas-arquivadas-20)
+   - [Tarefas arquivadas](#tarefas-arquivadas-20)
 20. [Página Fluxos](#página-fluxos)
 21. [Configurações: geral, aparência, conexões e atalhos](#configurações)
 22. [Páginas próprias ("+")](#páginas-próprias-)
@@ -122,7 +120,7 @@ Clicar de novo numa ferramenta ativa volta para Selecionar, e depois de criar um
 
 - **Agentes**: um botão por preset (de fábrica: Claude Code, Codex, Só o terminal). Cria o terminal no centro da tela.
 - **Limite**: há um teto de 32 terminais abertos ao mesmo tempo.
-- **Teclas durante a subida (1.9.18)**: o que você digita enquanto o agente ainda está abrindo fica guardado e chega quando ele fica pronto (antes sumia). Se o agente não subir em 25 s, o que ficou guardado é entregue do mesmo jeito.
+- **Teclas durante a subida**: o que você digita enquanto o agente ainda está abrindo fica guardado e chega quando ele fica pronto (antes sumia). Se o agente não subir em 25 s, o que ficou guardado é entregue do mesmo jeito.
 - **Funções**: um botão por função (papel salvo com prompt). O agente nasce com o nome da função e recebe o prompt
   dela como primeiro pedido. Com mais de 8 funções aparece "Filtrar funções…" (Enter abre a primeira).
 - **Times salvos (partituras)**: as partituras. Clicar sobe o time inteiro.
@@ -146,7 +144,7 @@ dos traços para apagar) e as cores. Clicar num traço com Selecionar o selecion
 **Mini-mapa**: uma miniatura de 200×130 com um retângulo por cartão e a área visível. Clique num ponto para levar a
 tela até lá (arrastar dentro dele não move).
 
-**Agentes trabalhando agora** (1.9.17): mostra o número no botão e, ao clicar, a lista dos agentes que trabalham agora, em todos os espaços: nome, ícone, situação e há quanto tempo. Clicar num agente troca de espaço se for preciso e leva ao cartão.
+**Agentes trabalhando agora**: mostra o número no botão e, ao clicar, a lista dos agentes que trabalham agora, em todos os espaços: nome, ícone, situação e há quanto tempo. Clicar num agente troca de espaço se for preciso e leva ao cartão.
 
 **Explorador da direita** ("Arquivos"): a pasta do espaço (ou do andar) fica sempre fixa; **Abrir uma pasta aqui**
 acrescenta outras, cada uma com **Atualizar** e **Tirar do explorador** (a pasta no disco não é tocada). Botão
@@ -431,7 +429,7 @@ o seletor Chat│Terminal vale para ele. A conversa é a mesma (a thread do Code
 - **Chat para terminal** reabre com `codex resume`, com o modelo e o esforço do cartão. **Terminal para chat** exige a
   primeira resposta antes (a mensagem diz "espere a 1ª resposta").
 - **Conversa só no Chat com Codex não dorme**: ela abre direto, sem o "Parou aqui (o app fechou)" da conversa do Claude.
-- O histórico do terminal do Codex é lido para o chat (desde a 1.9.17); o do Claude não vale para cartão de Codex.
+- O histórico do terminal do Codex é lido para o chat; o do Claude não vale para cartão de Codex.
 
 **Pedidos de aprovação.** O comando e a edição aparecem no cartão como os do Claude. O Codex oferece várias opções, mas o
 Orkester só usa **Aceitar** e **Recusar**. Nunca aparece "aceitar para a sessão" nem "aceitar e liberar o comando para
@@ -556,11 +554,11 @@ Conversas novas começam em **Auto**. **Sem perguntas** pede a mesma confirmaç�
 
 Um selo **coordena** marca a função que coordena o espaço (a que recebe as demandas da coluna de delegar).
 
-**Como age (1.9.15).** A caixa **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
+**Como age.** A caixa **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
 rodar fluxos** vem entre **Onde fica** e a primeira mensagem. Ela já nasce marcada ou não pelo padrão de Configurações ›
 Chat, e vale só para esta conversa (o link **Configurações › Geral** (cartão **Chat**) leva ao padrão e guarda o que você digitou). Com
 **+ Agente**, no lugar da caixa aparece `Segue a chave de <raiz> (Pede aprovação)`, ou `(Sozinho, você vê)`: o agente
-novo segue a chave do time. Com shell a caixa fica apagada; com Codex ela fica ativa (1.9.17). A chave muda depois no painel do time ou no **⋯**.
+novo segue a chave do time. Com shell a caixa fica apagada; com Codex ela fica ativa. A chave muda depois no painel do time ou no **⋯**.
 
 **Pasta sem confiança.** Se o Claude ainda não confia na pasta, o diálogo fecha e a conversa abre com a faixa **Confiar
 nesta pasta** (ou **Confiar no repositório**) em foco, com **Escolher outra pasta** ao lado. A primeira mensagem fica
@@ -597,9 +595,9 @@ Uma conversa em chat cujo agente abriu outros agentes mostra um **painel do time
 - **Uma linha por agente**: o avatar com a bolinha do estado, o nome, o selo da função, o estado em palavra e há quanto
   tempo ele está nesse estado, o `#tarefa` com o título e a última ação. Clicar no **#N** da tarefa (na linha do agente no painel do time, ou no cabeçalho ao abrir um agente do time) abre o Kanban já com o detalhe dessa tarefa aberto. A ordem: o Maestro, quem espera você, trabalhando, livre, ainda não abriu. Quem espera você tem uma barra
   âmbar à esquerda.
-- **A sigla do agente** aparece na linha e nos recados da linha do tempo (1.9.15): as iniciais do nome, como `C2` para
+- **A sigla do agente** aparece na linha e nos recados da linha do tempo: as iniciais do nome, como `C2` para
   "Claude Code 2", `FA` para "Filho-A" e `N3` para "Neto3". Um filho de um filho entra com recuo e `↳`, um nível por vez.
-- **Decidir na linha (1.9.15).** Quando o pedido preso muda a linha de um agente, a linha mostra **Aprovar**, **Recusar** e
+- **Decidir na linha.** Quando o pedido preso muda a linha de um agente, a linha mostra **Aprovar**, **Recusar** e
   **Ver pedido ›**, e o estado vira `Espera você · pediu abrir Designer` (ou `fechar`). Quem ainda não abriu aparece
   tracejado, com o recuo de quem o pediu. Se o mesmo pedido já está na barra à vista, a linha fica só com **Ver pedido ›**.
 - **Clicar numa linha** abre a conversa daquele agente no mesmo lugar, com a migalha `← Maestro 4 › Designer UX/UI`. Um agente
@@ -710,7 +708,7 @@ que vá atrás da chave do usuário (`ORK_CHAVE`) de propósito.
 - O **cartão no Quadro**, quando está pequeno, mostra o nome em letra grande, o estado em palavra e a última fala, e
   **Responder** quando espera você.
 - O histórico do terminal numa conversa em chat vira uma linha, `2 mensagens no terminal`, que abre com um clique.
-- **Modelo e esforço na barra (1.9.15).** A pílula do modelo da barra da conversa abre um menu com **Modelo** e
+- **Modelo e esforço na barra.** A pílula do modelo da barra da conversa abre um menu com **Modelo** e
   **Esforço**. Com a conversa livre, a troca é na hora e a conversa continua. Com ela ocupada, o menu abre apagado e diz
   por quê. O modelo aparece com um nome só (`Haiku 5.5 · baixo`, na pílula e no cabeçalho), o esforço em português (baixo,
   médio, alto, extra, máx), um **✓** marca o modelo em uso e **padrão** fica aceso quando nenhum esforço foi escolhido.
@@ -740,11 +738,11 @@ No canto inferior direito do quadro, dois botões:
 Mostra quanto da conta Claude e Codex já foi usado. O aviso é só informação: não bloqueia nada.
 
 - **Resumo**: o velocímetro mostra só os agentes que já deram número. Quem não informa não aparece como 0%.
-- **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. A cor fica âmbar a partir de 80% e vermelha a partir de 95%. (Na 1.9.17 o selo da barra de páginas saiu.)
+- **O velocímetro** fica embaixo à direita, no canto do quadro: clicar abre o uso de cada conta, com **reseta em…** e **atualizado há…**. A cor fica âmbar a partir de 80% e vermelha a partir de 95%.
 - **Configurações › Geral**, cartão **Uso da conta**, com a chave **Mostrar o velocímetro de uso da conta** (liga e desliga o velocímetro; ligada por padrão).
 - **Claude**: a janela de **semana**; a de **5 h** pela linha de status, só em terminal (abaixo). A semana por modelo (por exemplo o Fable, que o `/usage` mostra) **não aparece no painel nesta versão**: o Claude não manda esse número ao Orkester.
 - **Codex**: a janela de **5 h** e a de **semana**.
-- **Janela de 5 h do Claude, pela linha de status (1.9.17, só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. A linha de 5 h **só aparece com dado** ou, quando a linha de status confirma que a conta não tem a janela, com **não se aplica**. Sem nenhum dos dois, ela não aparece; nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
+- **Janela de 5 h do Claude, pela linha de status (só em terminal):** o cartão de Claude em terminal recebe uma linha de status que o Orkester lê (um só `--settings`, com o do cartão e o nosso). Não entra no chat. Não é injetada se o cartão ou o `~/.claude/settings.json` já tem `statusLine` (o global só é lido) ou se o do cartão é ilegível. Precisa de `node` no PATH: sem ele a linha não sai. A linha de 5 h **só aparece com dado** ou, quando a linha de status confirma que a conta não tem a janela, com **não se aplica**. Sem nenhum dos dois, ela não aparece; nunca 0%. A semana também vem da linha de status; se as duas fontes trazem a mesma janela, vale a leitura mais nova.
 - **"Não sei"**: valor fora de 0 a 100, negativo ou ausente aparece como "?" e nunca como 0%. Janela cujo horário de
   reset já passou some.
 - **Como é lido**: o Claude informa pelo próprio processo; o Codex pelos cartões em chat e pelas últimas sessões do
@@ -849,7 +847,7 @@ juntar ao lado do agente ou **Fechar o visor e parar de abrir**; **Mostrar as li
 árvore…** e **Desfazer a árvore**. No quadro, uma bolinha com o nome da árvore fica entre o agente e os visores:
 clicar recolhe ou abre todos; arrastar leva a árvore inteira. Um agente cria árvores com `ork arvore`.
 
-**Código herdado** (1.9.24): quando um agente passa o papel com `ork passar`, as árvores de código dele chegam **recolhidas**, perto do sucessor, com a marca **herdada de <nome>** (quem passou). Um visor solto, fora de árvore, fica onde estava.
+**Código herdado**: quando um agente passa o papel com `ork passar`, as árvores de código dele chegam **recolhidas**, perto do sucessor, com a marca **herdada de <nome>** (quem passou). Um visor solto, fora de árvore, fica onde estava.
 
 **Um arquivo só**: explorador → **Ver o código no quadro**. Menu do cartão de código: ver inteiro / ver o que
 mudou, abrir / recolher, tirar da coluna do agente / devolver, abrir no programa do sistema, mostrar a pasta.
@@ -893,7 +891,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
 - **Menu do espaço**: Abrir, Abrir em nova janela, Ir para a janela dele, Renomear…, Mostrar a pasta do espaço (abre a própria pasta do espaço; se não abre, avisa com o motivo),
   **Trocar a pasta…**, Novo andar…, **Apagar espaço…** (o quadro, os post-its e os andares saem do app; a pasta do
   projeto e os ramos do git não são tocados; feche a janela dele antes).
-- **Trocar a pasta…** (1.9.9): muda a pasta do projeto do espaço, no menu dele (vale para o espaço aberto aqui, para o
+- **Trocar a pasta…**: muda a pasta do projeto do espaço, no menu dele (vale para o espaço aberto aqui, para o
   fechado e para o aberto em outra janela). Abre o seletor de pastas do Windows e, escolhida a pasta, vale daqui em diante: os cartões novos abrem nela e
   os Arquivos, o Leitor, o visor do código e as rotinas novas passam a usá-la. A troca fica gravada: sobrevive a mexer
   no quadro e a fechar e reabrir o app. Casos:
@@ -908,7 +906,7 @@ no mesmo projeto sem se atropelar. O andar principal se chama **Térreo**.
     principal…** ou **Apagar andar…** antes. A recusa vem antes do seletor.
   - Escolher a mesma pasta que já está não faz nada. Limite conhecido: **Ctrl+Z** no quadro depois da troca pode
     soltar os cartões da pasta antiga; ao reabrir o app, eles abrem na pasta nova (os terminais vivos não mudam).
-- **Pasta ampla ou de rede: só com a sua permissão** (1.9.9). Você pode usar o `C:\` inteiro, `C:\Users` ou uma
+- **Pasta ampla ou de rede: só com a sua permissão**. Você pode usar o `C:\` inteiro, `C:\Users` ou uma
   pasta de rede, mas o Orkester não enxerga uma pasta dessas sem você dizer que sim. Vale para **pasta ampla** (a
   raiz de um disco, a pasta de todos os usuários ou qualquer pasta acima da sua pasta de usuário) e para **pasta de
   rede** (`\\servidor\x`). A pergunta é uma janela do Windows que nada na tela consegue pular, com **Usar esta
@@ -1012,7 +1010,7 @@ Quatro abas: **Agentes**, **Funções**, **Presets**, **Partituras**.
 
 **Agentes**: todos os agentes vivos de todos os espaços, só para ler ("daqui não se comanda agente nenhum"). Filtros
 por **Espaço**, **Situação** (livre, ocupado, numa pergunta, encerrado) e **Motor**; **Recolher todos / Abrir
-todos**. Cada cartão mostra função, motor, modelo · esforço (`padrão` quando nenhum foi escolhido; desde a 1.9.7, com o
+todos**. Cada cartão mostra função, motor, modelo · esforço (`padrão` quando nenhum foi escolhido; com o
 que o config do motor diz entre parênteses, em tom suave, como "padrão (gpt-5.6-terra · high)", lido só das chaves de
 modelo e esforço de `~/.claude/settings.json` ou `~/.codex/config.toml`; sem leitura, fica só `padrão`), caixa ("N recados esperando") e as tarefas do Kanban
 (clicar abre a tarefa, trocando a janela para o espaço dele). Atualiza a cada 3 s.
@@ -1022,7 +1020,7 @@ que se espera dele, o que não fazer…"). **Nova função**, **Desfazer altera�
 erro: sem nome, nome repetido, prompt vazio, modelo inválido, esforço que o motor não aceita). Um agente abre uma
 função com `ork abrir claude --funcao "Nome"`. Uma função pode ser escolhida como **coordenador** opcional do espaço (veja [A página Kanban](#página-kanban)); "Maestro" é só um nome comum para ela.
 
-**Foto da função (1.9.16).** Na página Funções, cada função pode ter uma foto no lugar da sigla. Clique em **Foto**
+**Foto da função.** Na página Funções, cada função pode ter uma foto no lugar da sigla. Clique em **Foto**
 (ou **Trocar foto**) e escolha um PNG, JPG ou WebP de até 5 MB. A imagem é cortada no centro, quadrada, e salva com 128 × 128.
 **Tirar** volta à sigla. Recusas: arquivo acima de 5 MB, lado maior que 4096 px, formato errado ou arquivo que não abre.
 Sem foto (ou se o arquivo sumiu), o círculo mostra a sigla e a cor da função. A foto aparece no painel do time e nos
@@ -1065,7 +1063,7 @@ cartão**.
 **Colunas**: duplo clique no nome renomeia. Em Demandas, **+ Demanda** abre um campo que fica aberto para a
 próxima. A coluna de delegar mostra quem é o coordenador e se está livre, ou "sem coordenador" (ou "<função> não está aberto").
 
-**Tarefa**: número, título, etiquetas, comentários, um chip por agente trabalhando nela (com a situação) e, desde a 1.9.12, a linha **Agora** e o tempo na coluna (veja Ler o cartão, logo abaixo). Clique abre o **painel** à direita, em três blocos: **Entender** (o `#N`, o tempo na coluna, o título editável, a descrição em Markdown, com o lápis para editar, e a caixa **Agora**); **Agir** (**Entregar a…** (qualquer agente Claude ou Codex aberto; **Retirar** desfaz), **Coluna**, **Trabalhando nela** (Ir ao cartão, tirar, **+ pôr um agente**, que avisa a caixa dele) e **Comentários** (Ctrl+Enter envia)); e **Histórico**, recolhido toda vez que você abre a tarefa: os comentários anteriores, **Trabalhou nela** (os agentes que já passaram por ela; os abertos ficam em Trabalhando nela), as etiquetas (até 8, de até 24 letras; dá para digitar várias de uma vez separadas por vírgula, `cliente-a, 1.9.7`, e Enter; repetida entra uma vez só, a mais longa é cortada em 24 e a que passa de 8 fica de fora, e o aviso diz qual; o campo sugere as etiquetas em uso no espaço; na criação vai só o título, e as etiquetas entram depois, no painel), a pasta e quem criou. **Apagar (vai para a lixeira)** fica no fim do painel, fora do Histórico.
+**Tarefa**: número, título, etiquetas, comentários, um chip por agente trabalhando nela (com a situação), a linha **Agora** e o tempo na coluna (veja Ler o cartão, logo abaixo). Clique abre o **painel** à direita, em três blocos: **Entender** (o `#N`, o tempo na coluna, o título editável, a descrição em Markdown, com o lápis para editar, e a caixa **Agora**); **Agir** (**Entregar a…** (qualquer agente Claude ou Codex aberto; **Retirar** desfaz), **Coluna**, **Trabalhando nela** (Ir ao cartão, tirar, **+ pôr um agente**, que avisa a caixa dele) e **Comentários** (Ctrl+Enter envia)); e **Histórico**, recolhido toda vez que você abre a tarefa: os comentários anteriores, **Trabalhou nela** (os agentes que já passaram por ela; os abertos ficam em Trabalhando nela), as etiquetas (até 8, de até 24 letras; dá para digitar várias de uma vez separadas por vírgula, `cliente-a, 1.9.7`, e Enter; repetida entra uma vez só, a mais longa é cortada em 24 e a que passa de 8 fica de fora, e o aviso diz qual; o campo sugere as etiquetas em uso no espaço; na criação vai só o título, e as etiquetas entram depois, no painel), a pasta e quem criou. **Apagar (vai para a lixeira)** fica no fim do painel, fora do Histórico.
 
 **Arrastar**: leve a tarefa entre colunas (Esc cancela). **Soltar na coluna de delegar = entregar ao coordenador**: ele recebe o pedido na caixa dele. O coordenador é o
 agente Claude ou Codex vivo com a função escolhida em **Coordenador do espaço…**; sem ele aberto, a coluna recusa e
@@ -1108,7 +1106,7 @@ Limites: 500 tarefas, título 120 caracteres, descrição 8 KB, 12 colunas, lixe
 
 [//]: # "paginas/kanban/{Coluna,pastas,PainelDaTarefa,filtros}.ts(x), shared/kanban.ts, shared/kanbanOrganizar.ts, main/kanban.ts (1.9.7, K1, K2 e Organizar simples)"
 
-Desde a 1.9.7 cada coluna agrupa as tarefas em **pastas recolhíveis** (uma por versão, por exemplo), para o Feito não
+Cada coluna agrupa as tarefas em **pastas recolhíveis** (uma por versão, por exemplo), para o Feito não
 virar uma lista sem fim. Serve para qualquer espaço: as pastas vêm das **etiquetas** das tarefas.
 
 - **Na coluna**: as tarefas sem pasta ficam no alto; depois, as pastas, da mais nova para a mais velha. Clique no
@@ -1143,7 +1141,7 @@ virar uma lista sem fim. Serve para qualquer espaço: as pastas vêm das **etiqu
 - **Pelos agentes**: `ork kanban pasta` e `--pasta` no criar e no editar (veja [`ork.pt-BR.md`](ork.pt-BR.md#kanban));
   pelo MCP, `pasta` em `kanban_criar`/`kanban_editar`. Organizar muitas tarefas de uma vez é sempre seu, pela página.
 
-**Entregar e coordenar (1.9.8b):**
+**Entregar e coordenar:**
 - **Entregar a…** no painel da tarefa escolhe quem a recebe. O agente recebe o pedido completo. **Retirar** devolve a tarefa à coluna de antes.
 - **Coordenador do espaço** (opcional): no **⋯** do Kanban. Escolha a função que recebe as tarefas soltas na coluna de delegar ("Com o Maestro"). **nenhum** deixa o espaço sem coordenador: a coluna mantém o nome e diz "sem coordenador". Nada mais quebra.
 - Agente que recebe uma tarefa não vira coordenador. Terceiro agente não cancela a entrega alheia. Entregar é só do usuário: pela página, por `ork kanban entregar` de fora do app, ou pelo MCP (`kanban_entregar`). Entre agentes, o pedido vai com `ork pedir --tarefa N`.
@@ -1319,7 +1317,7 @@ Código, HTTP, credenciais, limites e receitas) está em [`fluxos.pt-BR.md`](flu
 | | **Definir campos** | põe ou troca campos nos itens |
 | Fora do Orkester | **Código** | JavaScript isolado, sem disco e sem rede, 5 segundos de execução. **Sensível** |
 | | **HTTP** | chama uma API na internet, com a chave de uma API de Conexões › APIs se precisar (o campo **API** lista só as que cobrem o host da URL; **Criar API** abre o formulário já com o host). Com uma API "só lê", um método de escrita é avisado na tela e recusado antes de sair. **Sensível** |
-| | **Ferramenta MCP** | chama uma ferramenta de um servidor de Conexões › MCPs › Servidores de fora: escolha o servidor e a ferramenta, e os campos saem do esquema dela (1.9.7). Ferramenta que mudou fica bloqueada até você rever. **Sensível** |
+| | **Ferramenta MCP** | chama uma ferramenta de um servidor de Conexões › MCPs › Servidores de fora: escolha o servidor e a ferramenta, e os campos saem do esquema dela. Ferramenta que mudou fica bloqueada até você rever. **Sensível** |
 
 **Ligar**. Pelo interruptor da lista ou do editor. Precisa de pelo menos um gatilho e de nenhum cartão ou coluna "a
 escolher". Fluxo com nó **sensível** (Código, HTTP, Ferramenta MCP ou Comando no shell) abre antes uma confirmação com
@@ -1355,7 +1353,7 @@ da janela; sem janela, numa notificação do Windows (falha: no máximo um aviso
 
 **Bandeja: com fluxo ligado, fechar a janela não encerra.** Se há pelo menos um fluxo ligado em qualquer espaço,
 fechar a última janela deixa o Orkester rodando na bandeja do Windows (perto do relógio), com o ícone "Orkester · N
-fluxos ligados" (e, desde a 1.9.7, "· N agentes seguem abertos" quando há agentes vivos): os agentes seguem vivos e
+fluxos ligados" (e, "· N agentes seguem abertos" quando há agentes vivos): os agentes seguem vivos e
 os fluxos seguem disparando. Na primeira vez, um balão explica, dizendo também quantos agentes seguem abertos. Clique no
 ícone (ou **Abrir**, no menu dele) para reabrir as janelas; abrir o atalho do Orkester também reabre. **Para fechar de
 vez, use Sair no ícone da bandeja.** Se o último fluxo ligado for desligado com o app na bandeja, ele sai sozinho. Sem
@@ -1405,7 +1403,7 @@ Até 50 temas e 30 plugins; arquivo `.css` de até 64 KB.
 
 [//]: # "paginas/conexoes/Conexoes.tsx, paginas/conexoes/Credenciais.tsx, paginas/conexoes/ServidoresDeFora.tsx, shared/chaves.ts, shared/ferramentasMcp.ts, shared/fluxos/credenciais.ts, main/portais.ts"
 
-O que liga o Orkester ao que está fora dele. Desde a 1.9.9 as seis abas ficam em **dois grupos**, com o nome do grupo
+O que liga o Orkester ao que está fora dele. As seis abas ficam em **dois grupos**, com o nome do grupo
 em cima de cada fileira:
 
 | Grupo | Abas | Pergunta que o grupo responde |
@@ -1413,9 +1411,7 @@ em cima de cada fileira:
 | **Quem usa o Orkester** | **Chaves** · **MCP do Orkester** · **Páginas** | quem de fora entra no Orkester e com que chave |
 | **O que o Orkester usa** | **APIs** · **MCPs** · **Portais** | o que o Orkester chama ou abre lá fora, com o seu login |
 
-Voltar a Conexões abre a última aba que você usou (até fechar o app). A primeira vez abre em **Chaves**. Até a 1.9.8
-havia uma aba só chamada **MCP**, com as duas coisas dentro; agora o servidor do Orkester está em **MCP do Orkester** e
-os servidores de outros em **MCPs**.
+Voltar a Conexões abre a última aba que você usou (até fechar o app). A primeira vez abre em **Chaves**.
 
 #### Quem usa o Orkester
 
@@ -1435,7 +1431,7 @@ instalada (veja [Páginas próprias](#páginas-próprias-)).
 
 #### O que o Orkester usa
 
-**APIs** (era **Credenciais** até a 1.9.6): a chave de cada API que as [páginas "+"](#páginas-próprias-), o nó
+**APIs**: a chave de cada API que as [páginas "+"](#páginas-próprias-), o nó
 **HTTP** dos [fluxos](#página-fluxos) e o cabeçalho de um servidor MCP http usam sem que o valor apareça. Páginas e
 fluxos chamam a API pelo **nome**. **Guardar uma API**: **Nome** (como páginas e fluxos vão chamá-la, "ClickUp"),
 **Tipo** (**Token (Bearer)**, **Cabeçalho próprio** com o **Nome do cabeçalho**, ou **Usuário e senha (Basic)**),
@@ -1459,7 +1455,7 @@ o nó Código. Até 100 (APIs e segredos somados). Detalhes no [guia dos fluxos]
 
 **MCPs**, em duas partes:
 
-- **Servidores de fora** (1.9.7): os servidores MCP que o Orkester usa no nó **Ferramenta MCP** dos fluxos e nas
+- **Servidores de fora**: os servidores MCP que o Orkester usa no nó **Ferramenta MCP** dos fluxos e nas
   páginas "+" em que você marcar o servidor. **Adicionar servidor** (stdio: o comando, os argumentos, a pasta e as
   variáveis, cada uma em texto ou num **Segredo**, com **Criar segredo** ali mesmo; ou http: a URL e um cabeçalho de
   uma API de **APIs**, só https), **Importar do Claude Code** e **Importar de um arquivo…** (lê os `mcpServers`; o que é
@@ -1469,12 +1465,12 @@ o nó Código. Até 100 (APIs e segredos somados). Detalhes no [guia dos fluxos]
   vermelho, "pode mudar coisas"), **Rever ferramentas mudadas** (aparece quando uma ferramenta mudou: ela fica
   bloqueada até você aceitar), **Editar**, **Pausar / Religar** e **Remover**. Um servidor HTTP que entra por login
   (o do ClickUp) fica com o selo **Precisa de login (ainda não suportado)**.
-- **Segredos dos servidores** (1.9.7; desde a 1.9.9 dentro da aba **MCPs**, abaixo dos servidores): o valor de uma
+- **Segredos dos servidores** (dentro da aba **MCPs**, abaixo dos servidores): o valor de uma
   variável de ambiente que um servidor stdio lê. Não tem domínio e nunca vai em cabeçalho nem em pedido HTTP.
   **Guardar um segredo** abre o formulário; cada segredo tem o mesmo cartão das APIs (**Trocar o valor**, **Editar**,
   **Apagar**, que pergunta `Apagar o segredo "Nome"?` e lista os servidores que o usam); o botão do formulário é
   **Guardar o segredo**. O servidor cita o segredo pelo id, então renomear não o quebra. Mesmo cofre e mesmo arquivo
-  das APIs; a aba **APIs** não lista segredos (até a 1.9.6 eles apareciam na aba Credenciais).
+  das APIs; a aba **APIs** não lista segredos.
 
 Detalhes em [`mcp.pt-BR.md`](mcp.pt-BR.md#servidores-de-fora). Os avisos do app que mandam você para cá (o servidor
 pausado, a ferramenta que mudou, o servidor que precisa de login) dizem **Conexões › MCPs**.
@@ -1497,13 +1493,13 @@ completo**.
 
 - **Ligar**: vêm desligadas porque rodam código de fora (isolado do seu PC). Ligue em Configurações › Conexões › **Páginas**,
   ou pelo **+** → **Ligar páginas**.
-- **Adicionar** (botão **+**): os exemplos prontos **Resumo do espaço** e **Eco de API** (1.9.7; testa o pedido a uma
+- **Adicionar** (botão **+**): os exemplos prontos **Resumo do espaço** e **Eco de API** (testa o pedido a uma
   API pelo app com o httpbin.org, um serviço público de teste, e uma API de valor inventado), **Escolher pasta…** (uma
   pasta sua) ou **Pedir a um agente para criar** (vira uma demanda no Kanban, entregue ao agente que você escolher; abaixo da
   descrição, marque **APIs que ela vai usar** e **MCPs que ela vai usar**: a demanda leva só nomes, domínios e "só lê /
   escreve", nunca a chave). O app lê a pasta sem rodar nada e mostra o diálogo de aceite com cada
   permissão; **Adicionar e permitir** copia a página e põe o ícone na barra.
-- **APIs e MCPs que a página enxerga (1.9.7)**: quem decide é você, não o manifesto. O aceite tem
+- **APIs e MCPs que a página enxerga**: quem decide é você, não o manifesto. O aceite tem
   duas seções: **APIs que esta página enxerga** (todas as suas APIs de Conexões › APIs, uma caixa cada; marcada, aparece
   **também escreve**, só se o teto da API deixa, em vermelho quando marcada; **Criar API** com o domínio já
   preenchido) e **MCPs que esta página enxerga** (os servidores de Conexões › MCPs, menos os que precisam de login; marcar um abre as ferramentas dele,

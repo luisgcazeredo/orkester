@@ -2,8 +2,6 @@
 
 [English](paginas.md) · Português
 
-[//]: # (Fontes: app/src/shared/paginas.ts, app/src/shared/paginasApi.ts, app/src/main/paginasApi.ts, app/src/main/paginas.ts, app/src/preload/pagina.ts, app/src/preload/conferirDaPagina.ts, app/src/renderer/src/paginas/extra/*, app/exemplos/paginas/resumo-do-espaco/. Este arquivo aparece dentro do app em "+" → "Guia completo", pelo Markdown do Leitor, que mostra HTML cru como texto: nada de comentário HTML aqui, use esta forma.)
-
 Uma **página própria** é uma pasta com uma tela web (HTML, CSS e JavaScript) que entra na barra da esquerda do
 Orkester pelo botão **+** e abre ali dentro, ao lado das páginas do app. Ela pode mostrar os agentes do espaço ao
 vivo, mandar recados a agentes que você ligou a ela, guardar dados próprios, falar com sites que ela declarar, ler
@@ -269,7 +267,7 @@ Aponte só para rotas que **não mudam nada**.
 **`local` e `rede` não andam juntos.** Uma página que lê algo do seu PC não pode ter por onde mandar isso para a
 internet. O manifesto com as duas é recusado.
 
-**`api` e `mcp` no manifesto são sugestões (1.9.7).** Não pedem permissão, não aparecem na lista de permissões e
+**`api` e `mcp` no manifesto são sugestões.** Não pedem permissão, não aparecem na lista de permissões e
 nunca concedem nada. Servem para o aceite pré-marcar a API ou o servidor certo e guardar o nome que a página usa.
 Uma página que não traz `api` nem `mcp` também pode enxergar APIs e MCPs: basta você marcar.
 
@@ -1418,7 +1416,7 @@ Para quem quer saber o que acontece por baixo:
 3. Na moldura da página, **Escolher agentes…** → escolha um agente Claude ou Codex do espaço.
 4. Escreva um recado e envie; peça ao agente para responder com `ork pagina responder "Resumo do espaço" "…"`.
 
-**Eco de API** (1.9.7). Mostra o pedido pelo app sem precisar de conta nenhuma: usa o httpbin.org, um serviço público
+**Eco de API**. Mostra o pedido pelo app sem precisar de conta nenhuma: usa o httpbin.org, um serviço público
 de teste que devolve o que recebe. O código está em
 [`app/exemplos/paginas/eco-de-api/`](../app/exemplos/paginas/eco-de-api/). O manifesto sugere uma API chamada `eco`
 para `httpbin.org`, com escrita.

@@ -51,7 +51,7 @@ still the permission.
 
 ## Working with other agents
 
-**Chat card (1.9.13).** A Claude card in chat mode answers `ork pedir`, `ork ver`, `ork esperar` and `ork entregar` as a terminal card does. `ork quem` and `ork ver` mark it `· chat` on its line, and `ork ver` shows the conversation as text. There is no screen for keys: `ork teclas` accepts only `esc` and `enter` (see the table). A permission request to edit or run a command is for the user only, in the window; no `ork` answers it. See [Chat](manual.md#chat).
+**Chat card.** A Claude card in chat mode answers `ork pedir`, `ork ver`, `ork esperar` and `ork entregar` as a terminal card does. `ork quem` and `ork ver` mark it `· chat` on its line, and `ork ver` shows the conversation as text. There is no screen for keys: `ork teclas` accepts only `esc` and `enter` (see the table). A permission request to edit or run a command is for the user only, in the window; no `ork` answers it. See [Chat](manual.md#chat).
 
 | Command | What it does |
 |---|---|
@@ -89,18 +89,18 @@ Options for `ork abrir`:
 
 `ork pedir` also takes `--arquivo`, `--tarefa`, `--sem-esperar` and `--tempo`. `ork entregar` takes `--arquivo` and `--para "Name"`. An agent that runs in the Auto column (see the kanban section) also takes `ork entregar --duvida "question"`, which puts the question to the user and leaves the task where it is; outside the Auto it is refused.
 
-**A conversation outside the canvas (1.9.14).** `ork abrir --fora` opens a Claude conversation with no card and no place on the canvas: it lives only on the Chat page, and only Claude has chat. Whoever is in one of them opens its children outside too, linked to it and in terminal. `ork quem` marks them `· fora do quadro`, `ork quadro` lists them under **Fora do quadro**, and the canvas verbs (move, arrange, delete, name, link, annotate, band, score, tree) refuse them and say so. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` and `ork passar` work as usual.
+**A conversation outside the canvas.** `ork abrir --fora` opens a Claude conversation with no card and no place on the canvas: it lives only on the Chat page, and only Claude has chat. Whoever is in one of them opens its children outside too, linked to it and in terminal. `ork quem` marks them `· fora do quadro`, `ork quadro` lists them under **Fora do quadro**, and the canvas verbs (move, arrange, delete, name, link, annotate, band, score, tree) refuse them and say so. `ork pedir`, `ork entregar`, `ork quem`, `ork fechar` and `ork passar` work as usual.
 
-**Codex in chat (1.9.16).** `ork motor` accepts Codex in chat (`ork pedir` reaches a Codex in chat). A Codex card in chat asks for the same
+**Codex in chat.** `ork motor` accepts Codex in chat (`ork pedir` reaches a Codex in chat). A Codex card in chat asks for the same
 approval as Claude, with Accept and Refuse. Changing the model or effort (`ork modelo`) of a Codex card in chat does not reopen
 the process: it applies from the next message. A Codex folder not on its trusted list does not block: Codex runs there, and the card shows the note once. Trust applies to Claude only.
 
-**Child in its opener's folder (1.9.16).** An agent opened by another card inherits the folder of whoever opened it. If you pass
+**Child in its opener's folder.** An agent opened by another card inherits the folder of whoever opened it. If you pass
 `--pasta`, or the role has a folder, those win. Whoever has no folder passes no inheritance.
 
-**Codex in chat, part 2 (1.9.17).** The Pede aprovação key works for Codex too: `ork abrir` with the key turns the gate on, and `ork` can wait up to 100 s for you. A terminal conversation reaches the chat as `carregando…` (loading), without resuming it. Live code: at the end of each command that writes files, up to 5 files. `ork motor` still works for Codex in any folder.
+**Codex in chat, part 2.** The Pede aprovação key works for Codex too: `ork abrir` with the key turns the gate on, and `ork` can wait up to 100 s for you. A terminal conversation reaches the chat as `carregando…` (loading), without resuming it. Live code: at the end of each command that writes files, up to 5 files. `ork motor` still works for Codex in any folder.
 
-**Ask for approval first (1.9.15).** If the approving conversation (the root) has the **Pede aprovação** key on, these verbs
+**Ask for approval first.** If the approving conversation (the root) has the **Pede aprovação** key on, these verbs
 wait for the user's decision: `ork abrir` (and `ork trocar`, `ork partitura usar`); `ork fechar` (and `ork sair
 --com-as-minhas` with live agents still open, which becomes a close); `ork kanban criar` and `ork kanban mover`; `ork fluxo
 ligar` and `ork fluxo rodar` (once per version of the agent's flow). **They do not ask:** `ork pedir`, `ork entregar`,
@@ -125,7 +125,7 @@ field without the Enter (a warning on screen, for example). Then `ork abrir` doe
 the request is already written in the field and went into the new card's inbox, that the app sends it by itself when
 it is safe (it presses only Enter, with no new paste), and that you must not repeat it. Use `ork ver "Name"` if you
 want to look. A long request that does not fit in the field (Claude shows "↑ N more") is found and sent on its own, with
-no need for `ork teclas "Name" enter`. The opposite holds since 1.9.9: if the field is **scrolled with the end of the
+no need for `ork teclas "Name" enter`. The opposite holds: if the field is **scrolled with the end of the
 request out of sight** (Claude shows "↓ N more" on the bottom rule), the app does not know what is there: it does not
 paste the next message on top or press an extra Enter, and the message waits (after 3 min with the field still like that, whoever sent it gets the "NÃO foi enviado" (not sent)
 alarm). Look at the screen with `ork ver "Name"`.
@@ -194,7 +194,7 @@ ork git blame src/api.ts
 - **Also refused**, before git runs: `--output`, `--ext-diff`, `--textconv`, `--no-index`, `--contents`, `-c`, `-C`, `-O`,
   `--git-dir`, `--work-tree` and `--exec` (also abbreviated, with `=` or glued), and a path outside the card's folder
   (`..`, an absolute path, `:/`, `:(top)`).
-- **Submodules (1.9.9).** Entering a submodule would run git inside it, with its own configuration: so
+- **Submodules.** Entering a submodule would run git inside it, with its own configuration: so
   `--recurse-submodules` is refused, and `--submodule` only works as `--submodule=short` (`--submodule`, `=log` and
   `=diff` are refused). The app already runs git with `diff.submodule=short` and `status.submoduleSummary=false`: a
   submodule shows only as a commit hash, and `status` does not summarize what changed inside it. Options that merely
@@ -304,15 +304,15 @@ goes into each task's history.
 
 `ork abrir --tarefa N` and `ork pedir --tarefa N` put the agent to work on task #N and quote the task in the request. `ork abrir shell --tarefa N` is refused: nothing opens.
 
-**Folders (1.9.7).** Each column can group its tasks into collapsible folders (one per version, for example). An agent
+**Folders.** Each column can group its tasks into collapsible folders (one per version, for example). An agent
 puts a task into a folder with `ork kanban pasta` or `--pasta`. A task without a folder that reaches the final column
 with a version label (`1.9.7`, `v2.0`) goes into that version's folder on its own; the user turns this off on the page.
 Organizing many tasks at once (by version or by label) belongs to the user, through the column's ⋯ menu on the Kanban
 page: there is no `ork` verb or MCP tool for it.
 
-**Warning on create and edit (1.9.12).** It does not block: the task is created (or edited) anyway. If the description comes empty or is only a path, or the title goes past 80 letters, the reply has `Aviso: …` lines (the text is in Portuguese) after the first line (`#7 criada em "Fazendo".`), which does not change. Adjust with `ork kanban editar`. Editing only the tag does not warn.
+**Warning on create and edit.** It does not block: the task is created (or edited) anyway. If the description comes empty or is only a path, or the title goes past 80 letters, the reply has `Aviso: …` lines (the text is in Portuguese) after the first line (`#7 criada em "Fazendo".`), which does not change. Adjust with `ork kanban editar`. Editing only the tag does not warn.
 
-**Column time limit (1.9.12).** How long a task may stay in a column before it turns amber is set only by the user, in the column's ⋯ on the Kanban page: there is no `ork` command and no MCP tool for it.
+**Column time limit.** How long a task may stay in a column before it turns amber is set only by the user, in the column's ⋯ on the Kanban page: there is no `ork` command and no MCP tool for it.
 
 The `--arquivo` file may carry a UTF-8 BOM (Windows PowerShell's `Set-Content -Encoding utf8` writes one): `ork` strips it when reading, in every command.
 
@@ -338,7 +338,7 @@ Rules for the agent:
 - **Code, HTTP, MCP tool or Shell command:** the flow is born (or stays, when edited) off, and `ligar` is refused. Only the user
   turns it on, on the page, seeing those nodes. `rodar` also refuses while the user has not approved those nodes.
 - **Who receives:** where a node talks to an agent (message `para` and `entregaPara`, Query `agente` and `responsavel`), the
-  JSON takes a card id, `{ "id": "maestro", "nome": "…" }` (the space's coordinator, if there is one) or, since 1.9.9,
+  JSON takes a card id, `{ "id": "maestro", "nome": "…" }` (the space's coordinator, if there is one) or
   `{ "id": "funcao", "nome": "Revisor" }`: the live agent (Claude or Codex) with that role **at the moment of the firing**.
   With nobody open, the message gives `sem-destino` and the flow stays on. Details in
   [`fluxos.md`](fluxos.md#who-receives-an-agent-or-a-role).

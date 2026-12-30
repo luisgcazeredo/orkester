@@ -2,11 +2,11 @@
 
 [English](mcp.md) · Português
 
-O MCP aparece no Orkester de dois jeitos, e esta página trata dos dois:
+O MCP (Model Context Protocol) é o padrão que liga assistentes de código a ferramentas. No Orkester ele aparece de dois jeitos:
 
 - **O MCP do Orkester (servidor):** o seu Claude Code, o Codex ou outro cliente lê o quadro e põe trabalho nele. É
   tudo daqui até [Como funciona](#como-funciona).
-- **Servidores de fora (cliente, 1.9.7):** o Orkester usa as ferramentas de outro servidor MCP (o n8n-mcp, um de
+- **Servidores de fora (cliente):** o Orkester usa as ferramentas de outro servidor MCP (o n8n-mcp, um de
   planilhas…) nos fluxos e nas páginas "+". Está em [Servidores de fora](#servidores-de-fora).
 
 O `ork` é para os agentes **dentro** do quadro. O servidor MCP é para tudo o que está **fora** dele — o seu
@@ -167,11 +167,11 @@ Código: [`app/src/mcp/orkester.ts`](../app/src/mcp/orkester.ts) (o servidor),
 
 ## Servidores de fora
 
-Desde a 1.9.7 o Orkester também é **cliente** MCP: você cadastra servidores de outros (o n8n-mcp, um de planilhas, um
+O Orkester também é **cliente** MCP: você cadastra servidores de outros (o n8n-mcp, um de planilhas, um
 seu) e usa as ferramentas deles no nó [Ferramenta MCP](fluxos.pt-BR.md#ferramenta-mcp--foramcp) dos fluxos e nas
 páginas "+" em que você marcar o servidor ([o que a página enxerga](#o-que-a-página-enxerga)). Fica em
 Configurações › Conexões › aba **MCPs**, na parte
-**Servidores de fora**, com os **Segredos dos servidores** logo abaixo. Desde a 1.9.9 isso é uma aba só dela, no grupo **O que o
+**Servidores de fora**, com os **Segredos dos servidores** logo abaixo. É uma aba própria, no grupo **O que o
 Orkester usa**: o servidor MCP **do** Orkester (**Ligar programas ao Orkester**, o passo a passo das chaves) ficou na aba
 vizinha, **MCP do Orkester**, no grupo **Quem usa o Orkester**.
 
@@ -211,7 +211,7 @@ os espaços. Não há verbo `ork` nem ferramenta MCP para mexer neles: só a jan
 - **Chave nos argumentos ou na URL:** um servidor que traz uma chave nos argumentos de linha de comando (um
   `--api-key …`, um token com cara de token) ou na URL (senha, chave na consulta) **não é oferecido**. O aviso diz onde
   ela está (por exemplo, "argumento 4, o valor de --api-key"), nunca o valor: mova a chave para uma variável de
-  ambiente do servidor (stdio) ou para um cabeçalho (http) e importe de novo. O detector (1.9.8) separa chave de
+  ambiente do servidor (stdio) ou para um cabeçalho (http) e importe de novo. O detector separa chave de
   caminho e de ajuste: valor que começa com `./`, `../`, `~/`, `C:\` ou `\\servidor`, um `.nome` curto (`.env`), um
   nome com extensão de arquivo conhecida (`minhas-chaves.json`, `pasta\chave.pem`) e um caminho absoluto `/a/b` de dois
   ou mais pedaços, nenhum com cara de token, são caminhos e não alarmam; também não alarmam um número de até 8 dígitos depois de
@@ -261,7 +261,7 @@ os espaços. Não há verbo `ork` nem ferramenta MCP para mexer neles: só a jan
 
 ### Segredos dos servidores
 
-Desde a 1.9.7, os segredos (o valor de uma variável de ambiente que um servidor stdio lê, como a chave do n8n-mcp)
+Os segredos (o valor de uma variável de ambiente que um servidor stdio lê, como a chave do n8n-mcp)
 ficam em Conexões › MCPs, na parte **Segredos dos servidores**, e não mais na lista de APIs (um segredo não é API).
 
 - **Guardar o valor de uma variável de ambiente** abre o formulário: nome e valor. Também dá para criar no próprio

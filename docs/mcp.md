@@ -2,11 +2,11 @@
 
 English · [Português](mcp.pt-BR.md)
 
-MCP shows up in Orkester in two ways, and this page covers both:
+MCP (Model Context Protocol) is the standard that connects coding assistants to tools. In Orkester it shows up in two ways:
 
 - **Orkester's MCP (server):** your Claude Code, Codex or another client reads the board and puts work on it. That is
   everything from here down to [How it works](#how-it-works).
-- **External servers (client, 1.9.7):** Orkester uses the tools of another MCP server (n8n-mcp, a spreadsheet one…)
+- **External servers (client):** Orkester uses the tools of another MCP server (n8n-mcp, a spreadsheet one…)
   in flows and in "+" pages. It is in [External servers](#external-servers).
 
 `ork` is for agents **on** the canvas. The MCP server is for everything **outside** it — your own Claude Code,
@@ -167,10 +167,10 @@ Source: [`app/src/mcp/orkester.ts`](../app/src/mcp/orkester.ts) (the server),
 
 ## External servers
 
-Since 1.9.7 Orkester is also an MCP **client**: you register other people's servers (n8n-mcp, a spreadsheet one, one of
+Orkester is also an MCP **client**: you register other people's servers (n8n-mcp, a spreadsheet one, one of
 your own) and use their tools in the flows' [Ferramenta MCP](fluxos.md#ferramenta-mcp--foramcp) node and in the "+"
 pages you tick the server for ([what the page sees](#what-the-page-sees)). It lives in Configurações › Conexões › **MCPs** tab, in the **Servidores de
-fora** (external servers) part, with the **Segredos dos servidores** right below. Since 1.9.9 this is a tab of its own, in
+fora** (external servers) part, with the **Segredos dos servidores** right below. This is a tab of its own, in
 the **O que o Orkester usa** group: Orkester's **own** MCP server (**Ligar programas ao Orkester**, the step by step for the
 keys) stayed in the neighbouring tab, **MCP do Orkester**, in the **Quem usa o Orkester** group.
 
@@ -210,7 +210,7 @@ There is no `ork` verb or MCP tool to change them: only the app window.
   `--api-key …`, something shaped like a token) or in its URL (a password, a key in the query) **is not offered**. The
   warning says where it is (for example, "argumento 4, o valor de --api-key", argument 4, the value of --api-key), never
   the value: move the key to an environment variable of the server (stdio) or to a header (http) and import again. The
-  other arguments come in as they are, visible. The detector (1.9.8) tells a key from a path or a setting: a value
+  other arguments come in as they are, visible. The detector tells a key from a path or a setting: a value
   that starts with `./`, `../`, `~/`, `C:\` or `\\server`, a short `.name` (`.env`), a name with a known file
   extension (`my-keys.json`, `folder\key.pem`) and an absolute `/a/b` path of two or more parts, none of them shaped
   like a token, are paths and are not alarms; a count of up to 8 digits after `--max-…`/`…-tokens` (`--max-tokens 4096`; `--api-tokens 1234567890123456`, 16 digits, is an alarm) and a short field name
@@ -262,7 +262,7 @@ There is no `ork` verb or MCP tool to change them: only the app window.
 
 ### Server secrets
 
-Since 1.9.7, secrets (the value of an environment variable a stdio server reads, like the n8n-mcp key) live in
+Secrets (the value of an environment variable a stdio server reads, like the n8n-mcp key) live in
 Conexões › MCPs, in the **Segredos dos servidores** (server secrets) part, no longer in the list of APIs (a secret is not
 an API).
 

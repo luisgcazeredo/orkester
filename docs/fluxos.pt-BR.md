@@ -2,8 +2,6 @@
 
 [English](fluxos.md) · Português
 
-[//]: # "Guia conferido no código da 1.9.6 em 23/11/2026 e atualizado com as entregas da 1.9.7 em 24/11/2026 (nó fora.mcp: shared/fluxos/nos.ts, main/fluxos/mcp.ts, main/mcpFora/; D1, D3 e D5). Fontes (relativas a app/src/): shared/fluxos/{tipos,formato,nos,fichas,expressoes,executor,rede,credenciais,exemplos}.ts, main/fluxos/{servico,verbos,codigo,http,credenciais,alcance,selo,index,consulta}.ts, main/motorDeAutomacoes.ts, shared/automacoes.ts (travas), main/regrasDaBandeja.ts."
-
 Um **fluxo** é uma automação desenhada em nós: um **gatilho** (uma tarefa que muda de coluna, uma entrega, um agente
 que parou, a hora, ou o botão **Rodar fluxo**) seguido do que fazer (mandar um recado, criar uma tarefa, avisar
 você, decidir, mexer nos dados, rodar JavaScript, chamar uma API ou uma ferramenta de um servidor MCP). Cada espaço tem os seus fluxos.
@@ -965,7 +963,7 @@ Conexões › MCPs. As mesmas APIs servem às páginas "+" em que você as marca
 - **Onde:** Configurações › Conexões › **APIs** → **Guardar uma API**: o nome com que fluxos e páginas vão chamá-la
   ("ClickUp"), o tipo, os domínios, o valor e **O que ela pode fazer** → **Guardar a API** (cifrada). Com ao menos uma
   API, o formulário abre pelo botão **+ Nova API**.
-- **Só lê ou lê e escreve** (1.9.7): uma API **Só lê** deixa o nó HTTP fazer só `GET` e `HEAD`; com `POST`, `PUT`,
+- **Só lê ou lê e escreve**: uma API **Só lê** deixa o nó HTTP fazer só `GET` e `HEAD`; com `POST`, `PUT`,
   `PATCH` ou `DELETE`, a tela avisa em vermelho e o núcleo recusa antes de sair ("a API X só lê: mude em Conexões ›
   APIs"). **Lê e escreve** aparece com selo vermelho. API nova nasce "só lê"; as guardadas na 1.9.6 contam como "lê e
   escreve", então nenhum fluxo que já rodava para. Não há permissão por fluxo: quem protege é o selo de nó sensível e
@@ -974,7 +972,7 @@ Conexões › MCPs. As mesmas APIs servem às páginas "+" em que você as marca
   - **Token (Bearer):** vai em `Authorization: Bearer <token>`. Cole só o token, sem a palavra Bearer.
   - **Cabeçalho próprio:** vai num cabeçalho com o nome que a API pede (ex.: `X-Api-Key`).
   - **Usuário e senha (Basic):** vai em `Authorization`, codificado como o HTTP Basic pede.
-  - **Segredo, sem domínio** (1.9.7): só para a variável de ambiente de um servidor MCP de fora que roda no seu PC (a
+  - **Segredo, sem domínio**: só para a variável de ambiente de um servidor MCP de fora que roda no seu PC (a
     chave do n8n-mcp, por exemplo). Não tem domínio e **nunca vai em cabeçalho**: o nó HTTP não o lista e o app recusa
     usá-lo num pedido. Não é API: é guardado e listado em Conexões › MCPs › **Segredos dos servidores**. Ao importar
     servidores do Claude Code, as variáveis secretas viram segredos.

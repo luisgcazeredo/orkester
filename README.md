@@ -3,76 +3,63 @@
   <img src="docs/orkester.png" alt="Orkester" height="80">
 </picture>
 
-**Run a team of coding agents on an infinite canvas — and draw who talks to whom.**
+**Your coding agents side by side on one canvas, and you draw who talks to whom.**
 
 ![version](https://img.shields.io/github/v/release/luisgcazeredo/orkester?label=version&color=4060e8)
 ![platform](https://img.shields.io/badge/platform-Windows%2011%20x64-4060e8)
 
 English · [Português](README.pt-BR.md)
 
-Claude Code, Codex and the terminal (PowerShell on Windows) run for real inside the cards, next to sticky notes, files and sketches.
-The line you draw between two cards is the permission for one agent to talk to the other.
+Orkester is an app for people who use **Claude Code** or **Codex** and keep losing track of their terminal windows.
+Each agent becomes a card on an infinite canvas, with a terminal or a chat. Draw a line between two cards and they
+can talk: hand over tasks, read each other's screens and deliver results, with no copy and paste on your side.
+
+**[Download for Windows 11 →](https://github.com/luisgcazeredo/orkester/releases/latest)** · Linux in beta, same page · Free and open source (GPL-3.0)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/fotos/1-quadro-escuro.png">
   <img src="docs/fotos/1-quadro-claro.png" alt="Four agents on the Orkester canvas, linked by lines, next to a code viewer">
 </picture>
 
-*A team on the canvas: the coordinator splits the work, the lines say who can talk to whom, and the code viewer shows what the agent changed. Sample project; agent messages are staged. The screenshots show the app in Portuguese.*
+*The coordinator splits the work, the lines say who can talk to whom, and the code viewer shows what the agent changed. Sample project; agent messages are staged. The screenshots show the app in Portuguese.*
 
----
+## What it solves
 
-## Why
+One agent handles one task at a time. When the work grows, you open more terminals and become the messenger
+between them. With Orkester:
 
-A coding agent handles one task at a time, and handles it well. When the work grows, everyone reaches for the
-same answer: open more terminals. At that point the bottleneck stops being the agent and becomes you — half a
-dozen identical windows, none of them aware of the others, and the only way for one agent to build on
-another's work is for you to copy and paste between them.
+- **You see the whole team.** Every agent has a name, a place and a role, and the canvas is saved.
+- **Agents talk to each other.** Only those linked by a line, or placed in the same group (a band).
+- **An agent can build its own team.** Ask it to "open a Codex to review your work" and the new card appears beside it, already linked.
 
-Orkester replaces that stack of windows with a canvas. Every terminal becomes a card with a name, a place and
-a role; you draw a line between two cards, and from there the agents talk to each other on their own. The
-arrangement that used to live only in your head becomes something you can see, save and reuse on the next
-project.
-
-Three ideas hold the rest together:
-
-- **The canvas is the state.** Position, name, group and link are not decoration — they are how the app
-  decides who can reach whom. Dragging a card inside a group *is* adding it to the team.
-- **The link is the permission.** An agent only talks to the agents it is wired to. No loose agent
-  broadcasting to the whole board.
-- **The agent has hands.** Inside any terminal on the canvas there is the `ork` command: with it an agent
-  opens new sessions, delegates, reads the screen of whoever it is linked to, rearranges the canvas and
-  assembles its own team. Outside the app, the command refuses to run.
+Use it your way: two agents side by side or a whole team, with or without a coordinator.
 
 ## Features
 
 | | |
 |---|---|
-| **Real terminals** | Claude Code, Codex or a terminal (PowerShell on Windows) inside a card, with scrollback, zoom and copy. They survive workspace switches and resume the conversation when the app reopens. |
-| **Delegation** | An agent opens another one already carrying context, waits for the answer, reads the screen, replies to menus and closes what it opened. |
-| **Roles** | Name + prompt + folder. An agent is born knowing its part instead of being born empty. |
-| **Bands** | Groups drawn as a frame: whoever sits inside talks to everyone else inside. |
-| **Scores** | Whole teams saved — agents, roles, briefings, links, bands — raised at once in a new workspace, on any project. |
-| **Routines** | A request typed into a card every X minutes, daily or weekly. If the terminal is busy, waiting on a question or finished, the routine skips its turn instead of typing in the middle of the work. |
-| **Chat** | Talk to Claude or Codex in the card: the conversation in messages, with the approval key, or the terminal, with the same thread |
-| **Kanban** | A board per space, with tasks, columns, comments, and an Auto column that runs tasks with an agent |
-| **Flows** | Automations drawn as nodes, in the style of an automation canvas: a trigger (a Kanban task changing column, a delivery, an agent that stopped, a clock or a button) and what to do — a message to an agent, a task, a notice, a condition, isolated JavaScript, an HTTP call with an encrypted credential. Guards against loops and excess, a run history, and anything that runs code or talks to the internet only turns on with your confirmation. Guide: [`docs/fluxos.md`](docs/fluxos.md). |
-| **Floors** | Isolated copies of the repository through `git worktree`, so two teams can work on the same project without stepping on each other. |
-| **Code trees** | The files an agent touches become cards beside it, with the git diff, grouped by line of work. |
-| **Several windows** | Each workspace opens in its own window, and the app reopens the ones you had open, where you had them. |
-| **The rest of the canvas** | Sticky notes stored as `.md`, text, attachments, an embedded browser, freehand drawing, undo for everything, light and dark themes. |
+| **Real terminals** | Claude Code, Codex or PowerShell inside a card. They stay alive when you switch workspaces and resume the conversation when the app reopens. |
+| **Chat** | The same conversation as messages, with approval requests on screen. Go back to the terminal whenever you like. |
+| **Delegation** | An agent opens another one with context, waits for the answer and closes what it opened. |
+| **Kanban** | Tasks per workspace. In the **Auto** column an agent picks up a task and works on its own; the others wait in line. |
+| **Flows** | Automations drawn as nodes: when something happens (a task changes column, an agent stops, a set time), send a message, create a task or call an API. |
+| **Saved teams and roles** | Save a team with its roles and links, and bring it up again on any project. |
+| **Floors** | A copy of the repository through `git worktree`, so two teams don't edit the same files. |
+| **Code viewer** | The files each agent touched become cards, with the git diff. |
+| **Account usage** | How much of Claude and Codex you have used. You can switch Claude accounts without losing your conversations; the switch applies to the whole computer. |
+| **And more** | Routines, a Markdown reader, several windows, sticky notes, a browser on the canvas, drawing, light and dark themes. |
 
 <p align="center">
   <img src="docs/fotos/2-chat.png" alt="Chat with the agent in messages, the team beside it, and an approval request before a file changes">
 </p>
 
-*The same conversation as messages, with the team beside it. The agent asks for your approval before changing a file.*
+*The agent asks for your approval before changing a file.*
 
 <p align="center">
   <img src="docs/fotos/3-kanban.png" alt="Kanban board with the Auto column running one task and the others waiting in line">
 </p>
 
-*Put a task in the Auto column and an agent runs it. The others wait in line.*
+*Put a task in the Auto column and an agent runs it.*
 
 <p align="center">
   <img src="docs/fotos/4-fluxos.png" alt="A flow drawn as nodes: a trigger reads a task and sends a message to an agent">
@@ -80,26 +67,48 @@ Three ideas hold the rest together:
 
 *A task moved to Review? The flow reads it and sends the right message to the agent. Sample project; agent messages are staged.*
 
-## Download
+## Download and install
 
-**[Download the installer →](https://github.com/luisgcazeredo/orkester/releases/latest)**
+**[Open the latest release →](https://github.com/luisgcazeredo/orkester/releases/latest)**
 
-**Windows 11 x64**: one file, `Orkester-Instalador-<version>.exe` (about 120 MB). Run it and the app installs for your user only — no admin
-rights — and puts an **Orkester** shortcut on the desktop and in the Start menu. Requires **Windows 11
-x64**; nothing else needs to be installed.
+**Before you start**
 
-Two things you should know before running it:
+- **The app's interface is in Portuguese.** Button names below are shown as they appear on screen. This README and the manual are in English.
+- **Claude Code and Codex are installed separately**, with your own accounts. Orkester includes neither. Without them, the terminal cards still work. Tested with Claude Code 2.1.357 and Codex 0.177.4.
 
-- **Windows will warn you.** The installer is not code-signed, so SmartScreen shows "Windows protected your
-  PC". Click **More info → Run anyway**. If that bothers you — and it is a fair thing to be bothered by —
-  build it yourself from the source instead; the instructions are below.
-- **The agents are not included.** Orkester runs the terminals; `claude` and `codex` are separate tools with
-  their own accounts, and you install them yourself. Without either, the terminal cards still work.
+**Windows 11 x64:** download `Orkester-Instalador-<version>.exe` (about 120 MB) and run it. It installs for your user only, with no admin rights.
+The installer is not code-signed, so SmartScreen shows "Windows protected your PC": click **More info → Run anyway**.
+If you prefer, [build from source](#build-from-source).
 
-Your boards live in `%USERPROFILE%\.orkester` — the canvas as JSON and sticky notes as `.md`, readable
-outside the app — and are not deleted when you uninstall.
+**Linux x64 (beta):** download the `.AppImage`, run `chmod +x Orkester-*.AppImage` and open it. It needs `libfuse2` (on Ubuntu: `sudo apt install libfuse2`).
+There is no tray icon: closing the last window stops running flows and Auto tasks, and Orkester warns you first.
 
-What changed in each version: [Releases](https://github.com/luisgcazeredo/orkester/releases).
+## Your first 5 minutes
+
+1. **Pick your project folder.** On first launch the app asks **Onde fica o seu projeto?** (where is your project?).
+2. **Open an agent.** In the top bar, click **Terminal** and choose **Claude Code** or **Codex**.
+3. **Talk to it.** Click the card and type as you would in any terminal.
+4. **Open a second one and link them.** Hover over a card and drag one of the dots onto the other card. Now they can talk.
+5. **Let the agent build the team.** Ask the first one to "open a Codex to review your work".
+
+Press **?** on the canvas to see the shortcuts, and **Ctrl+K** to search for anything.
+
+## Good to know
+
+- **A line organizes who talks to whom.** It does not sandbox the agents: they all run as your own user, just like in a terminal.
+- **The app writes into the Claude and Codex folders**, if they exist: it saves the `orkester` skill in `~/.claude/skills` and `~/.codex/skills`, so agents learn the `ork` command. In `~/.codex/rules` it adds a rule that lets Codex run `ork` and a few read-only git commands without asking for approval.
+- **Your data stays on your computer**, in `%USERPROFILE%\.orkester` on Windows. Uninstalling does not delete it.
+
+## Documentation
+
+- **[User manual](docs/manual.md):** every page, button and shortcut, and common problems.
+- **[The `ork` command](docs/ork.md):** what agents use on the canvas to open, ask, read screens and tidy up.
+- **[MCP](docs/mcp.md):** drive the canvas from outside, with your own Claude Code, Claude Desktop, Codex or any MCP client. Generate a key under **Configurações › Conexões** (Settings › Connections).
+- **[Flows](docs/fluxos.md):** how to build automations.
+- **[Own pages](docs/paginas.md):** your own HTML, CSS and JavaScript pages inside the app, isolated and limited to what you allow.
+- **[What changed in each version](https://github.com/luisgcazeredo/orkester/releases)** · **[Security](SECURITY.md)**
+
+Found a problem, or using it on Linux? Tell me in [Issues](https://github.com/luisgcazeredo/orkester/issues).
 
 ## Build from source
 
@@ -120,66 +129,7 @@ npm run dev        # app with hot reload
 
 The project's test tools are not part of this repository, so the `provas`, `autoteste`, `autoteste:curto` and `medir` scripts do nothing useful here (`provas` passes with 0 tests).
 
-## User manual
-
-New to Orkester? **[`docs/manual.md`](docs/manual.md)** walks through every page, button, menu and shortcut: the
-canvas, agent cards, Chat, links, bands, scores, floors, the Reader, Routines, Agents, Kanban, Flows,
-Settings (appearance, connections, credentials, shortcuts) and own pages, plus where your data lives and common problems.
-
-## The `ork` command
-
-Inside any terminal on the canvas, the agent has a command of its own:
-
-```text
-ork quem                      who you are and who you are linked to
-ork abrir claude|codex|shell  a new session beside you, already linked
-ork pedir <name> "…"          send a request and wait for the answer
-ork ver <name>                read its screen without sending anything
-ork banda criar "Name" …      put a frame around agents so they all talk
-ork partitura usar "Name"     raise a saved team beside you
-```
-
-Those are six of 38 verbs. **The full reference is in [`docs/ork.md`](docs/ork.md).**
-
-## Connect your own Claude (MCP)
-
-The `ork` command is for agents *on* the canvas. To drive the canvas from **outside** — your own Claude Code,
-Claude Desktop, Codex, any MCP client — open Configurações › Conexões (the gear, then Connections), generate a key and
-paste the snippet the app gives you. The client can then read the board, open agents, raise saved teams, import
-team sheets, work the Kanban and the flows, acting as you. Orkester has to be open.
-
-**Tools, configuration and what the key does and does not protect: [`docs/mcp.md`](docs/mcp.md).**
-
-## Your own pages
-
-Write a page in plain HTML, CSS and JavaScript, no build step, and add it to the page bar with **+**, isolated from
-your PC. It can show the team live, send requests to agents you link to it, keep its own data and talk to APIs you
-allow. The builder's guide (the `orkPagina` API, permissions, limits, ready-made recipes and how to ask an agent to
-build one): **[`docs/paginas.md`](docs/paginas.md)**.
-
-## Under the hood
-
-Electron · React · TypeScript · xterm.js · node-pty.
-
-The canvas logic lives in pure modules, separate from the screen.
-
-```text
-app/src/shared/    pure canvas rules (bands, scores, agent swap, routines, windows, files)
-app/src/main/      main process: terminals, `ork` verbs, data on disk
-app/src/renderer/  the canvas, in React
-app/src/cli/       the `ork` command the agent calls
-app/src/mcp/       the MCP server an outside client runs
-docs/              the user manual, the `ork` and MCP references and the flows and own-pages guides
-```
-
-## Status
-
-Windows 11 x64. **Linux is in beta**, as an AppImage: feedback is welcome in [Issues](https://github.com/luisgcazeredo/orkester/issues).
-
-### Install on Linux (test build)
-
-- **Linux (x64)**: download the `.AppImage`, run `chmod +x Orkester-*.AppImage`, then open it. It needs `libfuse2` (on Ubuntu: `sudo apt install libfuse2`).
-- On Linux the app has no tray icon: closing the last window stops the running flows and Auto tasks, and Orkester warns you first.
+Built with Electron, React, TypeScript, xterm.js and node-pty. The code is in [`app/src`](app/src).
 
 ## License
 

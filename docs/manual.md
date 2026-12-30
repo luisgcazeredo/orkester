@@ -2,9 +2,7 @@
 
 English · [Português](manual.pt-BR.md)
 
-[//]: # "Manual checked against the code of 1.9.6 (base 0278334 + A2 Configurações + Fluxos), on 23/11/2026, and updated with the 1.9.7 deliveries (API and MCP in pages, external MCP servers, Kanban folders, D1 to D6) on 24/11/2026, and with 1.9.9 (changing a space's folder and the first-opening question, flows by role, Connections in two groups, the 1.9.8 leftovers) on 01/12/2026, and with 1.9.15 (team timeline, "Pede aprovação", model menu, coordena badge) on 10/12/2026, and with 1.9.16 (Codex in chat, account usage, function photo, team waits for you and the tree panel) on 14/12/2026, checked against the code by search. Each section cites where it came from, in a comment like this one, invisible on GitHub and in the app's Leitor. An HTML comment would show as text in the Leitor, hence this form. Paths relative to app/src/."
-
-This manual is for someone who has never seen Orkester. It explains every page, button, menu and shortcut, in the
+Orkester is an app that puts your coding agents (Claude Code and Codex) side by side on a canvas. This manual is for people who have never used it. It explains every page, button, menu and shortcut, in the
 order you will run into them. The technical references live in other files: the agents' command in
 [`ork.md`](ork.md), the MCP server in [`mcp.md`](mcp.md), the guide to building flows in [`fluxos.md`](fluxos.md)
 and the guide to building your own pages in [`paginas.md`](paginas.md).
@@ -21,7 +19,7 @@ and the guide to building your own pages in [`paginas.md`](paginas.md).
 8. [Operating systems](#operating-systems-1919)
 9. [Speedometer, agents working and icons](#speedometer-agents-working-and-icons-1917)
 10. [Account usage](#account-usage-1916)
-   - [Switching the Claude account (2.0)](#switching-the-claude-account-20)
+   - [Switching the Claude account](#switching-the-claude-account-20)
 11. [The other cards](#the-other-cards)
 12. [Links, bands and scores](#links-bands-and-scores)
 13. [Code viewer and code trees](#code-viewer-and-code-trees)
@@ -31,7 +29,7 @@ and the guide to building your own pages in [`paginas.md`](paginas.md).
 17. [The Rotinas page](#the-rotinas-page)
 18. [The Agentes page: roles, presets, model and effort](#the-agentes-page)
 19. [The Kanban page](#the-kanban-page)
-   - [Archived tasks (2.0)](#archived-tasks-20)
+   - [Archived tasks](#archived-tasks-20)
 20. [The Fluxos page](#the-fluxos-page)
 21. [Configurações: general, appearance, connections and shortcuts](#configurações)
 22. [Own pages ("+")](#own-pages-)
@@ -126,7 +124,7 @@ Clicking an active tool again goes back to Selecionar, and after you create a ca
 - **Agentes**: one button per preset (factory: Claude Code, Codex, a plain terminal). Creates the terminal in the middle
   of the screen.
 - **Limit**: at most 32 terminals open at once.
-- **Keys typed while the agent starts (1.9.18)**: what you type while the agent is still opening is kept and delivered when it is ready (before, it was lost). If the agent does not start within 25 s, what was kept is delivered anyway.
+- **Keys typed while the agent starts**: what you type while the agent is still opening is kept and delivered when it is ready (before, it was lost). If the agent does not start within 25 s, what was kept is delivered anyway.
   of the screen.
 - **Funções**: one button per role (a saved part with a prompt). The agent is born with the role's name and gets
   its prompt as the first request. With more than 8 roles, "Filtrar funções…" appears (Enter opens the first).
@@ -152,7 +150,7 @@ erase) and the colours. Clicking a stroke with Selecionar selects it; dragging m
 **Mini-mapa**: a 200×130 thumbnail with one rectangle per card and the visible area. Click a point to take the
 screen there (dragging inside it does not move).
 
-**Agents working now** (1.9.17): the button shows the number, and clicking it opens the list of agents that work now, in all spaces: name, icon, state and how long ago. Clicking an agent switches space if needed and takes you to its card.
+**Agents working now**: the button shows the number, and clicking it opens the list of agents that work now, in all spaces: name, icon, state and how long ago. Clicking an agent switches space if needed and takes you to its card.
 
 **Explorer on the right** ("Arquivos"): the space's (or the floor's) folder always stays pinned; **Abrir uma pasta
 aqui** adds others, each with **Atualizar** and **Tirar do explorador** (the folder on disk is not touched). Right
@@ -446,7 +444,7 @@ Codex has a chat too, like Claude. A Codex card **starts in chat** (one `codex a
 - **Chat to terminal** reopens with `codex resume`, with the card's model and effort. **Terminal to chat** first needs the
   first reply (the message says "espere a 1ª resposta", wait for the first reply).
 - **A Codex conversation that lives only in chat does not go dormant**: it opens straight away, without the Claude-style "Parou aqui (o app fechou)".
-- Codex's terminal history is read into the chat (since 1.9.17); Claude's history does not apply to a Codex card.
+- Codex's terminal history is read into the chat; Claude's history does not apply to a Codex card.
 
 **Approval requests.** A command or an edit shows on the card as it does for Claude. Codex offers several options, but
 Orkester only uses **Accept** and **Refuse**. "Accept for the session" and "accept and allow the command for good" never
@@ -574,12 +572,12 @@ New conversations start in **Auto**. **No questions** asks for the same confirma
 A **coordena** badge marks the role that coordinates the space (the one that receives the demands of the
 delegate column).
 
-**How it acts (1.9.15).** The box **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
+**How it acts.** The box **Pede minha aprovação antes de abrir ou fechar agentes, criar ou mover tarefas e ligar ou
 rodar fluxos** (Ask my approval before opening or closing agents, creating or moving tasks and turning on or running
 flows) sits between **Onde fica** and the first message. It starts checked or not from the default in Settings › General (Chat card), and
 holds only for this conversation (the **Configurações › Chat** link goes to the default and keeps what you typed). With
 **+ Agent**, the box is replaced by `Segue a chave de <root> (Pede aprovação)`, or `(Sozinho, você vê)`: the new agent
-follows the team's key. With shell the box is greyed out; with Codex it is active since 1.9.17. The key changes later in the team panel or the **⋯**.
+follows the team's key. With shell the box is greyed out; with Codex it is active. The key changes later in the team panel or the **⋯**.
 
 **Folder without trust.** If Claude does not trust the folder yet, the dialog closes and the conversation opens with the
 **Confiar nesta pasta** (or **Confiar no repositório**) strip in focus, next to **Escolher outra pasta**. The first
@@ -616,9 +614,9 @@ under 1100 px of window).
 - **A line per agent**: the avatar with a state dot, the name, the role badge, the state in words and how long it has
   been in that state, `#task` with its title, and the last action. Click the **#N** of the task (on the agent's line in the team panel, or in the header when you open a team agent) to open the Kanban with that task's detail already open. The order is: the Maestro, waiting for you, working, free, not opened yet. An agent that waits for
   you has an amber bar on its left.
-- **The agent's initials** show on the line and in the timeline's messages (1.9.15): `C2` for "Claude Code 2", `FA` for
+- **The agent's initials** show on the line and in the timeline's messages: `C2` for "Claude Code 2", `FA` for
   "Filho-A", `N3` for "Neto3". A child of a child comes indented with `↳`, one level at a time.
-- **Deciding on the line (1.9.15).** When the pinned request changes an agent's line, the line shows **Aprovar**,
+- **Deciding on the line.** When the pinned request changes an agent's line, the line shows **Aprovar**,
   **Recusar** and **Ver pedido ›**, and the state becomes `Espera você · pediu abrir Designer` (or `fechar`). An agent not
   opened yet shows dashed, indented under whoever asked. If the same request is already in the bar in view, the line keeps
   only **Ver pedido ›**.
@@ -733,7 +731,7 @@ that deliberately goes after the user's key (`ORK_CHAVE`).
 - The **card on the Canvas** (when it is small) shows the name in large type, the state in words and the last line, and
   **Respond** when it waits for you.
 - The terminal history of a chat conversation folds into one line, `2 messages in the terminal`, which opens on a click.
-- **Model and effort on the bar (1.9.15).** The model pill on the conversation bar opens a menu with **Modelo** (Model)
+- **Model and effort on the bar.** The model pill on the conversation bar opens a menu with **Modelo** (Model)
   and **Esforço** (Effort). With the conversation free, the switch is immediate and the conversation goes on. With it
   busy, the menu opens greyed out and says why. The model shows with one name (`Haiku 5.5 · baixo`, on the pill and in
   the header), the effort in Portuguese (baixo, médio, alto, extra, máx), a **✓** marks the model in use and **padrão**
@@ -764,11 +762,11 @@ In the bottom right corner of the canvas, two buttons:
 Shows how much of the Claude and Codex account has been used. It is information only: it blocks nothing.
 
 - **Summary**: the speedometer shows only the agents that already gave a number. An agent that does not report does not show as 0%.
-- **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). The colour turns amber from 80% and red from 95%. (In 1.9.17 the badge in the page bar is gone.)
+- **The speedometer** sits in the bottom right corner of the canvas: clicking opens the usage of each account, with **reseta em…** (resets in) and **atualizado há…** (updated ago). The colour turns amber from 80% and red from 95%.
 - **Settings › General**, card **Uso da conta** (Account usage), with the switch **Mostrar o velocímetro de uso da conta** (show the account usage meter), on by default.
 - **Claude**: the **week** window; the **5-hour** window from the status line, terminal only (below). The per-model weekly limit (for example Fable, which `/usage` shows) **does not appear in the panel in this version**: Claude does not send that number to Orkester.
 - **Codex**: the **5-hour** window and the **week** window.
-- **The Claude 5-hour window, from the status line (1.9.17, terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. The 5-hour line **only shows with a number**, or with **não se aplica** (does not apply) when the status line confirms the account does not have the window. With neither, it does not show; never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
+- **The Claude 5-hour window, from the status line (terminal only):** a Claude card in terminal gets a status line that Orkester reads (one `--settings` only, with the card's and ours). It does not enter the chat. It is not injected if the card or `~/.claude/settings.json` already has `statusLine` (the global one is only read) or if the card's is unreadable. It needs `node` on the PATH: without it the line does not show. The 5-hour line **only shows with a number**, or with **não se aplica** (does not apply) when the status line confirms the account does not have the window. With neither, it does not show; never 0%. The week also comes from the status line; if both sources give the same window, the newer reading is used.
 - **"Not known"**: a value outside 0 to 100, negative or missing shows as "?", never as 0%. A window whose reset time has
   passed disappears.
 - **How it is read**: Claude reports through its own process; Codex through the cards in chat and the latest sessions on disk
@@ -875,7 +873,7 @@ gather beside the agent or **Fechar o visor e parar de abrir**; **Mostrar as lin
 **Desfazer a árvore**. On the canvas, a dot with the tree's name sits between the agent and the viewers: clicking
 collapses or opens them all; dragging takes the whole tree. An agent creates trees with `ork arvore`.
 
-**Inherited code** (1.9.24): when an agent passes its role with `ork passar`, its code trees arrive **collapsed**, next to the successor, with the mark **herdada de <name>** (the one who passed it). A loose viewer, outside any tree, stays where it was.
+**Inherited code**: when an agent passes its role with `ork passar`, its code trees arrive **collapsed**, next to the successor, with the mark **herdada de <name>** (the one who passed it). A loose viewer, outside any tree, stays where it was.
 
 **A single file**: explorer → **Ver o código no quadro**. Code card menu: see whole / see what changed, open /
 collapse, take out of the agent's column / give back, open in the system program, show the folder.
@@ -942,7 +940,7 @@ there: two teams work on the same project without stepping on each other. The ma
     **Juntar ao principal…** or **Apagar andar…** first. The refusal comes before the picker.
   - Picking the folder it already has does nothing. Known limit: **Ctrl+Z** on the canvas after the change may release
     the cards from the old folder; when the app reopens they open in the new folder (live terminals do not change).
-- **A wide or network folder: only with your permission** (1.9.9). You may use the whole `C:\`, `C:\Users` or a
+- **A wide or network folder: only with your permission**. You may use the whole `C:\`, `C:\Users` or a
   network folder, but Orkester does not look into one of those until you say yes. It covers a **wide folder** (the
   root of a drive, the folder of all users, or any folder above your user folder) and a **network folder**
   (`\\server\x`). The question is a Windows dialog that nothing on screen can skip, with **Usar esta pasta** (use
@@ -1059,7 +1057,7 @@ the Kanban tasks (clicking opens the task, switching the window to its space). U
 is an error: no name, repeated name, empty prompt, invalid model, effort the engine does not accept). An agent
 opens a role with `ork abrir claude --funcao "Nome"`. A role can be chosen as the space's optional **coordinator** (see [The Kanban page](#the-kanban-page)); "Maestro" is just a common name for it.
 
-**Function photo (1.9.16).** On the Functions page, each function can have a photo instead of initials. Click **Foto**
+**Function photo.** On the Functions page, each function can have a photo instead of initials. Click **Foto**
 (or **Trocar foto**, change photo) and pick a PNG, JPG or WebP of up to 5 MB. The image is cropped square at the centre and
 saved at 128 × 128. **Tirar** (remove) returns to the initials. Refused: a file over 5 MB, a side over 4096 px, the wrong format,
 or a file that does not open. Without a photo (or if the file is gone), the circle shows the function's initials and colour.
@@ -1104,7 +1102,7 @@ tarefa** or **Ir ao cartão**.
 **Columns**: double click on the name renames. In Demandas, **+ Demanda** opens a field that stays open for the
 next one. The delegate column shows who the coordinator is and whether it is free, or "sem coordenador" (or "<function> não está aberto").
 
-**Task**: number, title, tags, comments, a chip for each agent working on it (with its state) and, since 1.9.12, the **Agora** line and the time in the column (see Reading the card, below). Click opens the **panel** on the right, in three blocks: **Entender** (understand: the `#N`, the time in the column, the editable title, the description in Markdown, with the pencil to edit, and the **Agora** box); **Agir** (act: **Entregar a…** (any open Claude or Codex agent; **Retirar** takes it back), **Coluna**, **Trabalhando nela** (Ir ao cartão, remove, **+ pôr um agente**, which notifies its inbox) and **Comentários** (Ctrl+Enter sends)); and **Histórico** (history), folded each time you open the task: earlier comments, **Trabalhou nela** (the agents that have already worked on it; the open ones stay in Trabalhando nela), the tags (up to 8, up to 24 characters each; you can type several at once separated by commas, `cliente-a, 1.9.7`, and Enter; a repeated one goes in once, a longer one is cut at 24 and one past 8 is left out, and the notice says which; the field suggests the tags in use in the space; creating a task takes only the title, and the tags go in afterwards, in the panel), the folder and who created it. **Apagar (vai para a lixeira)** stays at the bottom of the panel, outside the Histórico.
+**Task**: number, title, tags, comments, a chip for each agent working on it (with its state), the **Agora** line and the time in the column (see Reading the card, below). Click opens the **panel** on the right, in three blocks: **Entender** (understand: the `#N`, the time in the column, the editable title, the description in Markdown, with the pencil to edit, and the **Agora** box); **Agir** (act: **Entregar a…** (any open Claude or Codex agent; **Retirar** takes it back), **Coluna**, **Trabalhando nela** (Ir ao cartão, remove, **+ pôr um agente**, which notifies its inbox) and **Comentários** (Ctrl+Enter sends)); and **Histórico** (history), folded each time you open the task: earlier comments, **Trabalhou nela** (the agents that have already worked on it; the open ones stay in Trabalhando nela), the tags (up to 8, up to 24 characters each; you can type several at once separated by commas, `cliente-a, 1.9.7`, and Enter; a repeated one goes in once, a longer one is cut at 24 and one past 8 is left out, and the notice says which; the field suggests the tags in use in the space; creating a task takes only the title, and the tags go in afterwards, in the panel), the folder and who created it. **Apagar (vai para a lixeira)** stays at the bottom of the panel, outside the Histórico.
 
 **Dragging**: move the task between columns (Esc cancels). **Dropping on the delegate column = delivering to the coordinator**: it gets the request in its inbox. The coordinator is
 the live Claude or Codex agent with the function chosen in **Coordenador do espaço…**; without it open, the column
@@ -1147,7 +1145,7 @@ Limits: 500 tasks, title 120 characters, description 8 KB, 12 columns, bin of 50
 
 [//]: # "paginas/kanban/{Coluna,pastas,PainelDaTarefa,filtros}.ts(x), shared/kanban.ts, shared/kanbanOrganizar.ts, main/kanban.ts (1.9.7, K1, K2 and simple Organizar)"
 
-Since 1.9.7 each column groups its tasks into **collapsible folders** (*pastas*; one per version, for example), so
+Each column groups its tasks into **collapsible folders** (*pastas*; one per version, for example), so
 Feito does not become an endless list. It works for any space: folders come from the tasks' **labels**.
 
 - **In the column**: tasks without a folder stay at the top; then the folders, newest to oldest. Click a folder's
@@ -1185,7 +1183,7 @@ Feito does not become an endless list. It works for any space: folders come from
 - **From agents**: `ork kanban pasta` and `--pasta` on create and edit (see [`ork.md`](ork.md#kanban)); through MCP,
   `pasta` in `kanban_criar`/`kanban_editar`. Organizing many tasks at once is always yours, on the page.
 
-**Delegating and coordinating (1.9.8b):**
+**Delegating and coordinating:**
 - **Entregar a…** (deliver to…) in a task's panel picks who gets it. The agent receives the full request. **Retirar** (take back) returns the task to the column it came from.
 - **Coordenador do espaço** (space coordinator, optional): in the Kanban's **⋯**. Choose the function that receives tasks dropped on the delegate column ("Com o Maestro"). **nenhum** (none) leaves the space without one: the column keeps its name and says "sem coordenador". Nothing else breaks.
 - An agent that receives a task does not become a coordinator. A third agent does not cancel someone else's delivery. Delivering is yours: from the page, from `ork kanban entregar` outside the app, or from MCP (`kanban_entregar`). Between agents, the pedido goes with `ork pedir --tarefa N`.
@@ -1365,7 +1363,7 @@ expressions, Code, HTTP, credentials, limits and recipes) is in [`fluxos.md`](fl
 | | **Definir campos** | sets or replaces fields on the items |
 | Outside Orkester | **Código** | isolated JavaScript, no disk and no network, 5 seconds of run time. **Sensitive** |
 | | **HTTP** | calls an API on the internet, with the key of an API from Conexões › APIs if needed (the **API** field lists only the ones that cover the URL's host; **Criar API** opens the form with the host already filled in). With a "só lê" (read only) API, a writing method is flagged on screen and refused before it goes out. **Sensitive** |
-| | **Ferramenta MCP** | calls a tool of a server in Conexões › MCPs › Servidores de fora: pick the server and the tool, and the fields come from its schema (1.9.7). A tool that changed is blocked until you review it. **Sensitive** |
+| | **Ferramenta MCP** | calls a tool of a server in Conexões › MCPs › Servidores de fora: pick the server and the tool, and the fields come from its schema. A tool that changed is blocked until you review it. **Sensitive** |
 
 **Turning on**. With the switch in the list or in the editor. It needs at least one trigger and no card or column "a
 escolher". A flow with a **sensitive** node (Code, HTTP, MCP tool or Shell command) first opens a confirmation showing
@@ -1453,7 +1451,7 @@ Up to 50 themes and 30 plugins; `.css` file up to 64 KB.
 
 [//]: # "paginas/conexoes/Conexoes.tsx, paginas/conexoes/Credenciais.tsx, paginas/conexoes/ServidoresDeFora.tsx, shared/chaves.ts, shared/ferramentasMcp.ts, shared/fluxos/credenciais.ts, main/portais.ts"
 
-What ties Orkester to what is outside it. Since 1.9.9 the six tabs sit in **two groups**, with the group's name above
+What ties Orkester to what is outside it. The six tabs sit in **two groups**, with the group's name above
 each row:
 
 | Group | Tabs | The question the group answers |
@@ -1462,8 +1460,6 @@ each row:
 | **O que o Orkester usa** (what Orkester uses) | **APIs** · **MCPs** · **Portais** | what Orkester calls or opens out there, with your login |
 
 Going back to Conexões opens the last tab you used (until you close the app). The first time it opens on **Chaves**.
-Up to 1.9.8 there was a single tab called **MCP**, with both things inside; now Orkester's own server is in **MCP do
-Orkester** and other people's servers are in **MCPs**.
 
 #### Quem usa o Orkester
 
@@ -1483,7 +1479,7 @@ installed page (see [Own pages](#own-pages-)).
 
 #### O que o Orkester usa
 
-**APIs** (it was **Credenciais** up to 1.9.6): the key of each API that [own pages](#own-pages-), the **HTTP** node of
+**APIs**: the key of each API that [own pages](#own-pages-), the **HTTP** node of
 the [flows](#the-fluxos-page) and the header of an http MCP server use without the value showing. Pages and flows call
 the API by its **name**. **Guardar uma API** (save an API): **Nome** (how pages and flows will call it, "ClickUp"),
 **Tipo** (**Token (Bearer)**, **Cabeçalho próprio** — a custom header — with its **Nome do cabeçalho**, or **Usuário e
@@ -1526,7 +1522,7 @@ secrets added up). Details in the [flows guide](fluxos.md#credentials).
   **Guardar um segredo** (save a secret) opens the form; each secret has the same card as the APIs (**Trocar o valor**,
   **Editar**, **Apagar**, which asks `Apagar o segredo "Nome"?` and lists the servers that use it); the form's button
   is **Guardar o segredo**. The server cites the secret by id, so renaming does not break it. Same vault and same file
-  as the APIs; the **APIs** tab does not list secrets (up to 1.9.6 they showed in the Credenciais tab).
+  as the APIs; the **APIs** tab does not list secrets.
 
 Details in [`mcp.md`](mcp.md#external-servers). The app's own messages that send you here (the paused server, the
 tool that changed, the server that needs login) say **Conexões › MCPs**.
@@ -1548,14 +1544,14 @@ building one is in [`paginas.md`](paginas.md)**, and also inside the app: **+** 
 
 - **Turning them on**: they come off because they run outside code (isolated from your PC). Turn them on in
   Configurações › Conexões › **Páginas**, or with **+** → **Ligar páginas**.
-- **Adding** (**+** button): the ready examples **Resumo do espaço** and **Eco de API** (1.9.7; tests a request to an
+- **Adding** (**+** button): the ready examples **Resumo do espaço** and **Eco de API** (tests a request to an
   API through the app with httpbin.org, a public test service, and an API with a made-up value), **Escolher pasta…** (a
   folder of yours) or **Pedir a um agente para criar** (becomes a demand in the Kanban, handed to the agent you choose; below
   the description, tick **APIs que ela vai usar** and **MCPs que ela vai usar**, the APIs and MCPs it will use: the
   demand carries only names, domains and "read only / writes", never the key). The app reads the
   folder without running anything and shows the accept dialog with each permission; **Adicionar e permitir** copies
   the page and puts the icon on the bar.
-- **APIs and MCPs the page sees (1.9.7)**: you decide, not the manifest. The acceptance has two
+- **APIs and MCPs the page sees**: you decide, not the manifest. The acceptance has two
   sections: **APIs que esta página enxerga** (all your APIs from Conexões › APIs, one box each; ticked, **também
   escreve**, also writes, shows in red, only if the API "lê e escreve"; with no API, **Criar API** with the domain
   already filled in) and **MCPs que esta página enxerga** (the servers of Conexões › MCPs, except the ones that need login; ticking one opens its tools,

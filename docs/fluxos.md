@@ -2,8 +2,6 @@
 
 English · [Português](fluxos.pt-BR.md)
 
-[//]: # "Guide checked against the 1.9.6 code on 2026-11-23 and updated with the 1.9.7 deliveries on 2026-11-24 (fora.mcp node: shared/fluxos/nos.ts, main/fluxos/mcp.ts, main/mcpFora/; D1, D3 and D5). Sources (relative to app/src/): shared/fluxos/{tipos,formato,nos,fichas,expressoes,executor,rede,credenciais,exemplos}.ts, main/fluxos/{servico,verbos,codigo,http,credenciais,alcance,selo,index,consulta}.ts, main/motorDeAutomacoes.ts, shared/automacoes.ts (guards), main/regrasDaBandeja.ts."
-
 A **flow** (*fluxo*) is an automation drawn as nodes: a **trigger** (a task that changes column, a delivery, an agent
 that stopped, the clock, or the **Rodar fluxo** button) followed by what to do (send a message, create a task, notify
 you, decide, change the data, run JavaScript, call an API or a tool on an MCP server). Each space has its own flows.
@@ -1002,13 +1000,13 @@ different: they only work if you allow them, one by one, in each flow.
 ## Credentials
 
 A credential is a password, token or API key that the HTTP node carries **without the value entering the flow**.
-Since 1.9.7 the screen calls them **APIs** (the Credenciais tab became **APIs**), and the MCP servers' secrets live in
+The screen calls them **APIs**, and the MCP servers' secrets live in
 Conexões › MCPs. The same APIs serve the "+" pages you tick them for and the header of http MCP servers.
 
 - **Where:** Configurações › Conexões › **APIs** → **Guardar uma API** (save an API): the name flows and pages will
   call it by ("ClickUp"), the type, the domains, the value and **O que ela pode fazer** (what it can do) → **Guardar a
   API** (save the API, encrypted). With at least one API, the form opens with the **+ Nova API** (new API) button.
-- **Read only or read and write** (1.9.7): a **Só lê** (read only) API lets the HTTP node do only `GET` and `HEAD`;
+- **Read only or read and write**: a **Só lê** (read only) API lets the HTTP node do only `GET` and `HEAD`;
   with `POST`, `PUT`, `PATCH` or `DELETE`, the screen warns in red and the core refuses before it goes out ("a API X
   só lê: mude em Conexões › APIs"). **Lê e escreve** (reads and writes) shows with a red badge. A new API starts as
   "só lê"; the ones saved in 1.9.6 count as "lê e escreve", so no flow that already ran stops. There is no per-flow

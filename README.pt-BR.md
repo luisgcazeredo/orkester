@@ -3,75 +3,63 @@
   <img src="docs/orkester.png" alt="Orkester" height="80">
 </picture>
 
-**Um time de agentes de código num quadro infinito — e você desenha quem fala com quem.**
+**Seus agentes de código lado a lado num quadro, e você desenha quem fala com quem.**
 
 ![versão](https://img.shields.io/github/v/release/luisgcazeredo/orkester?label=vers%C3%A3o&color=4060e8)
 ![plataforma](https://img.shields.io/badge/plataforma-Windows%2011%20x64-4060e8)
 
 [English](README.md) · Português
 
-Claude Code, Codex e o terminal (PowerShell no Windows) rodam de verdade dentro dos cartões, ao lado de post-its, arquivos e
-desenhos. A linha que você traça entre dois cartões é a permissão para um agente falar com o outro.
+O Orkester é um app para quem usa **Claude Code** ou **Codex** e já se perde entre várias janelas de terminal.
+Cada agente vira um cartão num quadro sem bordas, com terminal ou chat. Você liga dois cartões com uma linha e
+eles passam a conversar: passam tarefa, leem a tela um do outro e entregam o resultado, sem você copiar e colar.
+
+**[Baixar para Windows 11 →](https://github.com/luisgcazeredo/orkester/releases/latest)** · Linux em beta, na mesma página · Grátis, código aberto (GPL-3.0)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/fotos/1-quadro-escuro.png">
   <img src="docs/fotos/1-quadro-claro.png" alt="Quatro agentes no quadro do Orkester, ligados por cordas, ao lado do visor de código">
 </picture>
 
-*Um time no quadro: o Coordenador divide o trabalho, as cordas dizem quem fala com quem, e o visor mostra o que o agente mudou no código. Projeto de exemplo; as falas dos agentes são encenadas.*
+*O Coordenador divide o trabalho, as cordas dizem quem fala com quem, e o visor mostra o que o agente mudou no código. Projeto de exemplo; as falas dos agentes são encenadas.*
 
----
+## O que resolve
 
-## Por quê
+Um agente dá conta de uma tarefa por vez. Quando o trabalho cresce, você abre mais terminais e vira o
+mensageiro entre eles. No Orkester:
 
-Um agente de código dá conta de uma tarefa por vez, e dá conta bem. Quando o trabalho cresce, a saída de
-todo mundo é a mesma: abrir mais terminais. Aí o gargalo deixa de ser o agente e passa a ser você — meia
-dúzia de janelas iguais, nenhuma sabe o que a outra está fazendo, e o único jeito de um agente aproveitar o
-trabalho do outro é você copiar e colar entre as duas.
+- **Você vê o time inteiro.** Cada agente tem nome, lugar e função, e o quadro fica salvo.
+- **Os agentes se falam.** Só quem está ligado por uma linha (a corda) ou está no mesmo grupo (a banda).
+- **Um agente monta o próprio time.** Peça "abra um Codex para revisar o que você fizer" e o cartão novo nasce ao lado, já ligado.
 
-O Orkester troca essa pilha de janelas por um quadro. Cada terminal vira um cartão com nome, lugar e função;
-você desenha uma corda entre dois cartões e, a partir dela, os agentes se falam sozinhos. O arranjo que antes
-existia só na sua cabeça vira uma coisa visível, que se salva e se repete no projeto seguinte.
-
-Três ideias seguram o resto:
-
-- **O quadro é o estado.** Posição, nome, grupo e ligação não são enfeite — é por eles que o app decide quem
-  alcança quem. Arrastar um cartão para dentro de um grupo *é* colocá-lo no time.
-- **A corda é a permissão.** Um agente só conversa com quem está ligado a ele. Nada de agente solto mandando
-  recado para o quadro inteiro.
-- **O agente tem mão.** Dentro de qualquer terminal do quadro existe o comando `ork`: com ele o agente abre
-  sessões novas, delega, lê a tela de quem está ligado a ele, organiza o quadro e monta o próprio time. Fora
-  do app, o comando recusa rodar.
+Use do seu jeito: dois agentes lado a lado, um time inteiro, com ou sem coordenador.
 
 ## O que faz
 
 | | |
 |---|---|
-| **Terminais de verdade** | Claude Code, Codex ou terminal (PowerShell no Windows) dentro do cartão, com rolagem, zoom e cópia. Continuam vivos ao trocar de espaço e retomam a conversa ao reabrir o app. |
-| **Delegação** | Um agente abre outro já com contexto, espera a resposta, lê a tela, responde menus e fecha o que abriu. |
-| **Funções** | Nome + prompt + pasta. O agente nasce sabendo o papel dele em vez de nascer vazio. |
-| **Bandas** | Grupos desenhados como moldura: quem está dentro fala com todos os de dentro. |
-| **Partituras** | Times inteiros salvos — agentes, funções, recados, cordas, bandas — que sobem de uma vez num espaço novo, em qualquer projeto. |
-| **Rotinas** | Um pedido digitado num cartão a cada X minutos, todo dia ou toda semana. Se o terminal estiver ocupado, parado numa pergunta ou encerrado, a rotina pula a vez em vez de escrever no meio do trabalho. |
-| **Chat** | Converse com Claude ou Codex no cartão: a conversa em mensagens, com a chave de aprovação, ou o terminal, com a mesma conversa |
-| **Kanban** | Um quadro por espaço, com tarefas, colunas, comentários e uma coluna Auto que roda tarefas com um agente |
-| **Fluxos** | Automações desenhadas em nós, no estilo de uma tela de automação: um gatilho (tarefa que muda de coluna no Kanban, entrega, agente que parou, relógio ou um botão) e o que fazer — recado a um agente, tarefa, aviso, condição, JavaScript isolado, chamada HTTP com credencial cifrada. Travas contra laço e excesso, histórico de execuções, e o que roda código ou fala com a internet só liga com a sua confirmação. Guia: [`docs/fluxos.pt-BR.md`](docs/fluxos.pt-BR.md). |
-| **Andares** | Cópias isoladas do repositório por `git worktree`, para dois times mexerem no mesmo projeto sem se atropelar. |
-| **Árvores de código** | Os arquivos que o agente toca viram cartões ao lado dele, com o diff do git, agrupados por frente de trabalho. |
-| **Várias janelas** | Cada espaço abre na sua janela, e o app reabre as que estavam abertas, onde estavam. |
-| **O resto do quadro** | Post-its em `.md`, textos, anexos, navegador embutido, desenho à mão livre, desfazer de tudo, temas claro e escuro. |
+| **Terminais de verdade** | Claude Code, Codex ou PowerShell dentro do cartão. Continuam vivos quando você troca de espaço e retomam a conversa quando o app reabre. |
+| **Chat** | A mesma conversa em mensagens, com os pedidos de aprovação na tela. Volte ao terminal quando quiser. |
+| **Delegação** | Um agente abre outro já com contexto, espera a resposta e fecha o que abriu. |
+| **Kanban** | Tarefas por espaço. Na coluna **Auto**, um agente pega a tarefa e trabalha sozinho; as outras esperam na fila. |
+| **Fluxos** | Automações desenhadas em nós: quando algo acontece (uma tarefa muda de coluna, um agente para, chega a hora), mande um recado, crie uma tarefa ou chame uma API. |
+| **Times salvos e funções** | Guarde um time com os papéis e as ligações e suba de novo em qualquer projeto. |
+| **Andares** | Uma cópia do repositório por `git worktree`, para dois times não mexerem nos mesmos arquivos. |
+| **Visor de código** | Os arquivos que cada agente mexeu viram cartões, com o diff do git. |
+| **Uso da conta** | Quanto do Claude e do Codex você já usou. Dá para trocar de conta do Claude sem perder as conversas; a troca vale para o computador inteiro. |
+| **E mais** | Rotinas, leitor de Markdown, várias janelas, post-its, navegador no quadro, desenho e temas claro e escuro. |
 
 <p align="center">
   <img src="docs/fotos/2-chat.png" alt="Chat com o agente em mensagens, o time ao lado, e um pedido de aprovação antes de mudar um arquivo">
 </p>
 
-*A mesma conversa em mensagens, com o time ao lado. O agente pede o seu ok antes de mudar um arquivo.*
+*O agente pede o seu ok antes de mudar um arquivo.*
 
 <p align="center">
   <img src="docs/fotos/3-kanban.png" alt="Kanban com a coluna Auto rodando uma tarefa e as outras esperando a vez na fila">
 </p>
 
-*Ponha uma tarefa na coluna Auto e um agente a executa. As outras esperam a vez na fila.*
+*Ponha uma tarefa na coluna Auto e um agente a executa.*
 
 <p align="center">
   <img src="docs/fotos/4-fluxos.png" alt="Um fluxo desenhado em nós: um gatilho lê uma tarefa e manda um recado a um agente">
@@ -79,26 +67,48 @@ Três ideias seguram o resto:
 
 *Uma tarefa entrou em Revisão? O fluxo lê a tarefa e manda o recado certo ao agente. Projeto de exemplo; as falas dos agentes são encenadas.*
 
-## Baixar
+## Baixar e instalar
 
-**[Baixar o instalador →](https://github.com/luisgcazeredo/orkester/releases/latest)**
+**[Abrir a página da última versão →](https://github.com/luisgcazeredo/orkester/releases/latest)**
 
-Um arquivo só, `Orkester-Instalador-<versão>.exe` (uns 120 MB). É só rodar: ele instala para o teu usuário — sem pedir
-administrador — e põe o atalho **Orkester** na área de trabalho e no menu Iniciar. Precisa de **Windows 11
-x64** e de mais nada.
+**Antes de começar**
 
-Duas coisas para saber antes de rodar:
+- **A interface do app é em português.**
+- **O Claude Code e o Codex são instalados à parte**, com as suas contas. O Orkester não traz nenhum dos dois. Sem eles, os cartões de terminal funcionam igual. Testado com Claude Code 2.1.357 e Codex 0.177.4.
 
-- **O Windows vai avisar.** O instalador não é assinado digitalmente, então o SmartScreen mostra "O Windows
-  protegeu o computador". Clique em **Mais informações → Executar assim mesmo**. Se isso te incomodar — e é
-  um incômodo justo —, compile você mesmo a partir do código; as instruções estão abaixo.
-- **Os agentes não vêm junto.** O Orkester roda os terminais; `claude` e `codex` são ferramentas separadas,
-  com contas próprias, instaladas por você. Sem nenhuma das duas, os cartões de terminal funcionam igual.
+**Windows 11 x64:** baixe `Orkester-Instalador-<versão>.exe` (uns 120 MB) e execute. Instala só para o seu usuário, sem pedir administrador.
+O instalador não é assinado, então o SmartScreen mostra "O Windows protegeu o computador": clique em **Mais informações → Executar assim mesmo**.
+Se preferir, [compile do código](#compilar-do-código).
 
-Os teus quadros ficam em `%USERPROFILE%\.orkester` — o quadro em JSON e os post-its em `.md`, legíveis fora
-do app — e não são apagados ao desinstalar.
+**Linux x64 (beta):** baixe o `.AppImage`, rode `chmod +x Orkester-*.AppImage` e abra. Precisa de `libfuse2` (no Ubuntu: `sudo apt install libfuse2`).
+Não há ícone de bandeja: ao fechar a última janela, os fluxos ligados e as tarefas do Auto param, e o Orkester avisa antes.
 
-O que mudou em cada versão: [Releases](https://github.com/luisgcazeredo/orkester/releases).
+## Primeiros 5 minutos
+
+1. **Escolha a pasta do projeto.** Na primeira abertura o app pergunta **Onde fica o seu projeto?**.
+2. **Abra um agente.** No topo, clique em **Terminal** e escolha **Claude Code** ou **Codex**.
+3. **Fale com ele.** Clique no cartão e escreva como no terminal de sempre.
+4. **Abra um segundo e ligue os dois.** Passe o mouse num cartão e arraste uma das bolinhas até o outro. Agora os dois podem conversar.
+5. **Deixe o agente montar o time.** Peça ao primeiro: "abra um Codex para revisar o que você fizer".
+
+Aperte **?** no quadro para ver os atalhos e **Ctrl+K** para buscar qualquer coisa.
+
+## Bom saber
+
+- **A corda organiza quem fala com quem.** Ela não isola os agentes: todos rodam com o seu usuário do computador, como no terminal.
+- **O app mexe nas pastas do Claude e do Codex**, se existirem: grava a skill `orkester` em `~/.claude/skills` e `~/.codex/skills`, para o agente aprender o comando `ork`. Em `~/.codex/rules` grava uma regra que deixa o Codex rodar o `ork` e algumas leituras de git sem pedir aprovação.
+- **Os seus dados ficam no computador**, em `%USERPROFILE%\.orkester` no Windows. Desinstalar não apaga.
+
+## Documentação
+
+- **[Manual de uso](docs/manual.pt-BR.md):** cada página, botão e atalho, e os problemas comuns.
+- **[O comando `ork`](docs/ork.pt-BR.md):** o que o agente usa dentro do quadro para abrir, pedir, ler telas e organizar.
+- **[MCP](docs/mcp.pt-BR.md):** para mexer no quadro de fora, pelo seu Claude Code, Claude Desktop, Codex ou outro cliente MCP. A chave se gera em Configurações › Conexões.
+- **[Fluxos](docs/fluxos.pt-BR.md):** como montar as automações.
+- **[Páginas próprias](docs/paginas.pt-BR.md):** páginas suas em HTML, CSS e JavaScript dentro do app, isoladas e só com o que você permitir.
+- **[O que mudou em cada versão](https://github.com/luisgcazeredo/orkester/releases)** · **[Segurança](SECURITY.md)**
+
+Achou um problema ou usou no Linux? Me conte em [Issues](https://github.com/luisgcazeredo/orkester/issues).
 
 ## Compilar do código
 
@@ -119,68 +129,7 @@ npm run dev        # app com recarga automática
 
 As ferramentas de teste do projeto não fazem parte deste repositório; por isso os scripts `provas`, `autoteste`, `autoteste:curto` e `medir` não servem aqui (o `provas` passa com 0 testes).
 
-## Manual de uso
-
-Primeira vez no Orkester? **[`docs/manual.pt-BR.md`](docs/manual.pt-BR.md)** explica cada página, botão, menu e
-atalho: o quadro, os cartões de agente, cordas, bandas, partituras, andares, Leitor, Chat, Rotinas, Agentes, Kanban,
-Fluxos, Configurações (aparência, conexões, credenciais, atalhos) e páginas próprias, mais onde ficam os dados e os problemas
-comuns.
-
-## O comando `ork`
-
-Dentro de qualquer terminal do quadro, o agente tem um comando próprio:
-
-```text
-ork quem                      quem é você e quem está ligado a você
-ork abrir claude|codex|shell  sessão nova ao lado, já ligada
-ork pedir <nome> "…"          manda um pedido e espera a resposta
-ork ver <nome>                lê a tela dele sem mandar nada
-ork banda criar "Nome" …      põe uma moldura em volta de agentes: todos se falam
-ork partitura usar "Nome"     sobe um time salvo ao seu lado
-```
-
-São seis de 38 verbos. **A referência completa está em
-[`docs/ork.pt-BR.md`](docs/ork.pt-BR.md).**
-
-## Ligar o seu Claude (MCP)
-
-O `ork` é para os agentes *dentro* do quadro. Para mexer no quadro **de fora** — o seu Claude Code, o Claude
-Desktop, o Codex, qualquer cliente MCP — abra Configurações › Conexões (a engrenagem), gere uma chave e cole o
-bloco que o app te dá. O cliente passa a ler o quadro, abrir agentes, subir times salvos, importar fichas de time,
-mexer no Kanban e nos fluxos, como se fosse você. O Orkester precisa estar aberto.
-
-**Ferramentas, configuração e o que a chave protege e o que não protege: [`docs/mcp.pt-BR.md`](docs/mcp.pt-BR.md).**
-
-## Suas próprias páginas
-
-Escreva uma página em HTML, CSS e JavaScript puro, sem build, e ponha na barra de páginas com o **+**, isolada do
-seu PC. Ela pode mostrar o time ao vivo, mandar pedidos a agentes que você ligar a ela, guardar dados e falar com
-APIs que você permitir. O guia de quem constrói (API `orkPagina`, permissões, limites, receitas prontas e como pedir
-a um agente para criar): **[`docs/paginas.pt-BR.md`](docs/paginas.pt-BR.md)**.
-
-## Por dentro
-
-Electron · React · TypeScript · xterm.js · node-pty.
-
-O cálculo do quadro mora em módulos puros, separados da tela.
-
-```text
-app/src/shared/    regras puras do quadro (bandas, partituras, trocar, rotinas, janelas, arquivos)
-app/src/main/      processo principal: terminais, verbos do `ork`, dados em disco
-app/src/renderer/  o quadro em React
-app/src/cli/       o comando `ork` que o agente chama
-app/src/mcp/       o servidor MCP que um cliente de fora roda
-docs/              o manual de uso, as referências do `ork` e do MCP e os guias dos fluxos e das páginas próprias
-```
-
-## Estado
-
-Windows 11 x64. **Linux está em beta**, como AppImage: conte como foi em [Issues](https://github.com/luisgcazeredo/orkester/issues).
-
-### Instalar no Linux (build de teste)
-
-- **Linux (x64)**: baixe o `.AppImage`, rode `chmod +x Orkester-*.AppImage` e abra. Precisa de `libfuse2` (no Ubuntu: `sudo apt install libfuse2`).
-- No Linux não há ícone de bandeja: ao fechar a última janela, os fluxos ligados e as tarefas do Auto param, e o Orkester avisa antes.
+Feito com Electron, React, TypeScript, xterm.js e node-pty. O código está em [`app/src`](app/src).
 
 ## Licença
 
