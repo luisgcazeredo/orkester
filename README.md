@@ -155,7 +155,9 @@ For development:
 npm run dev        # app with hot reload
 ```
 
-The project's test tools are not part of this repository, so the `provas`, `autoteste`, `autoteste:curto` and `medir` scripts do nothing useful here (`provas` passes with 0 tests).
+**Tests:** the project has automated tests, which run in CI on Windows and Ubuntu. They are kept in a private repository, so in this copy `npm run provas` finds none, and the `autoteste`, `autoteste:curto` and `medir` scripts do not work.
+
+Want to change the code? Start with [ARCHITECTURE.md](ARCHITECTURE.md), a short map of the parts, and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Built with Electron, React, TypeScript, xterm.js and node-pty. The code is in [`app/src`](app/src).
 

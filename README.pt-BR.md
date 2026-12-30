@@ -155,7 +155,9 @@ Para desenvolver:
 npm run dev        # app com recarga automática
 ```
 
-As ferramentas de teste do projeto não fazem parte deste repositório; por isso os scripts `provas`, `autoteste`, `autoteste:curto` e `medir` não servem aqui (o `provas` passa com 0 testes).
+**Testes:** o projeto tem testes automatizados, que rodam na CI em Windows e Ubuntu. Eles ficam num repositório privado; por isso, nesta cópia, o `npm run provas` não acha nenhum, e os scripts `autoteste`, `autoteste:curto` e `medir` não funcionam.
+
+Quer mexer no código? Comece pelo [ARCHITECTURE.md](ARCHITECTURE.md#português), um mapa curto das partes, e pelo [CONTRIBUTING.md](CONTRIBUTING.md#português).
 
 Feito com Electron, React, TypeScript, xterm.js e node-pty. O código está em [`app/src`](app/src).
 
