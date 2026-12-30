@@ -31,8 +31,36 @@ between them. With Orkester:
 - **You see the whole team.** Every agent has a name, a place and a role, and the canvas is saved.
 - **Agents talk to each other.** Only those linked by a line, or placed in the same group (a band).
 - **An agent can build its own team.** Ask it to "open a Codex to review your work" and the new card appears beside it, already linked.
+- **You build the screens you miss.** A dashboard, a button, a tool of your own: the page sits in the sidebar and talks to your agents.
 
 Use it your way: two agents side by side or a whole team, with or without a coordinator.
+
+## Build your own pages (+)
+
+Orkester doesn't stop at the screens it comes with. With the **+** button you add **a screen of your own** to the
+sidebar, made for the way you work, and it talks to your agents.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/fotos/5-paginas-escuro.png">
+  <img src="docs/fotos/5-paginas-claro.png" alt="A custom page in Orkester: four agents and what each one is doing, four ready-made request buttons, the answers and the weekly goals">
+</picture>
+
+*A sample page: the team live, ready-made requests for the right agent, the answers and the weekly goals. Sample project; agent messages are staged.*
+
+**Don't code? Ask an agent.** Click **+ › Pedir a um agente** (ask an agent), describe the screen you want and pick who
+builds it. If you'd rather do it yourself, a page is just a folder with HTML, CSS and JavaScript: no build, no server.
+
+A few things you can make:
+
+- **A team dashboard:** who is free, who is working and who stopped at a question, live.
+- **Buttons with ready-made requests:** one click sends "run the tests" or "sum up the day" to the right agent, and the answer comes back to the page.
+- **Your tools in one place:** data from GitHub, ClickUp or your own API, plus tools from MCP servers.
+- **Whatever your day is missing:** weekly goals, checklists, counters, metrics from a service on your PC.
+
+**You decide what each page can do.** It runs isolated, can't read your files and never sees your API keys. Every
+permission is shown before you add the page, and you can revoke it later. Pages are off by default: turn them on from the **+** itself.
+
+**[Guide to pages, with recipes ready to copy →](docs/paginas.md)**
 
 ## Features
 

@@ -31,8 +31,36 @@ mensageiro entre eles. No Orkester:
 - **Você vê o time inteiro.** Cada agente tem nome, lugar e função, e o quadro fica salvo.
 - **Os agentes se falam.** Só quem está ligado por uma linha (a corda) ou está no mesmo grupo (a banda).
 - **Um agente monta o próprio time.** Peça "abra um Codex para revisar o que você fizer" e o cartão novo nasce ao lado, já ligado.
+- **Você cria as telas que faltam.** Um painel, um botão, uma ferramenta sua: a página entra na barra e fala com os agentes.
 
 Use do seu jeito: dois agentes lado a lado, um time inteiro, com ou sem coordenador.
+
+## Crie as suas próprias páginas (+)
+
+O Orkester não termina nas telas que vêm com ele. Pelo botão **+** você põe na barra **uma tela sua**, feita para o
+seu trabalho, e ela conversa com os seus agentes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/fotos/5-paginas-escuro.png">
+  <img src="docs/fotos/5-paginas-claro.png" alt="Uma página própria no Orkester: os quatro agentes e a situação de cada um, quatro botões de pedido pronto, as respostas e as metas da semana">
+</picture>
+
+*Uma página de exemplo: o time ao vivo, pedidos prontos para o agente certo, as respostas e as metas da semana. Projeto de exemplo; as falas dos agentes são encenadas.*
+
+**Não sabe programar? Peça a um agente.** Clique em **+ › Pedir a um agente**, descreva a tela que você quer e escolha
+quem vai fazer. Se preferir fazer você mesmo, é uma pasta com HTML, CSS e JavaScript, sem build e sem servidor.
+
+O que dá para criar:
+
+- **Um painel do time:** quem está livre, quem está trabalhando e quem parou numa pergunta, ao vivo.
+- **Botões com pedidos prontos:** um clique manda "rode os testes" ou "resuma o dia" ao agente certo, e a resposta volta para a página.
+- **As suas ferramentas num lugar só:** dados do GitHub, do ClickUp ou da sua própria API, e ferramentas de servidores MCP.
+- **O que mais faltar no seu dia:** metas da semana, checklists, contadores, métricas de um serviço do seu PC.
+
+**Você decide o que cada página pode fazer.** Ela roda isolada, não lê os seus arquivos e nunca vê as suas chaves de
+API. Cada permissão aparece antes de adicionar, e dá para revogar depois. As páginas vêm desligadas: ligue pelo próprio **+**.
+
+**[Guia das páginas, com receitas prontas para copiar →](docs/paginas.pt-BR.md)**
 
 ## O que faz
 
